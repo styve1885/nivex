@@ -526,6 +526,55 @@ export type ContactEmailData = {
   businessEmail?: string;
 };
 
+/**
+ * Une demande NIVEX Pro (le pressage en atelier pour les nettoyeurs, page
+ * `/pro`) : l'objet est toujours « Demande NIVEX Pro », pour qu'elle ne se
+ * confonde ni avec un message d'un client à domicile, ni avec une
+ * réservation. Aucune réservation n'en naît.
+ */
+export const PRO_SUBJECT = "Demande NIVEX Pro";
+
+export function proRequestNotification(d: {
+  locale: "fr" | "en"; business: string; name: string; phone: string; email: string; message: string;
+  siteUrl: string; businessEmail: string;
+}) {
+  const tel = d.phone.replace(/[^\d+]/g, "");
+  const inner = `
+  <tr><td style="padding:34px 40px 10px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.7;color:${MUTED};">
+      Nouvelle demande NIVEX Pro, envoyée depuis la page pour les nettoyeurs. Ce n'est pas une réservation à domicile.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${row("Commerce", `<strong>${esc(d.business)}</strong>`)}
+      ${row("Personne", esc(d.name))}
+      ${row("Téléphone", `<a href="tel:${esc(tel)}" style="color:${GOLD};text-decoration:none;">${esc(d.phone)}</a>`)}
+      ${row("Courriel", `<a href="mailto:${esc(d.email)}" style="color:${GOLD};text-decoration:none;">${esc(d.email)}</a>`)}
+      ${row("Langue", d.locale === "en" ? "Anglais" : "Français")}
+    </table>
+    <div style="margin-top:26px;padding:22px 24px;background:${LINEN};border:1px solid #F0E6D2;">
+      <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:12px;">Message</div>
+      <div style="font-size:15px;line-height:1.85;color:${INK};white-space:pre-wrap;">${esc(d.message)}</div>
+    </div>
+    <p style="margin:18px 0 0;font-size:12px;color:${MUTED};">
+      La page promet un rappel dans les 24 heures. Répondre à ce courriel écrit à ${esc(d.email)}.
+    </p>
+  </td></tr>
+  <tr><td style="padding:24px 40px 34px;text-align:center;">${button(`tel:${tel}`, "Rappeler")}</td></tr>`;
+
+  const text = [
+    "Nouvelle demande NIVEX Pro (page pour les nettoyeurs). Ce n'est pas une réservation à domicile.", "",
+    `Commerce : ${d.business}`,
+    `Personne : ${d.name}`,
+    `Téléphone : ${d.phone}`,
+    `Courriel : ${d.email}`,
+    `Langue : ${d.locale === "en" ? "anglais" : "français"}`,
+    "", "Message :", d.message, "",
+    "La page promet un rappel dans les 24 heures.",
+  ].join("\n");
+
+  return { subject: PRO_SUBJECT, html: shell(inner, `${d.business} — ${d.name}`, d.businessEmail), text };
+}
+
 /** Ce que reçoit l'artisan : le message, et de quoi répondre en un clic. */
 export function contactNotification(d: ContactEmailData) {
   const t = T.fr;
