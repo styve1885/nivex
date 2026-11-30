@@ -112,7 +112,7 @@ export default async function ProPage({ params }: { params: Promise<{ locale: st
             {p.faq.items.map((f) => (
               <div key={f.q} className="border-b border-gold-300/40 py-6">
                 <dt className="font-display text-[1.25rem] leading-snug text-ink-800">{f.q}</dt>
-                <dd className="mt-3 max-w-3xl text-[0.93rem] font-light leading-[1.9] text-ink-500">{f.a}</dd>
+                <dd className="mt-3 max-w-3xl text-[0.93rem] font-light leading-[1.9] text-ink-700">{f.a}</dd>
               </div>
             ))}
           </dl>
