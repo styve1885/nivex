@@ -314,6 +314,7 @@ fusion, au jour de Montréal.
 
 | PR | Date | Objet |
 |---|---|---|
+| #45 | 30 nov. 2026 | NIVEX Pro : `/fr/pro` et `/en/pro`, le pressage en atelier pour les nettoyeurs (texte de Styve, mot pour mot ; tarifs et disponibilités en cartes) ; formulaire « Demande NIVEX Pro » vers contact@, sans réservation ; « Pour les nettoyeurs » au pied de page seulement ; titres et descriptions dictés, au plan du site avec hreflang |
 | #44 | 27 nov. 2026 | Avertir le client : une case sur chaque geste de l'admin qui écrit au client (décochée pour déplacer, annuler, mettre fin ; cochée pour poser des visites), un avis à l'artisan quand elle est décochée ; « Envoyer la confirmation au client », un seul courriel avec l'horaire final ; le dernier courriel au client sur chaque fiche (`courriels-2026-11`). Les réservations faites par les clients ne changent pas |
 | #43 | 25 nov. 2026 | Le samedi passe à 7 h – 22 h à partir du samedi 5 décembre (changement d'horaire daté, `samedi-2026-12`) ; le samedi 28 novembre reste à 18 h – 22 h. Le site ne dit plus ce que contient une séance (« 1 h 50 de repassage », installation et rangement) : pages, tunnels, courriels, invitation d'agenda, fiche, llms. La racine `/` redirige en permanence (308) vers `/fr`, quelle que soit la langue : Bing la tenait pour un double de `/fr` |
 | #42 | 24 nov. 2026 | Accueil : le héros passe à un ivoire uni (`linen-200`), sans cadre filet ni petit quadrillé ; l'en-tête de l'accueil ne montre plus NIVEX, les autres pages le gardent ; textes, couleurs et espacements inchangés |

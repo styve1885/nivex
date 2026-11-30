@@ -51,7 +51,10 @@ export type PublicPage = {
    1 h 50 de repassage) quitte l'accueil (« Déroulement »), Tarifs, Montréal,
    les conditions et la fiche LocalBusiness de toutes les pages : toutes
    avancent, et la date des conditions, que la politique affiche aussi. Le
-   nouvel horaire du samedi, lui, vient des réglages : il se date seul. */
+   nouvel horaire du samedi, lui, vient des réglages : il se date seul. Le
+   30 novembre, NIVEX Pro, le pressage en atelier pour les nettoyeurs, entre
+   au plan du site ; les autres pages ne gagnent qu'un lien de pied de page,
+   et gardent leur date. */
 export const PUBLIC_PAGES: PublicPage[] = [
   { path: "", updated: "2026-11-25", changeFrequency: "weekly", priority: 1 },
   { path: "/tarifs", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.8 },
@@ -59,6 +62,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/presentation", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.6, video: true },
   { path: "/conditions", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.3 },
   { path: "/confidentialite", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/pro", updated: "2026-11-30", changeFrequency: "monthly", priority: 0.5 },
 ];
 
 export const PAGE_LOCALES = ["fr", "en"] as const;

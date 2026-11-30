@@ -316,6 +316,25 @@ secteurs, puis, pour chaque zone payante, le coût d'un cycle de chaque
 abonnement : « VIP : 400 $ + 60 $ de déplacement, soit 4 visites ×
 15 $ », `cycleTravel`), première heure offerte, cinq conditions au plus.
 
+**NIVEX Pro** (30 novembre 2026, demande de l'artisan) : `/fr/pro` et
+`/en/pro`, le pressage en atelier pour les nettoyeurs. Un autre service,
+pour une autre clientèle : seul le pied de page y mène (« Pour les
+nettoyeurs », « For dry cleaners »), jamais le menu, et l'accueil reste aux
+clients à domicile. Le texte est celui de l'artisan, mot pour mot
+(`lib/i18n/pro.ts`, hors des dictionnaires) ; un test le compare au texte
+qu'il a donné. Ses tarifs (35 $ et 32 $ de l'heure) sont les siens, écrits
+dans ce texte : ils ne suivent pas le taux des réglages, et rien de la page
+ne touche aux prix de la maison. Les tarifs et les disponibilités se lisent
+en deux cartes. Le formulaire du bas (`ProForm`, `/api/pro`, `lib/pro.ts`)
+ne crée aucune réservation : il envoie un courriel « Demande NIVEX Pro »
+(`proRequestNotification`) à `contact@nivexrepassage.ca`, en copie cachée à
+`REQUEST_INBOX`, réponse au demandeur, sans accusé de réception ; la page
+répond « Merci, je vous rappelle dans les 24 heures. ». La demande se garde
+aussi parmi les messages (onglet Messages, même objet), avec les limites et
+la durée de conservation du formulaire de contact. Son titre et sa
+description, dictés par l'artisan, échappent aux règles des autres pages
+(plus bas, « Moteurs de recherche et assistants »).
+
 **Rien de retiré n'est effacé : c'est masqué, pour pouvoir le remettre.**
 - Les séances, les forfaits, les ajouts, le contenu d'une séance et la
   comparaison avec le repassage de ménage : drapeaux de `PUBLISHED`
@@ -987,7 +1006,9 @@ titre commence par « NIVEX Repassage » (« NIVEX In-Home Ironing ») et
 n'appartient qu'à sa page ; chaque description tient en 150 à 160
 caractères et nomme le repassage à domicile, Montréal et la Rive-Sud. Les
 montants s'y remplissent depuis les réglages (`pageDescription`). Un test
-tient ces trois règles, à 50, 55 et 60 $ de l'heure. Une seule exception,
+tient ces trois règles, à 50, 55 et 60 $ de l'heure. NIVEX Pro (`pro`) n'en
+suit aucune : son titre et sa description sont ceux de l'artisan (« Presseur
+en renfort pour nettoyeurs à Montréal | NIVEX Pro »), ses tarifs compris. Une seule exception,
 celle de l'accueil, dictée mot pour mot par l'artisan le 13 novembre 2026 :
 « Repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs,
 centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil). »,

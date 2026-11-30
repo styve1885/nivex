@@ -854,6 +854,9 @@ export const fr = {
     terms: "Conditions d'utilisation",
     admin: "Espace artisan",
     craft: "Fait avec soin sur la Rive-Sud",
+    /* NIVEX Pro, le pressage en atelier : au pied de page seulement, jamais
+       au menu (30 novembre 2026). */
+    pro: "Pour les nettoyeurs",
   },
   contact: {
     eyebrow: "Nous écrire",

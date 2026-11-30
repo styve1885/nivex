@@ -20,11 +20,15 @@
  *    depuis les réglages, jamais à la main (`pageDescription`, lib/seo.ts).
  *    Un changement de taux ne change la longueur que si un montant gagne ou
  *    perd un chiffre : le test le dirait.
+ *
+ * NIVEX Pro (`pro`, 30 novembre 2026) n'en suit aucune : un autre service,
+ * pour les nettoyeurs, dont le titre et la description sont ceux de
+ * l'artisan, mot pour mot, ses propres tarifs compris.
  */
 
 export type SeoPage =
   | "home" | "tarifs" | "montreal" | "presentation" | "reserver" | "abonnement" | "conditions" | "confidentialite"
-  | "reservation" | "subscription" | "notFound" | "optOut";
+  | "reservation" | "subscription" | "notFound" | "optOut" | "pro";
 
 type SeoText = {
   title: string;
@@ -87,6 +91,10 @@ export const seoFr: Record<SeoPage, SeoText> = {
     title: "NIVEX Repassage — Ne pas compter ce navigateur",
     description: "Retirer ce navigateur du décompte des visites de NIVEX, service de repassage à domicile à Montréal et sur la Rive-Sud. Cette page est réservée à l'artisan.",
   },
+  pro: {
+    title: "Presseur en renfort pour nettoyeurs à Montréal | NIVEX Pro",
+    description: "Presseur expérimenté en atelier, le soir et la fin de semaine. 35\u00a0$/h ponctuel, 32\u00a0$/h en contrat. Montréal et Rive-Sud.",
+  },
 };
 
 export const seoEn: Record<SeoPage, SeoText> = {
@@ -138,6 +146,10 @@ export const seoEn: Record<SeoPage, SeoText> = {
   optOut: {
     title: "NIVEX In-Home Ironing — Don't count this browser",
     description: "Remove this browser from the NIVEX visit count, the in-home ironing service in Montreal and on the South Shore. This page is meant for the craftsman only.",
+  },
+  pro: {
+    title: "Pressing staff for dry cleaners in Montreal | NIVEX Pro",
+    description: "Experienced presser in your plant, evenings and weekends. $35/h on demand, $32/h on contract. Montreal and South Shore.",
   },
 };
 

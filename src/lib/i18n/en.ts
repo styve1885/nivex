@@ -769,6 +769,7 @@ export const en: Dict = {
     terms: "Terms of use",
     admin: "Craftsman login",
     craft: "Made with care on the South Shore",
+    pro: "For dry cleaners",
   },
   contact: {
     eyebrow: "Get in touch",

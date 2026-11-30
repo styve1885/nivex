@@ -53,6 +53,7 @@ const { estimateCents } = await import("../src/lib/availability.ts");
 const { ownerNotification, clientConfirmation } = await import("../src/lib/email.ts");
 const { fr } = await import("../src/lib/i18n/fr.ts");
 const { en } = await import("../src/lib/i18n/en.ts");
+const { proFr, proEn } = await import("../src/lib/i18n/pro.ts");
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
@@ -565,8 +566,10 @@ test("chaque page a son titre, qui commence par le nom de la maison, dans chaque
   assert.equal(seoFr.home.title, "NIVEX Repassage à domicile — Montréal et Rive-Sud");
   assert.equal(seoEn.home.title, "NIVEX In-Home Ironing — Montreal and South Shore");
   assert.deepEqual(Object.keys(seoEn), Object.keys(seoFr), "le français a son anglais");
-  for (const v of Object.values(seoFr)) assert.ok(v.title.startsWith("NIVEX Repassage"), v.title);
-  for (const v of Object.values(seoEn)) assert.ok(v.title.startsWith("NIVEX In-Home Ironing"), v.title);
+  /* NIVEX Pro, pour les nettoyeurs, a le titre de l'artisan, mot pour mot. */
+  const home = (o) => Object.entries(o).filter(([k]) => k !== "pro").map(([, v]) => v);
+  for (const v of home(seoFr)) assert.ok(v.title.startsWith("NIVEX Repassage"), v.title);
+  for (const v of home(seoEn)) assert.ok(v.title.startsWith("NIVEX In-Home Ironing"), v.title);
   for (const t of [seoAdmin.title, seoAdmin.login]) assert.ok(t.startsWith("NIVEX Repassage"), t);
   const titres = [...Object.values(seoFr), ...Object.values(seoEn)].map((v) => v.title).concat(seoAdmin.title, seoAdmin.login);
   assert.equal(new Set(titres).size, titres.length, "aucun titre n'appartient à deux pages");
@@ -584,7 +587,7 @@ const sansOutremont = (s) => {
 test("chaque description tient en 150 à 160 caractères et nomme le service, Montréal et la Rive-Sud", () => {
   const reglages = [FALLBACK_SETTINGS, { ...FALLBACK_SETTINGS, hourlyRate: 6000 }, { ...FALLBACK_SETTINGS, hourlyRate: 5000 }];
   for (const s of reglages) {
-    for (const page of Object.keys(seoFr)) {
+    for (const page of Object.keys(seoFr).filter((k) => k !== "pro")) {
       /* L'accueil : la description dictée par l'artisan, plus courte, puis
          celle d'avant, qui la remplace si un quartier nommé est refusé et
          suit, elle, la règle. */
@@ -606,6 +609,103 @@ test("chaque description tient en 150 à 160 caractères et nomme le service, Mo
     }
   }
   assert.equal(pageDescription("home", "fr", FALLBACK_SETTINGS).length, flat(pageDescription("home", "fr", FALLBACK_SETTINGS)).length);
+});
+
+test("NIVEX Pro : le titre et la description de l'artisan, mot pour mot, dans les deux langues", () => {
+  assert.equal(seoFr.pro.title, "Presseur en renfort pour nettoyeurs à Montréal | NIVEX Pro");
+  assert.equal(flat(pageDescription("pro", "fr", FALLBACK_SETTINGS)),
+    "Presseur expérimenté en atelier, le soir et la fin de semaine. 35 $/h ponctuel, 32 $/h en contrat. Montréal et Rive-Sud.");
+  assert.equal(seoEn.pro.title, "Pressing staff for dry cleaners in Montreal | NIVEX Pro");
+  assert.equal(pageDescription("pro", "en", FALLBACK_SETTINGS),
+    "Experienced presser in your plant, evenings and weekends. $35/h on demand, $32/h on contract. Montreal and South Shore.");
+  const pro = PUBLIC_PAGES.find((x) => x.path === "/pro");
+  assert.ok(pro, "au plan du site, dans les deux langues");
+  assert.equal(publicUrls("https://www.nivexrepassage.ca").filter((u) => u.page === pro).map((u) => u.url).join(" "),
+    "https://www.nivexrepassage.ca/fr/pro https://www.nivexrepassage.ca/en/pro");
+});
+
+/* Le texte de la page NIVEX Pro, tel que l'artisan l'a donné le 30 novembre
+   2026 : la page le rend mot pour mot (les tarifs en cartes : « libellé :
+   valeur »). */
+const PRO_TEXT = {
+  fr: `NIVEX Pro · Pressage en atelier pour les nettoyeurs
+Un presseur expérimenté, quand votre volume déborde.
+Je viens dans votre atelier le soir et la fin de semaine pour absorber vos surplus : fêtes, ouverture d'un comptoir, absence d'un employé. Vous payez seulement les heures dont vous avez besoin, sans embauche ni charges sociales.
+Pourquoi faire appel à moi
+Six ans d'expérience en nettoyage à sec : je connais vos machines, vos tissus et vos standards.
+Chemises, complets, pantalons, robes, linge de maison : je suis efficace dès la première heure.
+Une facture NIVEX chaque semaine, simple à comptabiliser.
+Je travaille pour vous, jamais auprès de vos clients : je ne sollicite aucun client de votre commerce.
+Tarifs
+Besoin ponctuel : 35 $ de l'heure, visite de 4 heures minimum.
+Contrat : 32 $ de l'heure, à partir de 10 heures garanties par semaine.
+Disponibilités
+Le soir en semaine et la fin de semaine, selon vos besoins.
+Les horaires sont fixés avec chaque atelier, d'un commun accord.
+Idéalement 48 heures à l'avance ; je fais mon possible pour les urgences.
+Comment ça marche
+Vous m'appelez ou m'écrivez avec votre besoin : volume, jours, type de pièces.
+Je viens visiter votre atelier une première fois, sans frais.
+On fixe les visites, et je vous facture chaque semaine.
+Questions fréquentes
+Utilisez-vous votre propre matériel ?
+En atelier, je travaille avec vos presses et vos tables, pour respecter vos standards de finition.
+Et si mon besoin baisse en janvier ?
+Le service est flexible : en ponctuel, vous ne réservez que les heures nécessaires.
+Où vous déplacez-vous ?
+Montréal et la Rive-Sud.
+Parlons de votre besoin
+450-367-6231 · contact@nivexrepassage.ca`,
+  en: `NIVEX Pro · In-plant pressing for dry cleaners
+An experienced presser, when your volume overflows.
+I come to your plant in the evening and on weekends to handle your overflow: the holidays, a new counter opening, a staff absence. You only pay for the hours you need, with no hiring and no payroll costs.
+Why work with me
+Six years of dry-cleaning experience: I know your equipment, your fabrics and your standards.
+Shirts, suits, trousers, dresses, household linen: I am efficient from the very first hour.
+One NIVEX invoice per week, easy to process.
+I work for you, never with your customers: I never solicit any of your clients.
+Rates
+On-demand: $35 per hour, 4-hour minimum per visit.
+Contract: $32 per hour, with at least 10 guaranteed hours per week.
+Availability
+Weekday evenings and weekends, based on your needs.
+Schedules are set with each plant, by mutual agreement.
+Ideally 48 hours in advance; I do my best for urgent needs.
+How it works
+Call or write to me with your needs: volume, days, type of garments.
+I visit your plant once, free of charge.
+We set the visits, and I invoice you every week.
+FAQ
+Do you use your own equipment?
+In your plant, I work with your presses and tables, to match your finishing standards.
+What if my needs drop in January?
+The service is flexible: on demand, you only book the hours you need.
+Where do you work?
+Montreal and the South Shore.
+Let's talk about your needs
+450-367-6231 · contact@nivexrepassage.ca`,
+};
+
+test("NIVEX Pro : la page dit le texte de l'artisan, mot pour mot, en français et en anglais", () => {
+  for (const [lang, p] of [["fr", proFr], ["en", proEn]]) {
+    const sep = lang === "fr" ? " : " : ": ";
+    const lines = [
+      p.eyebrow, p.title, p.lede,
+      p.why.title, ...p.why.items,
+      p.rates.title, ...p.rates.items.map((r) => `${r.label}${sep}${r.value}`),
+      p.availability.title, ...p.availability.items,
+      p.how.title, ...p.how.steps,
+      p.faq.title, ...p.faq.items.flatMap((f) => [f.q, f.a]),
+      p.contact.title, `${p.contact.phone} · ${p.contact.email}`,
+    ];
+    assert.deepEqual(lines.map(flat), PRO_TEXT[lang].split("\n"), lang);
+    assert.equal(p.contact.phoneHref, "tel:+14503676231");
+  }
+  assert.equal(flat(proFr.form.success), "Merci, je vous rappelle dans les 24 heures.");
+  assert.equal(proEn.form.success, "Thank you, I will call you back within 24 hours.");
+  assert.equal(fr.footer.pro, "Pour les nettoyeurs");
+  assert.equal(en.footer.pro, "For dry cleaners");
+  for (const p of [proFr, proEn]) assert.doesNotMatch(JSON.stringify(p), /!/);
 });
 
 test("la description de l'accueil : celle de l'artisan, mot pour mot, tant que la réservation accepte ses quartiers", () => {
@@ -987,7 +1087,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   assert.equal(readFileSync(`public/${INDEXNOW_KEY}.txt`, "utf8"), INDEXNOW_KEY, "le fichier ne contient que la clé");
   const urls = currentStamps().map((x) => x.url);
   assert.equal(urls.length, PUBLIC_PAGES.length * 2);
-  assert.equal(urls.length, 12, "six pages, deux langues");
+  assert.equal(urls.length, 14, "sept pages (NIVEX Pro comprise), deux langues");
   assert.ok(urls.every((u) => u.startsWith("https://www.nivexrepassage.ca/")), "jamais d'adresse sans www");
   assert.ok(!urls.some((u) => /reserver|abonnement/.test(u)));
   assert.deepEqual(indexNowBody(urls.slice(0, 2)), {
@@ -998,7 +1098,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   });
   assert.equal(keyLocation(), `https://www.nivexrepassage.ca/${INDEXNOW_KEY}.txt`);
   const now = currentStamps();
-  assert.equal(changedStamps(now, new Map()).length, 12, "tout part au premier envoi");
+  assert.equal(changedStamps(now, new Map()).length, 14, "tout part au premier envoi");
   const sent = new Map(now.map((x) => [x.url, x.updated]));
   assert.deepEqual(changedStamps(now, sent), [], "un déploiement qui n'avance aucune date n'envoie rien");
   sent.set(now[1].url, "2026-01-01");
@@ -1006,7 +1106,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   sent.set(now[1].url, now[1].updated);
   const apresAdmin = currentStamps(SITE_URL, PLUS_TARD);
   assert.ok(apresAdmin.every((x) => x.updated === PLUS_TARD), "un tarif changé depuis l'admin date toutes les pages");
-  assert.equal(changedStamps(apresAdmin, sent).length, 12, "et les renvoie toutes, une fois");
+  assert.equal(changedStamps(apresAdmin, sent).length, 14, "et les renvoie toutes, une fois");
   const wf = readFileSync(".github/workflows/indexnow.yml", "utf8");
   assert.match(wf, /deployment_status/);
   assert.match(wf, /startsWith\(github\.event\.deployment\.environment, 'Production'\)/);
