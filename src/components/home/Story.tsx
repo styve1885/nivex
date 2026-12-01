@@ -29,9 +29,12 @@ export function Story({ t }: { t: Dict }) {
 
         <Reveal delay={120} className="mt-20 grid items-center gap-12 sm:grid-cols-[minmax(0,21rem)_1fr] sm:gap-14">
           <Photo
-            src="/artisan/nivex-portrait-principal.jpg"
+            src="/artisan/nivex-styve-materiel.jpg"
             alt={t.photos.portrait}
             sizes="(min-width: 640px) 21rem, 88vw"
+            width={2576}
+            height={1717}
+            className="object-[55%_50%]"
           />
           <div className="text-center sm:text-left">
             <div className="rule-diamond mb-10 max-w-[10rem] mx-auto sm:mx-0" aria-hidden="true"><span className="text-[10px]">◆</span></div>

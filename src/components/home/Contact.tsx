@@ -170,9 +170,12 @@ export function Contact({ t, locale, businessEmail, hours, served }: {
           {/* ————— Coordonnées directes ————— */}
           <Reveal delay={120} className="flex flex-col gap-8">
             <Photo
-              src="/artisan/nivex-portrait-alt.jpg"
+              src="/artisan/nivex-styve-portrait.jpg"
               alt={t.photos.portraitAlt}
               sizes="(min-width: 1024px) 22rem, 88vw"
+              width={1717}
+              height={2576}
+              className="object-[50%_25%]"
             />
             <div className="flex flex-1 flex-col justify-center border border-gold-300/40 bg-linen-100 p-9">
               <p className="eyebrow">{t.contact.orCall}</p>

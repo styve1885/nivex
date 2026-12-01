@@ -3,17 +3,22 @@ import Image from "next/image";
 /**
  * Une photographie de l'artisan, dans son cadre.
  *
- * Le rapport 4:5 est celui des fichiers d'origine : `object-cover` ne recadre
- * donc rien, il se contente d'ancrer l'image si un cadre venait à changer de
- * proportion. Le chargement est différé par défaut — aucune de ces photos ne
- * se trouve au premier écran.
+ * Le cadre est toujours en 4:5. Les premières photos l'étaient aussi ; celles
+ * du 1er décembre 2026 (`nivex-styve-materiel`, en 3:2, et
+ * `nivex-styve-portrait`, en 2:3) ne le sont pas : `object-cover` les
+ * recadre, et la page donne leurs vraies dimensions et une position
+ * (`className`, `object-[…]`) qui garde le visage dans le cadre. Le
+ * chargement est différé par défaut — aucune de ces photos ne se trouve au
+ * premier écran.
  */
 export function Photo({
-  src, alt, sizes, className = "", frameClassName = "",
+  src, alt, sizes, width = 1160, height = 1450, className = "", frameClassName = "",
 }: {
   src: string;
   alt: string;
   sizes: string;
+  width?: number;
+  height?: number;
   className?: string;
   frameClassName?: string;
 }) {
@@ -22,8 +27,8 @@ export function Photo({
       <Image
         src={src}
         alt={alt}
-        width={1160}
-        height={1450}
+        width={width}
+        height={height}
         sizes={sizes}
         className={`aspect-[4/5] w-full object-cover ${className}`}
       />
