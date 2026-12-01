@@ -150,6 +150,22 @@ export const PACKUP_MINUTES = 5;
 export const EARLY_ARRIVAL_MINUTES = 15;
 
 /**
+ * NIVEX Pro en atelier (1er décembre 2026) : la route entre une séance chez
+ * un nettoyeur et un rendez-vous à domicile, avant comme après. Une séance
+ * entreprise de 18 h 15 à 22 h 15 ferme donc la réservation en ligne de
+ * 17 h 15 à 23 h 15 (lib/availability.ts).
+ */
+export const PRO_TRAVEL_MINUTES = 60;
+
+/**
+ * Les tarifs de NIVEX Pro, ceux du texte de l'artisan (`lib/i18n/pro.ts`) :
+ * besoin ponctuel et contrat, en cents de l'heure. Ils ne suivent pas le taux
+ * des réglages. La fiche d'une entreprise part de l'un d'eux, ou d'un autre
+ * montant convenu ; un test les compare au texte.
+ */
+export const PRO_RATES = { ponctuel: 3500, contrat: 3200 } as const;
+
+/**
  * La capacité annoncée, en pièces par heure de séance : jusqu'à 18 pièces
  * en deux heures, jusqu'à 27 en trois, toujours « selon la taille, le type
  * et la matière des vêtements ».

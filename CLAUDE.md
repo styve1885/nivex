@@ -235,11 +235,13 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/board.ts` | La planche à repasser : les trois réponses du tunnel, et lesquelles sont « À contacter » (`boardNeedsContact`), sans dépendance |
 | `lib/items.ts` | Les lignes d'une réservation (séance, pièces à l'unité, ancien panier) et l'estimation en fourchette, sans dépendance |
 | `lib/llms.ts` | Les fichiers `/llms.txt` (court) et `/llms-full.txt` (détaillé), écrits depuis les réglages et les dictionnaires |
+| `lib/pro-sessions.ts` | Les séances NIVEX Pro en atelier : fiches des entreprises, séances et séries, conflits, agenda, courriels au contact, rappel de la veille |
+| `lib/pro-shared.ts` | Ce que l'onglet Entreprises partage avec le serveur, sans dépendance : contact non averti (`proBehind`), heures réelles, total par semaine (`weeklyTotals`) |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_subscriptions`, `nivex_messages`, `nivex_visits`, `nivex_video_plays`,
 `nivex_events`, `nivex_zone_history`, `nivex_migrations`, `nivex_indexnow`,
-`nivex_public_content`. Le schéma se pose tout
+`nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -365,8 +367,8 @@ description, dictés par l'artisan, échappent aux règles des autres pages
 
 ### L'espace artisan
 
-`/admin`, derrière une session Google. Sept onglets : Rendez-vous,
-Abonnés, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
+`/admin`, derrière une session Google. Huit onglets : Rendez-vous,
+Abonnés, Entreprises, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
 tout ce qui est commercial s'y règle — tarifs, horaire, prestations,
 secteurs, zones et frais. L'onglet Messages porte en haut les textos
 échangés avec les clients (plus bas, « Les textos »), puis les messages du
@@ -414,6 +416,66 @@ l'horaire actuel » sur la fiche, le nombre de changements sur l'abonné.
 Les rendez-vous d'avant la note ont reçu, une fois (`courriels-2026-11`),
 l'horaire de leur confirmation sans date (`legacy`) ; un rendez-vous resté
 muet (Google débranché) n'a rien, et le bloc « Muet » le rattrape.
+
+**Les séances NIVEX Pro en atelier** (1er décembre 2026, demande de
+l'artisan). L'artisan inscrit lui-même les séances qu'il fait chez les
+nettoyeurs (`lib/pro-sessions.ts`, `/api/admin/pro`). Rien de public : ni
+page, ni tunnel, ni texte des dictionnaires.
+- **Onglet Entreprises** (`BusinessPanel`) : une fiche par commerce — nom,
+  adresse de l'atelier, contact, téléphone, courriel, tarif convenu
+  (ponctuel ou contrat, `PRO_RATES`, ceux du texte de l'artisan dans
+  `lib/i18n/pro.ts`, un test les compare ; ou un autre montant), notes,
+  langue des courriels, rappel de la veille. La fiche liste ses séances et le
+  **total par semaine** (lundi à dimanche) des heures réelles et de leur
+  montant, chaque séance à son tarif, sans taxe ; une séance commencée sans
+  arrivée ni départ inscrits est « à inscrire » et n'entre pas dans le
+  montant (`weeklyTotals`). Une fiche se supprime avec ses séances, une fois
+  ses séances à venir annulées.
+- **« Nouvelle séance entreprise »**, dans l'onglet Rendez-vous ou sur la
+  fiche : entreprise, date, début, fin (le même jour, de 30 minutes à
+  16 heures), tarif prérempli et modifiable, notes, « Répéter chaque
+  semaine » jusqu'à une date (53 semaines au plus, `series_id`). Ni l'horaire
+  d'ouverture ni la grille ne s'y appliquent. Refusée si elle chevauche un
+  rendez-vous à domicile ou une autre séance entreprise (contrainte
+  d'exclusion `nivex_pro_sessions_no_overlap` entre séances entreprises) ;
+  un rendez-vous à domicile à moins d'une heure de route l'arrête d'un
+  avertissement, que l'artisan passe (« Inscrire quand même », `force`).
+  Modifier ou annuler : cette séance, ou toute la série (ses séances à
+  venir, qui gardent leurs jours).
+- **L'horaire** : dans l'onglet Rendez-vous, les séances entreprises se
+  rangent avec les séances à domicile, à leur heure, en carte à l'encre
+  (bande à gauche, étiquette « Entreprise » en noir chaud) : la charte n'a
+  pas d'autre couleur. Dans l'agenda Google, un événement par séance, en
+  graphite (`colorId` 8), sans invité ; il suit chaque geste sans jamais se
+  doubler (`moveEvent`), et une séance que l'agenda n'a pas suivie
+  (`calendar_ok` faux) se remet à jour par la tâche du matin ou « Remettre
+  dans l'agenda ».
+- **Le blocage** : `loadBusy` et `loadOccupations` (lib/availability.ts)
+  lisent les séances entreprises confirmées et les élargissent de la route
+  (`proBlock`, `PRO_TRAVEL_MINUTES`, 60) : une séance de 18 h 15 à 22 h 15
+  ferme la réservation en ligne de 17 h 15 à 23 h 15, tunnel, écriture
+  d'une séance et visites d'abonné comprises. Le battement ordinaire
+  (`bufferMinutes`) s'y ajoute ensuite : `proBlock` n'élargit que de ce qui
+  manque pour faire une heure. C'est le seul point où les séances
+  entreprises touchent aux réservations à domicile.
+- **Avertir le client** : cochée pour une nouvelle séance, décochée pour une
+  modification ou une annulation. Cochée, un seul courriel au contact pour
+  tout le geste, série comprise (`proSessionEmail` : date, heures, adresse
+  de l'atelier, tarif horaire), en copie cachée à
+  `contact@nivexrepassage.ca` et à `REQUEST_INBOX`. Jamais de texto à la
+  confirmation. Chaque séance note le dernier courriel du contact
+  (`client_emailed_*`, avec la fin annoncée), d'où « Non averti » sur la
+  carte (`proBehind`) ; « Envoyer la confirmation » (cette séance, ou toute
+  la série) envoie l'horaire tel qu'il est : confirmation, horaire mis à
+  jour (l'ancienne heure barrée) ou annulation (`proEmailKind`).
+- **Le rappel de la veille**, par courriel et par texto (`SMS.proReminder`,
+  numéros canadiens seulement), part avec la tâche du matin quand la fiche
+  le demande (`runProDaily`), réservé en base avant l'envoi.
+- **Les heures réelles** : l'arrivée et le départ, sur chaque séance ; un
+  départ avant l'arrivée passe au lendemain.
+- Ces fiches sont des dossiers d'affaires entrés par l'artisan, pas des
+  données collectées par le site : la politique de confidentialité ne les
+  décrit pas, et la tâche du matin ne les efface pas.
 
 ### Les adresses courriel
 
@@ -1242,7 +1304,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Six fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
+Sept fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1262,7 +1324,10 @@ présentation, middleware), `subscription`
 clé, les noms de la migration, grille des dates, rang des visites, montants,
 délai de la veille, le client non averti et l'horaire à jour, l'avis de
 l'artisan, déplacement d'une visite sur un agenda simulé —
-`tests/tools/fake-google.mjs` — et la raison d'un refus). Plus un
+`tests/tools/fake-google.mjs` — et la raison d'un refus), `pro` (les
+séances NIVEX Pro : série chaque semaine, heures d'une séance, tarifs,
+créneaux à domicile fermés une heure avant et après, refus nommé, contact
+non averti, total par semaine, courriels et texto de rappel). Plus un
 contrôle de contraste en Python, qui doit rester à 27/27.
 
 Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
@@ -1292,6 +1357,15 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   lui-même se joue dans Chromium sur `next start`, une fois par réponse et
   par langue, jusqu'à « C'est confirmé » : la base est locale, aucune
   réservation n'est réelle.
+- **Les séances NIVEX Pro, par le vrai code** : une entreprise test
+  (test@example.com), une série de deux mardis de 18 h 15 à 22 h 15 ; le
+  courriel au contact et sa copie cachée, l'agenda, les créneaux à domicile
+  par `/api/schedule` avant et après, une réservation forcée refusée, un
+  déplacement sans avertir puis « Envoyer la confirmation », le rappel de la
+  veille, les heures réelles, l'annulation de la série
+  (`tools/local/scenario-entreprises.mjs`, relais lancé). `KEEP=1` garde
+  l'entreprise et ses séances pour regarder l'admin sur `next start` ;
+  `CLEAN=1` les efface.
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

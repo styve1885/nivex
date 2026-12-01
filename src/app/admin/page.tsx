@@ -8,6 +8,9 @@ import { heardFromText } from "@/lib/attribution";
 import { Dashboard } from "@/components/admin/Dashboard";
 import { ownerSmsNumber, smsConfigured, smsWhen } from "@/lib/sms";
 import { getDict } from "@/lib/i18n";
+import { listProClients, listProSessions } from "@/lib/pro-sessions";
+import { proBehind, weeklyTotals } from "@/lib/pro-shared";
+import type { AdminPro } from "@/components/admin/types";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +43,12 @@ export default async function AdminPage({
      c'est le résultat de l'essai que le tableau de bord affiche. */
   const link = await probeGoogle(settings.connected);
 
-  const [upcoming, past, counts, soonQueued] = await Promise.all([
+  const [upcoming, past, counts, soonQueued, pro] = await Promise.all([
     listBookings({ scope: "upcoming" }).catch(() => []),
     listBookings({ scope: "past", limit: 60 }).catch(() => []),
     stats().catch(() => ({ upcoming: 0, thisMonth: 0, cancelled: 0, total: 0, monthCents: 0, clients: 0 })),
     queuedSoonTexts().catch(() => null),
+    loadPro(settings.timezone),
   ]);
 
   const serialise = (list: Awaited<ReturnType<typeof listBookings>>) =>
@@ -105,8 +109,60 @@ export default async function AdminPage({
       }}
       greeting={greetingAt(new Date(), settings.timezone)}
       zoneText={getDict("fr").zoneText}
+      pro={pro}
     />
   );
+}
+
+/**
+ * NIVEX Pro en atelier (1er décembre 2026) : les fiches, les séances, et le
+ * total des heures par semaine de chaque entreprise. Ce qui dépend de
+ * l'heure (à venir, contact non averti, semaines) se décide ici, une fois :
+ * le navigateur ne le recalcule pas. Une base muette laisse l'onglet le dire,
+ * sans fermer les autres.
+ */
+async function loadPro(tz: string): Promise<AdminPro> {
+  try {
+    const [clients, sessions] = await Promise.all([listProClients(), listProSessions()]);
+    const now = new Date();
+    const names = new Map(clients.map((c) => [c.id, c]));
+    const series = new Map<string, { count: number; last: Date }>();
+    for (const s of sessions) {
+      if (!s.seriesId || s.status !== "confirmed") continue;
+      const x = series.get(s.seriesId) ?? { count: 0, last: s.startsAt };
+      x.count++;
+      if (s.startsAt > x.last) x.last = s.startsAt;
+      series.set(s.seriesId, x);
+    }
+    const weeks: AdminPro["weeks"] = {};
+    for (const c of clients) weeks[c.id] = weeklyTotals(sessions.filter((s) => s.clientId === c.id), tz, now);
+    return {
+      failed: false,
+      clients: clients.map((c) => ({
+        id: c.id, business: c.business, address: c.address, contactName: c.contactName, phone: c.phone,
+        email: c.email, rateKind: c.rateKind, rateCents: c.rateCents, notes: c.notes, locale: c.locale, reminders: c.reminders,
+      })),
+      sessions: sessions.filter((s) => names.has(s.clientId)).map((s) => {
+        const sr = s.seriesId ? series.get(s.seriesId) : undefined;
+        return {
+          id: s.id, clientId: s.clientId, business: names.get(s.clientId)!.business, address: names.get(s.clientId)!.address,
+          seriesId: s.seriesId, seriesCount: sr?.count ?? 0, seriesLast: sr?.last.toISOString() ?? null,
+          status: s.status, startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString(),
+          rateCents: s.rateCents, notes: s.notes,
+          actualStart: s.actualStart?.toISOString() ?? null, actualEnd: s.actualEnd?.toISOString() ?? null,
+          inCalendar: Boolean(s.googleEventId), calendarOk: s.calendarOk,
+          clientEmailedAt: s.clientEmailedAt?.toISOString() ?? null, clientEmailKind: s.clientEmailKind,
+          clientEmailedFor: s.clientEmailedFor?.toISOString() ?? null, clientEmailedEnd: s.clientEmailedEnd?.toISOString() ?? null,
+          behind: proBehind(s, now),
+          upcoming: s.endsAt.getTime() > now.getTime(),
+        };
+      }),
+      weeks,
+    };
+  } catch (e) {
+    console.error("[nivex] entreprises illisibles :", e);
+    return { failed: true, clients: [], sessions: [], weeks: {} };
+  }
 }
 
 /** La base ne répond pas : un message, et rien à enregistrer par-dessus. */

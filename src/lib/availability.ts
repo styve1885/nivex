@@ -1,7 +1,7 @@
 import type { Settings } from "./settings";
 import { freeBusy, listEvents, type Busy, type CalendarItem } from "./google";
 import { ensureSchema, sql } from "./db";
-import { EARLY_ARRIVAL_MINUTES, INSTALL_MINUTES, PACKUP_MINUTES } from "./brand";
+import { EARLY_ARRIVAL_MINUTES, INSTALL_MINUTES, PACKUP_MINUTES, PRO_TRAVEL_MINUTES } from "./brand";
 import { dayHours } from "./hours";
 import {
   addDaysToKey, dateKey, formatHM, fromWall, parseDateKey, parseHM, toWall, weekdayOfKey,
@@ -16,7 +16,9 @@ export type Occupant =
       /** L'heure de la séance elle-même, hors arrivée anticipée : celle qu'on nomme. */
       startsAt: number; endsAt: number;
     }
-  | { kind: "calendar"; summary: string | null; allDay: boolean };
+  | { kind: "calendar"; summary: string | null; allDay: boolean }
+  /** Une séance NIVEX Pro chez un nettoyeur : l'heure de la séance elle-même, hors route. */
+  | { kind: "pro"; id: string; name: string; startsAt: number; endsAt: number };
 
 /**
  * Un temps occupé, et par qui quand on le sait. `sameHome` : une autre
@@ -67,6 +69,34 @@ export function overlaps(a: Interval, b: Interval): boolean {
  */
 export function withSetup(i: Interval, setupMinutes: number): Interval {
   return { start: i.start - setupMinutes * 60_000, end: i.end + setupMinutes * 60_000 };
+}
+
+/**
+ * Le temps qu'une séance NIVEX Pro retire aux réservations à domicile : la
+ * séance, et la route avant et après (`PRO_TRAVEL_MINUTES`). Le battement de
+ * route ordinaire (`bufferMinutes`) s'ajoute ensuite à toute occupation ; on
+ * n'élargit donc que de ce qui manque pour faire une heure en tout. Un
+ * battement réglé plus long que l'heure l'emporte.
+ */
+export function proBlock(i: Interval, bufferMinutes: number): Interval {
+  const extra = Math.max(0, PRO_TRAVEL_MINUTES - bufferMinutes) * 60_000;
+  return { start: i.start - extra, end: i.end + extra };
+}
+
+/* Les séances NIVEX Pro confirmées d'une plage, lues à part : elles vivent
+   dans leur propre table (lib/pro-sessions.ts). Une table absente, ou une
+   base qui ne répond pas, n'en donne aucune, comme la lecture des
+   rendez-vous. */
+async function proRows(timeMin: Date, timeMax: Date): Promise<Record<string, unknown>[]> {
+  const margin = PRO_TRAVEL_MINUTES * 60_000;
+  return ensureSchema()
+    .then(() => sql()`
+      SELECT s.id, s.starts_at, s.ends_at, c.business FROM nivex_pro_sessions s
+      JOIN nivex_pro_clients c ON c.id = s.client_id
+      WHERE s.status = 'confirmed'
+        AND s.ends_at   > ${new Date(timeMin.getTime() - margin).toISOString()}
+        AND s.starts_at < ${new Date(timeMax.getTime() + margin).toISOString()}`)
+    .catch(() => [] as Record<string, unknown>[]) as Promise<Record<string, unknown>[]>;
 }
 
 /**
@@ -187,7 +217,7 @@ export async function loadBusy(opts: {
   const { accessToken, settings, timeMin, timeMax } = opts;
   const excludeId = opts.excludeId ?? "00000000-0000-0000-0000-000000000000";
 
-  const [gcal, rows] = await Promise.all([
+  const [gcal, rows, pro] = await Promise.all([
     accessToken
       ? freeBusy(accessToken, settings.calendarId, timeMin.toISOString(), timeMax.toISOString(), settings.timezone)
           .catch(() => [] as Busy[])
@@ -200,6 +230,7 @@ export async function loadBusy(opts: {
           AND ends_at   > ${new Date(timeMin.getTime() - EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}
           AND starts_at < ${new Date(timeMax.getTime() + EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}`)
       .catch(() => [] as Record<string, unknown>[]),
+    proRows(timeMin, timeMax),
   ]);
 
   const fromGoogle: Interval[] = gcal.map((b) => ({
@@ -212,7 +243,12 @@ export async function loadBusy(opts: {
     end: new Date(r.ends_at as string).getTime(),
   }, Number(r.setup_minutes ?? EARLY_ARRIVAL_MINUTES) || 0));
 
-  return merge([...fromGoogle, ...fromDb].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end)));
+  const fromPro: Interval[] = pro.map((r) => proBlock({
+    start: new Date(r.starts_at as string).getTime(),
+    end: new Date(r.ends_at as string).getTime(),
+  }, settings.bufferMinutes));
+
+  return merge([...fromGoogle, ...fromDb, ...fromPro].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end)));
 }
 
 /**
@@ -269,7 +305,7 @@ export async function loadOccupations(opts: {
   const { accessToken, settings, timeMin, timeMax, home } = opts;
   const excludeId = opts.excludeId ?? "00000000-0000-0000-0000-000000000000";
 
-  const [items, rows] = await Promise.all([
+  const [items, rows, pro] = await Promise.all([
     accessToken
       ? listEvents(accessToken, settings.calendarId, timeMin.toISOString(), timeMax.toISOString())
           .catch(() => [] as CalendarItem[])
@@ -282,6 +318,7 @@ export async function loadOccupations(opts: {
           AND ends_at   > ${new Date(timeMin.getTime() - EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}
           AND starts_at < ${new Date(timeMax.getTime() + EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}`)
       .catch(() => [] as Record<string, unknown>[]),
+    proRows(timeMin, timeMax),
   ]);
 
   const fromDb: Occupation[] = (rows as Record<string, unknown>[]).map((r) => {
@@ -298,7 +335,16 @@ export async function loadOccupations(opts: {
   });
   const fromGoogle = occupationsFromEvents(items, settings.timezone, { eventIds: home?.eventIds, seriesIds: home?.seriesIds });
 
-  return [...fromDb, ...fromGoogle].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end));
+  const fromPro: Occupation[] = pro.map((r) => {
+    const startsAt = new Date(r.starts_at as string).getTime();
+    const endsAt = new Date(r.ends_at as string).getTime();
+    return {
+      ...proBlock({ start: startsAt, end: endsAt }, settings.bufferMinutes),
+      who: { kind: "pro", id: String(r.id), name: String(r.business ?? ""), startsAt, endsAt },
+    };
+  });
+
+  return [...fromDb, ...fromPro, ...fromGoogle].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end));
 }
 
 /**
@@ -355,7 +401,11 @@ export function slotProblem(
 /* Le plus parlant d'abord : un vrai chevauchement avant un battement trop
    court, un rendez-vous de la base avant un événement de l'agenda, qui en
    est souvent la copie, puis le plus tôt. */
-const occupantRank = (o: Occupation) => (o.who?.kind === "booking" ? 0 : o.who ? 1 : 2);
+const occupantRank = (o: Occupation) => (o.who?.kind === "booking" || o.who?.kind === "pro" ? 0 : o.who ? 1 : 2);
+
+/* Ce qui occupe vraiment, sans la route d'une séance NIVEX Pro : un
+   « conflit » se dit sur la séance elle-même, un « trop près » sur sa route. */
+const core = (o: Occupation): Interval => (o.who?.kind === "pro" ? { start: o.who.startsAt, end: o.who.endsAt } : o);
 
 export function slotVerdict(
   start: number, durationMinutes: number, busy: Occupation[], s: Settings,
@@ -388,11 +438,13 @@ export function slotVerdict(
   const block = withSetup(candidate, setup);
   const hit = busy
     .filter((b) => overlaps(block, padded(b, s.bufferMinutes)))
-    .map((b) => ({ b, overlap: overlaps(block, b) }))
+    .map((b) => ({ b, overlap: overlaps(block, core(b)) }))
     .sort((x, y) => Number(y.overlap) - Number(x.overlap) || occupantRank(x.b) - occupantRank(y.b) || x.b.start - y.b.start)[0];
   if (hit) {
     /* Les séances elles-mêmes, sans arrivée anticipée de part ni d'autre. */
     const who = hit.b.who;
+    /* Une séance NIVEX Pro : sa route se dit telle quelle, sans arrivée anticipée. */
+    if (who?.kind === "pro") return { problem: "busy", with: hit.b, overlap: hit.overlap, arrival: 0 };
     const other: Occupation = who?.kind === "booking"
       ? { start: who.startsAt, end: who.endsAt, sameHome: hit.b.sameHome }
       : hit.b;

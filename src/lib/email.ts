@@ -1309,3 +1309,195 @@ export function seriesNotice(d: SubscriptionEmailData, o: { series: number; last
     text: [...lines, "", `Formule : ${d.planName}`, `Téléphone : ${d.clientPhone}`, `Courriel : ${d.clientEmail}`, "", `${d.siteUrl}/admin`].join("\n"),
   };
 }
+
+/* ============================ NIVEX Pro en atelier ============================ */
+
+/*
+ * Les courriels des séances NIVEX Pro (1er décembre 2026) : au contact d'un
+ * nettoyeur, pour les séances que l'artisan inscrit dans l'onglet
+ * Entreprises (lib/pro-sessions.ts). Sobres, au gabarit de la maison : la
+ * date, les heures, l'adresse de l'atelier et le tarif horaire. Une série
+ * tient en un seul courriel, qui liste toutes ses dates.
+ */
+
+export type ProChange =
+  | { kind: "added"; to: Date; toEnd: Date }
+  | { kind: "moved"; from: Date; fromEnd: Date; to: Date; toEnd: Date }
+  | { kind: "cancelled"; from: Date; fromEnd: Date };
+
+export type ProEmailKind = "confirmed" | "updated" | "cancelled" | "reminder";
+
+export type ProEmailData = {
+  locale: "fr" | "en";
+  business: string;
+  contactName: string;
+  address: string;
+  currency: string;
+  timezone: string;
+  /* Les séances confirmées que le courriel annonce, dans l'ordre, chacune à son tarif. */
+  sessions: { startsAt: Date; endsAt: Date; rateCents: number }[];
+  /* Ce qui a changé depuis le dernier courriel du contact. */
+  changes: ProChange[];
+  /* Le tarif de la fiche, pour un courriel qui n'annonce plus aucune séance. */
+  rateCents: number;
+  businessPhone: string;
+  businessEmail: string;
+};
+
+const P = {
+  fr: {
+    confirmedOne: (day: string) => `NIVEX Pro · Séance confirmée le ${day}`,
+    confirmedMany: (n: number) => `NIVEX Pro · ${n} séances confirmées`,
+    updated: "NIVEX Pro · Horaire mis à jour",
+    cancelledOne: (day: string) => `NIVEX Pro · Séance du ${day} annulée`,
+    cancelledMany: "NIVEX Pro · Séances annulées",
+    reminder: (today: boolean) => `Rappel : votre séance NIVEX Pro ${today ? "aujourd'hui" : "demain"}`,
+    introConfirmedOne: "Votre séance NIVEX Pro est confirmée. En voici le détail.",
+    introConfirmedMany: "Vos séances NIVEX Pro sont confirmées. En voici le détail, avec toutes les dates.",
+    introUpdated: "L'horaire de vos séances NIVEX Pro a changé. Voici ce qui change, puis l'horaire à jour.",
+    introCancelledOne: "Cette séance NIVEX Pro est annulée.",
+    introCancelledMany: "Ces séances NIVEX Pro sont annulées.",
+    introReminder: (today: boolean) => today
+      ? "Un mot pour vous rappeler la séance d'aujourd'hui."
+      : "Un mot pour vous rappeler la séance de demain.",
+    workshop: "Atelier", address: "Adresse", rate: "Tarif horaire",
+    session: "Séance", sessions: "Séances", changes: "Ce qui change",
+    moved: "Déplacée", cancelled: "Annulée", added: "Ajoutée",
+    perHour: (m: string) => `${m} de l'heure`,
+    contact: (phone: string) => `Pour toute question ou modification, répondez à ce courriel ou appelez au ${phone}.`,
+  },
+  en: {
+    confirmedOne: (day: string) => `NIVEX Pro · Session confirmed on ${day}`,
+    confirmedMany: (n: number) => `NIVEX Pro · ${n} sessions confirmed`,
+    updated: "NIVEX Pro · Schedule updated",
+    cancelledOne: (day: string) => `NIVEX Pro · Session on ${day} cancelled`,
+    cancelledMany: "NIVEX Pro · Sessions cancelled",
+    reminder: (today: boolean) => `Reminder: your NIVEX Pro session ${today ? "today" : "tomorrow"}`,
+    introConfirmedOne: "Your NIVEX Pro session is confirmed. Here are the details.",
+    introConfirmedMany: "Your NIVEX Pro sessions are confirmed. Here are the details, with every date.",
+    introUpdated: "The schedule of your NIVEX Pro sessions has changed. Here is what changes, then the updated schedule.",
+    introCancelledOne: "This NIVEX Pro session is cancelled.",
+    introCancelledMany: "These NIVEX Pro sessions are cancelled.",
+    introReminder: (today: boolean) => today
+      ? "A short note to remind you of today's session."
+      : "A short note to remind you of tomorrow's session.",
+    workshop: "Workshop", address: "Address", rate: "Hourly rate",
+    session: "Session", sessions: "Sessions", changes: "What changes",
+    moved: "Moved", cancelled: "Cancelled", added: "Added",
+    perHour: (m: string) => `${m} per hour`,
+    contact: (phone: string) => `For any question or change, reply to this email or call ${phone}.`,
+  },
+} as const;
+
+/** « 18 h 15 », « 18 h » ; « 6:15 p.m. » — à l'heure de l'atelier. */
+function clock(d: Date, tz: string, locale: "fr" | "en"): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(d).map((x) => [x.type, x.value]));
+  const h = Number(p.hour), m = Number(p.minute);
+  const mm = String(m).padStart(2, "0");
+  if (locale === "fr") return m ? `${h} h ${mm}` : `${h} h`;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mm} ${h < 12 ? "a.m." : "p.m."}`;
+}
+
+/** « mardi 8 décembre » / « Tuesday, December 8 ». */
+function proDay(d: Date, tz: string, locale: "fr" | "en"): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-CA" : "fr-CA", {
+    timeZone: tz, weekday: "long", day: "numeric", month: "long",
+  }).format(d);
+}
+
+/** « mardi 8 décembre 2026, 18 h 15 – 22 h 15 ». */
+export function proSpan(start: Date, end: Date, tz: string, locale: "fr" | "en"): string {
+  const date = new Intl.DateTimeFormat(locale === "en" ? "en-CA" : "fr-CA", {
+    timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric",
+  }).format(start);
+  return `${date}, ${clock(start, tz, locale)} – ${clock(end, tz, locale)}`;
+}
+
+/**
+ * Le courriel d'une ou de plusieurs séances NIVEX Pro : confirmation, horaire
+ * mis à jour, annulation ou rappel. Le tarif se dit une fois quand toutes les
+ * séances le partagent, sinon sur chaque ligne.
+ */
+export function proSessionEmail(d: ProEmailData, kind: ProEmailKind, today = false) {
+  const t = P[d.locale];
+  const money = (c: number) => t.perHour(formatMoney(c, d.currency, d.locale));
+  const span = (a: Date, b: Date) => proSpan(a, b, d.timezone, d.locale);
+  const rates = new Set(d.sessions.map((s) => s.rateCents));
+  const oneRate = rates.size <= 1;
+  const rate = d.sessions[0]?.rateCents ?? d.rateCents;
+  const line = (s: ProEmailData["sessions"][number]) => span(s.startsAt, s.endsAt) + (oneRate ? "" : ` · ${money(s.rateCents)}`);
+  const first = d.sessions[0]?.startsAt ?? (d.changes[0] && "from" in d.changes[0] ? d.changes[0].from : new Date());
+
+  const cancelledOnly = d.changes.filter((c) => c.kind === "cancelled");
+  let subject: string, intro: string;
+  switch (kind) {
+    case "confirmed":
+      subject = d.sessions.length > 1 ? t.confirmedMany(d.sessions.length) : t.confirmedOne(proDay(first, d.timezone, d.locale));
+      intro = d.sessions.length > 1 ? t.introConfirmedMany : t.introConfirmedOne;
+      break;
+    case "updated":
+      subject = t.updated;
+      intro = t.introUpdated;
+      break;
+    case "cancelled":
+      subject = cancelledOnly.length > 1 ? t.cancelledMany : t.cancelledOne(proDay(first, d.timezone, d.locale));
+      intro = cancelledOnly.length > 1 ? t.introCancelledMany : t.introCancelledOne;
+      break;
+    case "reminder":
+      subject = t.reminder(today);
+      intro = t.introReminder(today);
+      break;
+  }
+
+  const strike = (s: string) => `<span style="text-decoration:line-through;color:${MUTED};">${esc(s)}</span>`;
+  const showChanges = kind === "updated" || kind === "cancelled";
+  const changeRows = d.changes.map((c) => c.kind === "moved"
+    ? row(t.moved, `${strike(span(c.from, c.fromEnd))}<br><strong>${esc(span(c.to, c.toEnd))}</strong>`)
+    : c.kind === "cancelled"
+      ? row(t.cancelled, strike(span(c.from, c.fromEnd)))
+      : row(t.added, `<strong>${esc(span(c.to, c.toEnd))}</strong>`)).join("");
+  const changeLines = d.changes.map((c) => c.kind === "moved"
+    ? `  · ${t.moved} : ${span(c.from, c.fromEnd)} → ${span(c.to, c.toEnd)}`
+    : c.kind === "cancelled" ? `  · ${t.cancelled} : ${span(c.from, c.fromEnd)}` : `  · ${t.added} : ${span(c.to, c.toEnd)}`)
+    .map((l) => (d.locale === "en" ? l.replace(" : ", ": ") : l));
+  const label = d.sessions.length > 1 ? t.sessions : t.session;
+  const colon = d.locale === "en" ? ":" : " :";
+  const contact = t.contact(d.businessPhone);
+
+  const inner = `
+  <tr><td style="padding:36px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    ${opening(d.contactName, intro, d.locale)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${row(t.workshop, `<strong>${esc(d.business)}</strong>`)}
+      ${row(t.address, esc(d.address))}
+      ${oneRate ? row(t.rate, esc(money(rate))) : ""}
+      ${d.sessions.length > 0 && !showChanges ? row(label, d.sessions.map((s) => esc(line(s))).join("<br>")) : ""}
+    </table>
+  </td></tr>
+  ${showChanges && d.changes.length > 0 ? `<tr><td style="padding:20px 40px 0;font-family:Helvetica,Arial,sans-serif;">
+    <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:4px;">${esc(t.changes)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${changeRows}</table>
+  </td></tr>` : ""}
+  ${showChanges && d.sessions.length > 0 ? `<tr><td style="padding:24px 40px 0;font-family:Helvetica,Arial,sans-serif;">
+    <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:10px;">${esc(label)}</div>
+    <p style="margin:0;font-size:14px;line-height:1.9;color:${INK};">${d.sessions.map((s) => esc(line(s))).join("<br>")}</p>
+  </td></tr>` : ""}
+  ${note(contact)}
+  <tr><td style="padding:0 40px 30px;"></td></tr>`;
+
+  const text = [
+    T[d.locale].hi(d.contactName.split(" ")[0]), "", intro, "",
+    `${t.workshop}${colon} ${d.business}`,
+    `${t.address}${colon} ${d.address}`,
+    ...(oneRate ? [`${t.rate}${colon} ${money(rate)}`] : []),
+    ...(showChanges && d.changes.length > 0 ? ["", `${t.changes}${colon}`, ...changeLines] : []),
+    ...(d.sessions.length > 0 ? ["", `${label}${colon}`, ...d.sessions.map((s) => `  · ${line(s)}`)] : []),
+    "", contact, "",
+    `NIVEX · ${d.businessPhone} · ${d.businessEmail}`,
+  ].join("\n");
+
+  return { subject, html: shell(inner, intro, d.businessEmail, d.locale), text };
+}

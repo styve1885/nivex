@@ -192,6 +192,8 @@ export type EventInput = {
   timeZone: string;
   attendeeEmail?: string;
   attendeeName?: string;
+  /** La couleur de l'événement dans l'agenda (« 8 » : graphite, les séances NIVEX Pro). */
+  colorId?: string;
 };
 
 export async function createEvent(accessToken: string, e: EventInput): Promise<{ id: string; htmlLink: string }> {
@@ -206,6 +208,7 @@ export async function createEvent(accessToken: string, e: EventInput): Promise<{
     transparency: "opaque",
   };
   if (e.id) body.id = e.id;
+  if (e.colorId) body.colorId = e.colorId;
   if (e.attendeeEmail) {
     body.attendees = [{ email: e.attendeeEmail, displayName: e.attendeeName, responseStatus: "needsAction" }];
   }
@@ -459,7 +462,7 @@ function errorText(e: unknown): string {
  */
 export async function moveEvent(
   accessToken: string, calendarId: string, currentId: string | null,
-  e: { summary: string; description: string; location: string; start: string; end: string; timeZone: string },
+  e: { summary: string; description: string; location: string; start: string; end: string; timeZone: string; colorId?: string },
   o: RetryOptions = {},
 ): Promise<EventMove> {
   let previous = currentId;

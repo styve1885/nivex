@@ -11,13 +11,15 @@ import { MessagesPanel } from "./MessagesPanel";
 import { VisitsPanel } from "./VisitsPanel";
 import { SubscribersPanel } from "./SubscribersPanel";
 import { ZonesPanel } from "./ZonesPanel";
+import { BusinessPanel } from "./BusinessPanel";
 import { PLANS } from "@/lib/pricing";
-import type { AdminBooking, AdminStats, GoogleLink } from "./types";
+import type { AdminBooking, AdminPro, AdminStats, GoogleLink } from "./types";
 import type { Settings } from "@/lib/settings";
 
 const TABS = [
   { key: "bookings", label: "Rendez-vous" },
   { key: "subscribers", label: "Abonnés" },
+  { key: "pro", label: "Entreprises" },
   { key: "messages", label: "Messages" },
   { key: "visits", label: "Visites" },
   { key: "settings", label: "Réglages" },
@@ -28,7 +30,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"];
 
 export function Dashboard({
-  session, settings, upcoming, past, stats, env, link, flash, greeting, zoneText,
+  session, settings, upcoming, past, stats, env, link, flash, greeting, zoneText, pro,
 }: {
   session: { email: string; name: string | null; picture: string | null };
   settings: Settings;
@@ -44,6 +46,8 @@ export function Dashboard({
   /** « Bonjour », « Bon après-midi » ou « Bonsoir », décidé par le serveur à l'heure de la maison. */
   greeting: string;
   zoneText: { served: string; montreal: string; none: string };
+  /** NIVEX Pro en atelier : les fiches des nettoyeurs et leurs séances. */
+  pro: AdminPro;
 }) {
   /* Le lien est rompu quand le compte est bien enregistré mais que Google
      refuse le jeton : c'est le cas silencieux, celui qu'il faut montrer
@@ -203,8 +207,9 @@ export function Dashboard({
 
       <div className="mt-10">
         {tab === "bookings" && (
-          <BookingsPanel upcoming={upcoming} past={past} stats={stats} timezone={settings.timezone} />
+          <BookingsPanel upcoming={upcoming} past={past} stats={stats} timezone={settings.timezone} pro={pro} />
         )}
+        {tab === "pro" && <BusinessPanel pro={pro} timezone={settings.timezone} />}
         {tab === "subscribers" && (
           <SubscribersPanel timezone={settings.timezone}
             plans={PLANS.map((p) => ({ key: p.key, name: `${p.fr.name} — ${p.fr.short}`, visits: p.visits }))} />

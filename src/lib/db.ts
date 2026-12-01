@@ -580,6 +580,97 @@ async function bootstrap() {
       WHEN duplicate_table  THEN NULL;
     END $$`;
 
+  /*
+   * NIVEX Pro en atelier (1er décembre 2026) : les fiches des nettoyeurs et
+   * les séances que l'artisan y fait, inscrites par lui depuis l'onglet
+   * Entreprises (lib/pro-sessions.ts). Deux tables à part, hors de
+   * `nivex_bookings` : rien de ce qui lit les rendez-vous à domicile (liste,
+   * bilan, rappels, remerciements, conservation) ne les voit. Seul le moteur
+   * de créneaux les lit, pour fermer ces heures aux réservations en ligne,
+   * marge de route comprise (lib/availability.ts).
+   *
+   * Même garde que les autres tables neuves contre les constructions
+   * simultanées. Deux séances entreprises confirmées ne se chevauchent
+   * jamais : la contrainte d'exclusion le tient, comme pour les séances à
+   * domicile.
+   */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_pro_clients (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        business     text        NOT NULL,
+        address      text        NOT NULL,
+        contact_name text        NOT NULL,
+        phone        text        NOT NULL,
+        email        text        NOT NULL,
+        rate_kind    text        NOT NULL DEFAULT 'ponctuel',
+        rate_cents   integer     NOT NULL,
+        notes        text,
+        locale       text        NOT NULL DEFAULT 'fr',
+        reminders    boolean     NOT NULL DEFAULT true,
+        created_at   timestamptz NOT NULL DEFAULT now(),
+        updated_at   timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_pro_sessions (
+        id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        client_id          uuid        NOT NULL REFERENCES nivex_pro_clients(id) ON DELETE CASCADE,
+        series_id          uuid,
+        status             text        NOT NULL DEFAULT 'confirmed',
+        starts_at          timestamptz NOT NULL,
+        ends_at            timestamptz NOT NULL,
+        rate_cents         integer     NOT NULL,
+        notes              text,
+        actual_start       timestamptz,
+        actual_end         timestamptz,
+        google_event_id    text,
+        calendar_ok        boolean     NOT NULL DEFAULT false,
+        client_emailed_at  timestamptz,
+        client_email_kind  text,
+        client_emailed_for timestamptz,
+        client_emailed_end timestamptz,
+        reminder_sent_at   timestamptz,
+        sms_reminded_at    timestamptz,
+        cancelled_at       timestamptz,
+        created_at         timestamptz NOT NULL DEFAULT now(),
+        updated_at         timestamptz NOT NULL DEFAULT now(),
+        CHECK (ends_at > starts_at)
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_pro_sessions_starts_idx ON nivex_pro_sessions (starts_at);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_pro_sessions_client_idx ON nivex_pro_sessions (client_id, starts_at);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      ALTER TABLE nivex_pro_sessions
+        ADD CONSTRAINT nivex_pro_sessions_no_overlap
+        EXCLUDE USING gist (tstzrange(starts_at, ends_at) WITH &&)
+        WHERE (status = 'confirmed');
+    EXCEPTION
+      WHEN duplicate_object THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+      WHEN unique_violation THEN NULL;
+    END $$`;
+
   /* Le taux horaire passe de 50 $ à 55 $ le 22 octobre 2026. Seulement s'il
      valait encore 50 $ : un autre taux est un choix de l'artisan. */
   await q`

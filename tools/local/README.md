@@ -77,6 +77,17 @@ Pour un outil qui lance des commandes en arrière-plan, lancer le relais et
   l'annulation sans avertir et son remplacement, une page d'avant la case,
   un déplacement fait par l'abonnée et une séance annulée sans avertir. Il
   efface ce qu'il a écrit.
+- **Les séances NIVEX Pro, par le vrai code** :
+  `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-entreprises.mjs'`
+  (relais lancé). Une entreprise test (test@example.com) et une série de
+  deux mardis de 18 h 15 à 22 h 15 : le courriel au contact (gardé en HTML
+  dans `OUT`, `/tmp/nivex-entreprises` par défaut), l'agenda, les créneaux
+  à domicile avant et après par `/api/schedule`, une réservation forcée
+  refusée, un déplacement sans avertir puis « Envoyer la confirmation », le
+  rappel de la veille, les heures réelles, l'annulation. Il pose l'horaire
+  de la production dans la base locale et efface ce qu'il a écrit ;
+  `KEEP=1` garde l'entreprise et ses deux séances pour l'admin sur
+  `next start`, `CLEAN=1` les efface ensuite.
 - **Une autre base** : `NIVEX_DB=essai` pour `setup.sh`, le relais, `build.sh` et `start.sh`.
 
 ## Ce qui surprend

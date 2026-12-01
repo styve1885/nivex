@@ -84,7 +84,10 @@ export function fakeGoogle({ tz = "America/Toronto", deletedPatch = "ok" } = {})
   function insert(body) {
     const start = body.start?.dateTime, end = body.end?.dateTime;
     const rule = (body.recurrence ?? []).map((r) => /FREQ=WEEKLY;INTERVAL=(\d+);COUNT=(\d+)/.exec(r)).find(Boolean);
-    const base = { status: "confirmed", summary: body.summary, description: body.description, location: body.location, transparency: body.transparency };
+    const base = {
+      status: "confirmed", summary: body.summary, description: body.description, location: body.location,
+      transparency: body.transparency, colorId: body.colorId, attendees: body.attendees,
+    };
     if (!rule) {
       const id = body.id ?? `evt${++seq}`;
       if (events.has(id)) return null;

@@ -193,6 +193,12 @@ avec des étapes qu'on lui donne.
   puis « Envoyer la confirmation au client », un seul courriel avec l'horaire
   final. Chaque fiche dit le dernier courriel parti au client, et si
   l'horaire a changé depuis.
+- **Entreprises** (1er décembre 2026) : les fiches des nettoyeurs (NIVEX
+  Pro en atelier), leurs séances (une, ou chaque semaine jusqu'à une date),
+  les heures réelles et le total par semaine pour ses factures. Une séance
+  entreprise ferme la réservation en ligne une heure avant et après ; elle
+  se crée aussi depuis l'onglet Rendez-vous (« Nouvelle séance
+  entreprise »), où elle paraît à l'encre à côté des séances à domicile.
 - **Rendez-vous, Messages** (suppression sur demande de l'auteur),
   **Visites** (son lien « ne pas compter »), **Connexion** (Google, état du
   système).
@@ -301,6 +307,11 @@ Décisions de Styve : ne rien changer sans lui.
 - **L'heure en anglais** s'écrit « 6 pm » dans l'horaire et « 11:59 p.m. »
   dans le délai des abonnés. Harmoniser, et dans quel sens ?
 
+Côté banc : `scenario-rappels.mjs` et `scenario-deplacement.mjs` échouent
+depuis début décembre 2026, à l'identique sur `main` (relevé le
+1er décembre) : ils n'ont pas suivi la case « Avertir le client » (n° 44)
+et le samedi ouvert le matin (n° 43). À remettre à jour avant de s'y fier.
+
 Tranchée : **abonnés « arrivée 15 min avant »**, « on finit à 22 h 00
 max » (10 novembre 2026). Le rangement tient avant la fermeture ; voir
 CLAUDE.md, « Le temps passé hors séance ».
@@ -314,6 +325,7 @@ fusion, au jour de Montréal.
 
 | PR | Date | Objet |
 |---|---|---|
+| #48 | 1er déc. 2026 | Séances NIVEX Pro en atelier, inscrites par Styve : onglet Entreprises (fiches des nettoyeurs, tarif convenu, séances, total des heures réelles par semaine) ; « Nouvelle séance entreprise » dans l'onglet Rendez-vous, une séance ou chaque semaine jusqu'à une date ; cartes à l'encre ; agenda en graphite ; la réservation en ligne fermée une heure avant et après ; « Avertir le client » et « Envoyer la confirmation » (un courriel au contact, copie cachée à contact@) ; rappel de la veille par courriel et texto. Rien de public ne change |
 | #46 | 1er déc. 2026 | Deux photos de Styve remplacées sur l'accueil (FR et EN) : « L'histoire » prend `nivex-styve-materiel.jpg` (au lieu du portrait en tablier), le bloc « Ou parlez-nous directement » `nivex-styve-portrait.jpg` (au lieu de la chemise et de la ceinture beige) ; textes alternatifs de Styve ; mêmes cadres 4:5, recadrés sur le visage (`object-[55%_50%]`, `object-[50%_25%]`). Les anciennes (`nivex-portrait-principal.jpg`, `nivex-portrait-alt.jpg`) ont été retirées du dossier après sa validation (n° 47) ; l'image de partage n'en montrait aucune |
 | #45 | 30 nov. 2026 | NIVEX Pro : `/fr/pro` et `/en/pro`, le pressage en atelier pour les nettoyeurs (texte de Styve, mot pour mot ; tarifs et disponibilités en cartes) ; formulaire « Demande NIVEX Pro » vers contact@, sans réservation ; « Pour les nettoyeurs » au pied de page seulement ; titres et descriptions dictés, au plan du site avec hreflang |
 | #44 | 27 nov. 2026 | Avertir le client : une case sur chaque geste de l'admin qui écrit au client (décochée pour déplacer, annuler, mettre fin ; cochée pour poser des visites), un avis à l'artisan quand elle est décochée ; « Envoyer la confirmation au client », un seul courriel avec l'horaire final ; le dernier courriel au client sur chaque fiche (`courriels-2026-11`). Les réservations faites par les clients ne changent pas |

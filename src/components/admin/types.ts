@@ -55,3 +55,36 @@ export type AdminStats = {
   upcoming: number; thisMonth: number; cancelled: number;
   total: number; monthCents: number; clients: number;
 };
+
+/** Une fiche d'entreprise NIVEX Pro (onglet Entreprises, 1er décembre 2026). */
+export type AdminProClient = {
+  id: string; business: string; address: string; contactName: string; phone: string; email: string;
+  rateKind: "ponctuel" | "contrat" | "autre"; rateCents: number; notes: string | null;
+  locale: "fr" | "en"; reminders: boolean;
+};
+
+/** Une séance NIVEX Pro en atelier, telle que l'admin l'affiche. */
+export type AdminProSession = {
+  id: string; clientId: string; business: string; address: string;
+  seriesId: string | null;
+  /* Les séances confirmées de la série, et la dernière date : « série de 8, jusqu'au 26 janv. ». */
+  seriesCount: number; seriesLast: string | null;
+  status: "confirmed" | "cancelled";
+  startsAt: string; endsAt: string; rateCents: number; notes: string | null;
+  actualStart: string | null; actualEnd: string | null;
+  inCalendar: boolean; calendarOk: boolean;
+  clientEmailedAt: string | null; clientEmailKind: string | null;
+  clientEmailedFor: string | null; clientEmailedEnd: string | null;
+  /* Le contact n'a pas l'horaire actuel (`proBehind`), décidé par le serveur. */
+  behind: boolean;
+  /* Pas encore commencée : on peut la modifier, l'annuler, l'annoncer. */
+  upcoming: boolean;
+};
+
+/** Tout ce que l'admin reçoit de NIVEX Pro ; `failed` : la base n'a pas répondu. */
+export type AdminPro = {
+  failed: boolean;
+  clients: AdminProClient[];
+  sessions: AdminProSession[];
+  weeks: Record<string, import("@/lib/pro-shared").ProWeek[]>;
+};
