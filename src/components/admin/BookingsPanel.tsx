@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminBooking, AdminStats } from "./types";
+import type { AdminBooking, AdminPro, AdminStats } from "./types";
+import { ProSessionCard, ProSessionForm } from "./ProSessions";
 import { sessionPhases, type Phase } from "@/lib/pricing";
 import { estimateRange, itemText, moneyRange } from "@/lib/items";
 import { BOARD_LABELS_FR, boardNeedsContact } from "@/lib/board";
@@ -47,12 +48,21 @@ function duration(min: number) {
 }
 
 export function BookingsPanel({
-  upcoming, past, stats, timezone,
+  upcoming, past, stats, timezone, pro,
 }: {
-  upcoming: AdminBooking[]; past: AdminBooking[]; stats: AdminStats; timezone: string;
+  upcoming: AdminBooking[]; past: AdminBooking[]; stats: AdminStats; timezone: string; pro: AdminPro;
 }) {
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
-  const list = tab === "upcoming" ? upcoming : past;
+  const [addingPro, setAddingPro] = useState(false);
+  /* Les séances NIVEX Pro en atelier se rangent avec les rendez-vous à
+     domicile, à leur heure (1er décembre 2026) ; leur carte est à l'encre. */
+  const proUpcoming = pro.sessions.filter((s) => s.upcoming);
+  const proPast = pro.sessions.filter((s) => !s.upcoming).reverse().slice(0, 60);
+  type Item = { kind: "home"; at: number; b: AdminBooking } | { kind: "pro"; at: number; s: AdminPro["sessions"][number] };
+  const home: Item[] = (tab === "upcoming" ? upcoming : past).map((b) => ({ kind: "home", at: Date.parse(b.startsAt), b }));
+  const pros: Item[] = (tab === "upcoming" ? proUpcoming : proPast).map((s) => ({ kind: "pro", at: Date.parse(s.startsAt), s }));
+  const list = [...home, ...pros].sort((a, b) => (tab === "upcoming" ? a.at - b.at : b.at - a.at));
+  const clients = new Map(pro.clients.map((c) => [c.id, c]));
 
   return (
     <div>
@@ -69,10 +79,28 @@ export function BookingsPanel({
             className={`relative pb-3 text-[11px] uppercase tracking-[0.18em] transition-colors ${
               tab === k ? "text-ink-800" : "text-ink-400 hover:text-ink-600"
             }`}>
-            {k === "upcoming" ? `À venir (${upcoming.length})` : `Historique (${past.length})`}
+            {k === "upcoming" ? `À venir (${upcoming.length + proUpcoming.length})` : `Historique (${past.length + proPast.length})`}
             {tab === k && <span className="absolute inset-x-0 -bottom-px h-px bg-gold-500" />}
           </button>
         ))}
+      </div>
+
+      <div className="mt-6">
+        {addingPro ? (
+          <ProSessionForm clients={pro.clients} timezone={timezone} onClose={() => setAddingPro(false)} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" onClick={() => setAddingPro(true)} disabled={pro.failed}
+              className="bg-ink-800 px-5 py-2.5 text-[10px] uppercase tracking-[0.16em] text-linen-50 transition-colors hover:bg-ink-700 disabled:opacity-40">
+              Nouvelle séance entreprise
+            </button>
+            <span className="flex items-center gap-2 text-[0.76rem] text-ink-400">
+              <span aria-hidden="true" className="inline-block h-3 w-[3px] bg-ink-800" /> Entreprise
+              <span aria-hidden="true" className="ml-3 inline-block h-3 w-3 border border-gold-300" /> À domicile
+            </span>
+          </div>
+        )}
+        {pro.failed && <p className="mt-2 text-[0.78rem] text-[#8E332C]">Les séances entreprises n&apos;ont pas pu être lues. Rechargez la page.</p>}
       </div>
 
       {list.length === 0 ? (
@@ -81,7 +109,9 @@ export function BookingsPanel({
         </p>
       ) : (
         <ul className="mt-6 space-y-3">
-          {list.map((b) => <BookingCard key={b.id} b={b} tz={timezone} canCancel={tab === "upcoming"} />)}
+          {list.map((x) => x.kind === "home"
+            ? <BookingCard key={x.b.id} b={x.b} tz={timezone} canCancel={tab === "upcoming"} />
+            : <ProSessionCard key={x.s.id} s={x.s} client={clients.get(x.s.clientId)} tz={timezone} />)}
         </ul>
       )}
     </div>

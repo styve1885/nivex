@@ -211,6 +211,16 @@ export const SMS = {
       : `NIVEX - Rappel : demain ${day}, j'arrive à ${arrival}.${pay}${ready} À demain.${SIGN}`;
   },
 
+  /**
+   * Le rappel d'une séance NIVEX Pro en atelier (1er décembre 2026), au
+   * contact du nettoyeur : le jour, les heures et le commerce. Aucune
+   * confirmation par texto ne l'a précédé : il dit donc comment arrêter.
+   */
+  proReminder: (l: Locale, day: string, start: string, end: string, business: string, today: boolean) => (l === "en"
+    ? `NIVEX Pro - Reminder: ${today ? "today" : "tomorrow"}, ${day}, from ${start} to ${end} at ${business}.${today ? " See you soon." : " See you tomorrow."}`
+    : `NIVEX Pro - Rappel : ${today ? "aujourd'hui" : "demain"} ${day}, de ${start} à ${end} chez ${business}.${today ? " À tout à l'heure." : " À demain."}`)
+    + STOP_LINE[l] + SIGN,
+
   /** Une séance ponctuelle annulée par l'artisan. */
   bookingCancelled: (l: Locale, when: string) => l === "en"
     ? `NIVEX: your session on ${when} is cancelled. Nothing will be charged.`

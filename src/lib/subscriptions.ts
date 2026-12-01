@@ -31,8 +31,9 @@ import {
   type Grid, type SeriesConflict, type SubscriptionView, type VisitNumber,
 } from "./cycles";
 import {
-  contactEmail, EARLY_ARRIVAL_MINUTES, MAKEUP_SEARCH_STEPS, PHONE, REQUEST_INBOX, SERIES_CYCLES, TERM_SERIES,
+  contactEmail, EARLY_ARRIVAL_MINUTES, MAKEUP_SEARCH_STEPS, PHONE, PRO_TRAVEL_MINUTES, REQUEST_INBOX, SERIES_CYCLES, TERM_SERIES,
 } from "./brand";
+import { runProDaily } from "./pro-sessions";
 import { purgeCalendarCopies, purgeExpired } from "./retention";
 import {
   addDaysToKey, dateKey, formatDateTime, formatMoney, formatTimeIn, fromWall, minutesToText, parseDateKey, parseHM, toWall,
@@ -917,6 +918,13 @@ export function refusalText(v: SlotVerdict, c: {
           : `${who.subscriptionId ? "la visite d'abonné" : "la séance"} de ${who.name} (${who.ref})`;
       } else if (who?.kind === "calendar") {
         what = who.summary ? `« ${who.summary} », dans votre agenda Google` : "un événement de votre agenda Google";
+      } else if (who?.kind === "pro") {
+        /* Une séance NIVEX Pro : l'heure de la séance, et une heure de route
+           de part et d'autre (PRO_TRAVEL_MINUTES). */
+        const when = `${dayFr(who.startsAt, c.tz)}, ${hourFr(who.startsAt, c.tz)} – ${hourFr(who.endsAt, c.tz)}`;
+        return v.overlap
+          ? `Conflit avec la séance entreprise chez ${who.name}, ${when}.`
+          : `Trop près de la séance entreprise chez ${who.name}, ${when} : il faut ${PRO_TRAVEL_MINUTES / 60} h avant et après, pour la route.`;
       } else {
         what = "un autre rendez-vous";
       }
@@ -1924,6 +1932,7 @@ export async function sendSubscriptionUpdate(
 export async function runDaily(host?: string | null, now = new Date()): Promise<{
   reminders: number; smsReminders: number; notices: number; thanks: number; google: boolean;
   calendarFixed: number; withdrawn: number; hoursApplied: boolean;
+  proReminders: number; proSmsReminders: number; proCalendarFixed: number;
 }> {
   await ensureSchema();
   const settings = await getSettings();
@@ -2011,6 +2020,14 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
       }
     }
   }
+
+  /* — NIVEX Pro — le rappel de la veille des séances en atelier, et leur
+     agenda remis à jour (lib/pro-sessions.ts). Une panne ne retient pas le
+     reste. */
+  const pro = await runProDaily(now, at, settings).catch(async (e) => {
+    await logEvent("pro_daily_failed", { error: describe(e) });
+    return { proReminders: 0, proSmsReminders: 0, proCalendarFixed: 0 };
+  });
 
   /* — Texto de deux heures avant — retiré le 14 novembre 2026 : plus rien
      ne le programme, et ceux qui restaient programmés chez Twilio sont
@@ -2127,8 +2144,8 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
     }
   }
 
-  await logEvent("daily_done", { reminders, smsReminders, withdrawn, notices, thanks, calendarFixed, day: today, purged, calendarCopies });
-  return { reminders, smsReminders, notices, thanks, google: Boolean(at), calendarFixed, withdrawn, hoursApplied };
+  await logEvent("daily_done", { reminders, smsReminders, withdrawn, notices, thanks, calendarFixed, day: today, purged, calendarCopies, ...pro });
+  return { reminders, smsReminders, notices, thanks, google: Boolean(at), calendarFixed, withdrawn, hoursApplied, ...pro };
 }
 
 /**
