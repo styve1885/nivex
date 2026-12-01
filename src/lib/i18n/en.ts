@@ -910,11 +910,11 @@ export const en: Dict = {
     },
   },
   photos: {
-    portrait: "Styve, founder of NIVEX, in his apron, professional iron in hand",
+    portrait: "Styve, founder of NIVEX, with his professional ironing equipment",
     poste:
       "The NIVEX workstation: steam generator, iron, sleeve board and wooden hangers, set up at the client's home",
     travail: "Steam finishing a white shirt on a wooden hanger",
-    portraitAlt: "Styve, ironing craftsman, Longueuil",
+    portraitAlt: "Styve Ketchandji Ngaleu, founder of NIVEX",
   },
   days: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
   daysShort: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],

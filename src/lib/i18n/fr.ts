@@ -1018,11 +1018,11 @@ export const fr = {
     },
   },
   photos: {
-    portrait: "Styve, fondateur de NIVEX, en tablier, fer professionnel à la main",
+    portrait: "Styve, fondateur de NIVEX, avec son matériel de repassage professionnel",
     poste:
       "Le poste de travail NIVEX\u00a0: centrale vapeur, fer, jeannette et cintres de bois, installés chez le client",
     travail: "Finition à la vapeur d'une chemise blanche sur cintre de bois",
-    portraitAlt: "Styve, artisan du repassage, Longueuil",
+    portraitAlt: "Styve Ketchandji Ngaleu, fondateur de NIVEX",
   },
   days: ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"],
   daysShort: ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"],

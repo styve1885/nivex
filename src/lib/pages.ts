@@ -56,7 +56,7 @@ export type PublicPage = {
    au plan du site ; les autres pages ne gagnent qu'un lien de pied de page,
    et gardent leur date. */
 export const PUBLIC_PAGES: PublicPage[] = [
-  { path: "", updated: "2026-11-25", changeFrequency: "weekly", priority: 1 },
+  { path: "", updated: "2026-12-01", changeFrequency: "weekly", priority: 1 },
   { path: "/tarifs", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.8 },
   { path: "/montreal", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.7 },
   { path: "/presentation", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.6, video: true },
