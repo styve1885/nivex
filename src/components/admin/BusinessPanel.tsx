@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminPro, AdminProClient } from "./types";
+import type { AdminInvoice, AdminInvoices, AdminPro, AdminProClient } from "./types";
+import { InvoiceEditor, SavedAutoSwitch, StatusChip, invoiceError, invoicePost } from "./invoices";
 import { dollarsText, parseDollars } from "./inputs";
-import { PRO_RATE_LABELS, hoursText, type ProRateKind, type ProWeek } from "@/lib/pro-shared";
+import { PRO_RATE_LABELS, hoursText, weekOf, type ProRateKind, type ProWeek } from "@/lib/pro-shared";
 import { PRO_RATES } from "@/lib/brand";
 import { Line, ProSessionCard, ProSessionForm, errorText, money, post } from "./ProSessions";
 
@@ -15,7 +16,7 @@ import { Line, ProSessionCard, ProSessionForm, errorText, money, post } from "./
  * ou depuis l'onglet Rendez-vous, où elles paraissent à côté des séances à
  * domicile.
  */
-export function BusinessPanel({ pro, timezone }: { pro: AdminPro; timezone: string }) {
+export function BusinessPanel({ pro, timezone, invoices }: { pro: AdminPro; timezone: string; invoices: AdminInvoices }) {
   const [creating, setCreating] = useState(false);
 
   if (pro.failed) {
@@ -43,7 +44,7 @@ export function BusinessPanel({ pro, timezone }: { pro: AdminPro; timezone: stri
       ) : (
         <ul className="mt-8 space-y-4">
           {pro.clients.map((c) => (
-            <ClientCard key={c.id} c={c} pro={pro} tz={timezone} />
+            <ClientCard key={c.id} c={c} pro={pro} tz={timezone} invoices={invoices} />
           ))}
         </ul>
       )}
@@ -51,7 +52,7 @@ export function BusinessPanel({ pro, timezone }: { pro: AdminPro; timezone: stri
   );
 }
 
-function ClientCard({ c, pro, tz }: { c: AdminProClient; pro: AdminPro; tz: string }) {
+function ClientCard({ c, pro, tz, invoices }: { c: AdminProClient; pro: AdminPro; tz: string; invoices: AdminInvoices }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -66,6 +67,8 @@ function ClientCard({ c, pro, tz }: { c: AdminProClient; pro: AdminPro; tz: stri
   const past = sessions.filter((s) => !s.upcoming).reverse();
   const weeks = pro.weeks[c.id] ?? [];
   const next = upcoming.find((s) => s.status === "confirmed");
+  const invoiceOf = (id: string) => invoices.list.find((i) => i.id === invoices.proInvoiced[id]);
+  const prefs = invoices.proClients[c.id] ?? { auto: false, grouping: "session" as const };
 
   async function remove() {
     setBusy(true);
@@ -107,6 +110,7 @@ function ClientCard({ c, pro, tz }: { c: AdminProClient; pro: AdminPro; tz: stri
               <Line label="Courriels">{c.locale === "en" ? "En anglais" : "En français"}</Line>
               <Line label="Rappel la veille">{c.reminders ? "Oui, par courriel et par texto" : "Non"}</Line>
               {c.notes && <Line label="Notes"><span className="whitespace-pre-line italic">{c.notes}</span></Line>}
+              <Line label="Facturation"><InvoicePrefs clientId={c.id} prefs={prefs} /></Line>
               <div className="flex flex-wrap gap-3 pt-1">
                 <button type="button" onClick={() => setEditing(true)}
                   className="border border-gold-300/70 px-3 py-2 text-[10px] uppercase tracking-[0.14em] text-ink-600 hover:border-gold-500 hover:text-gold-700">
@@ -122,14 +126,15 @@ function ClientCard({ c, pro, tz }: { c: AdminProClient; pro: AdminPro; tz: stri
 
           {adding && <ProSessionForm clients={pro.clients} timezone={tz} clientId={c.id} onClose={() => setAdding(false)} />}
 
-          <Weeks weeks={weeks} />
+          <Weeks weeks={weeks} clientId={c.id} tz={tz}
+            sessions={sessions.filter((s) => s.status === "confirmed" && !s.upcoming)} invoiceOf={invoiceOf} />
 
           <section>
             <p className="mb-3 text-[10px] uppercase tracking-[0.2em] text-ink-800">Séances à venir ({upcoming.length})</p>
             {upcoming.length === 0 ? (
               <p className="text-ink-400">Aucune séance à venir.</p>
             ) : (
-              <ul className="space-y-2">{upcoming.map((s) => <ProSessionCard key={s.id} s={s} client={c} tz={tz} />)}</ul>
+              <ul className="space-y-2">{upcoming.map((s) => <ProSessionCard key={s.id} s={s} client={c} tz={tz} invoice={invoiceOf(s.id)} />)}</ul>
             )}
           </section>
 
@@ -139,7 +144,7 @@ function ClientCard({ c, pro, tz }: { c: AdminProClient; pro: AdminPro; tz: stri
                 className="text-[10px] uppercase tracking-[0.2em] text-ink-500 hover:text-ink-800">
                 Séances passées ({past.length}) {showPast ? "−" : "+"}
               </button>
-              {showPast && <ul className="mt-3 space-y-2">{past.map((s) => <ProSessionCard key={s.id} s={s} client={c} tz={tz} />)}</ul>}
+              {showPast && <ul className="mt-3 space-y-2">{past.map((s) => <ProSessionCard key={s.id} s={s} client={c} tz={tz} invoice={invoiceOf(s.id)} />)}</ul>}
             </section>
           )}
 
@@ -168,9 +173,82 @@ function ClientCard({ c, pro, tz }: { c: AdminProClient; pro: AdminPro; tz: stri
   );
 }
 
+/**
+ * « Envoyer la facture : oui / non » d'une entreprise, et son regroupement :
+ * une facture par séance, ou une par semaine, qui part quand la dernière
+ * séance de la semaine a ses heures réelles.
+ */
+function InvoicePrefs({ clientId, prefs }: { clientId: string; prefs: { auto: boolean; grouping: "session" | "week" } }) {
+  const [grouping, setGrouping] = useState(prefs.grouping);
+  const [auto, setAuto] = useState(prefs.auto);
+  const router = useRouter();
+  const save = async (on: boolean, g = grouping) => {
+    const r = await invoicePost({ action: "auto.pro", clientId, on, grouping: g });
+    if (r.status === 200) setAuto(on);
+    return r.status === 200;
+  };
+  return (
+    <span className="block space-y-2">
+      <SavedAutoSwitch initial={prefs.auto} save={(on) => save(on)}
+        hint="À « oui », la facture part au contact dès que les heures réelles sont inscrites. À « non », rien ne part : « Voir la facture » la prépare." />
+      <label className="flex flex-wrap items-center gap-2 text-[0.82rem] text-ink-700">
+        Une facture
+        <select value={grouping} onChange={async (e) => {
+          const g = e.target.value as "session" | "week";
+          setGrouping(g);
+          if (await save(auto, g)) router.refresh(); else setGrouping(grouping);
+        }} className="border border-gold-300 bg-linen-50 px-2 py-1 text-[0.85rem]">
+          <option value="session">par séance</option>
+          <option value="week">par semaine, toutes les séances ensemble</option>
+        </select>
+      </label>
+    </span>
+  );
+}
+
+/** « Facturer la semaine » : les séances commencées de la semaine, pas encore facturées, sur une facture. */
+function WeekInvoice({ clientId, week, invoices, pending }: {
+  clientId: string; week: string; invoices: AdminInvoice[]; pending: number;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function create() {
+    setBusy(true); setError(null);
+    const r = await invoicePost({ action: "week", clientId, week });
+    setBusy(false);
+    const inv = r.d?.invoice as { id: string } | undefined;
+    if (r.status === 200 && inv) setOpenId(inv.id);
+    else setError(invoiceError(r.status === 401 ? "unauthorized" : (r.d?.error as string), r.d?.detail as string));
+  }
+  return (
+    <span className="block space-y-1">
+      {invoices.map((i) => (
+        <button key={i.id} type="button" onClick={() => setOpenId(i.id)} className="flex items-center gap-2 text-left text-[0.8rem] text-ink-700 hover:text-gold-700">
+          {i.number ?? "Brouillon"} <StatusChip status={i.status} />
+        </button>
+      ))}
+      {pending > 0 && (
+        <button type="button" onClick={create} disabled={busy}
+          className="border border-gold-500 px-2.5 py-1 text-[9px] uppercase tracking-[0.14em] text-gold-700 hover:bg-gold-300/10 disabled:opacity-40">
+          {busy ? "…" : pending > 1 ? `Facturer la semaine (${pending})` : "Facturer la semaine"}
+        </button>
+      )}
+      {error && <span role="alert" className="block text-[0.74rem] text-[#8E332C]">{error}</span>}
+      {openId && <InvoiceEditor id={openId} onClose={() => setOpenId(null)} />}
+    </span>
+  );
+}
+
 /** Le total des heures réelles par semaine, du lundi au dimanche, et leur montant. */
-function Weeks({ weeks }: { weeks: ProWeek[] }) {
+function Weeks({ weeks, clientId, tz, sessions, invoiceOf }: {
+  weeks: ProWeek[]; clientId: string; tz: string;
+  /** Les séances confirmées déjà commencées : celles qu'une facture de semaine peut porter. */
+  sessions: AdminPro["sessions"];
+  invoiceOf: (sessionId: string) => AdminInvoice | undefined;
+}) {
   const [all, setAll] = useState(false);
+  const inWeek = (week: string) => sessions.filter((s) => weekOf(new Date(s.startsAt), tz) === week);
   if (weeks.length === 0) {
     return (
       <section>
@@ -188,13 +266,14 @@ function Weeks({ weeks }: { weeks: ProWeek[] }) {
     <section>
       <p className="mb-3 text-[10px] uppercase tracking-[0.2em] text-ink-800">Heures par semaine</p>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[30rem] text-left text-[0.84rem]">
+        <table className="w-full min-w-[36rem] text-left text-[0.84rem]">
           <thead>
             <tr className="border-b border-ink-800/20 text-[10px] uppercase tracking-[0.14em] text-ink-400">
               <th className="py-2 pr-4 font-normal">Semaine</th>
               <th className="py-2 pr-4 font-normal">Séances</th>
               <th className="py-2 pr-4 font-normal">Heures réelles</th>
               <th className="py-2 pr-4 text-right font-normal">Montant</th>
+              <th className="py-2 pr-4 font-normal">Facture</th>
             </tr>
           </thead>
           <tbody>
@@ -211,6 +290,13 @@ function Weeks({ weeks }: { weeks: ProWeek[] }) {
                   )}
                 </td>
                 <td className="py-2.5 pr-4 text-right tabular-nums text-ink-800">{money(w.cents)}</td>
+                <td className="py-2.5 pr-4">
+                  {(() => {
+                    const list = inWeek(w.week);
+                    const found = [...new Map(list.map((x) => invoiceOf(x.id)).filter((i): i is AdminInvoice => Boolean(i)).map((i) => [i.id, i])).values()];
+                    return <WeekInvoice clientId={clientId} week={w.week} invoices={found} pending={list.filter((x) => !invoiceOf(x.id)).length} />;
+                  })()}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -671,6 +671,122 @@ async function bootstrap() {
       WHEN unique_violation THEN NULL;
     END $$`;
 
+  /*
+   * Les factures (1er décembre 2026, lib/invoices.ts). Une seule série,
+   * NIV-AAAA-NNN, qui repart à 001 chaque année ; le numéro se donne à
+   * l'émission (premier envoi ou premier téléchargement), jamais à
+   * l'aperçu, et ne se réutilise jamais : (year, seq) est unique, et une
+   * facture émise ne se supprime pas — annulée, elle garde son numéro. Le
+   * destinataire et les lignes sont recopiés dans la facture : une
+   * réservation anonymisée trois ans après ne réécrit pas une facture que la
+   * loi fiscale fait garder six ans.
+   */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_invoices (
+        id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        kind            text        NOT NULL,
+        status          text        NOT NULL DEFAULT 'draft',
+        year            integer,
+        seq             integer,
+        number          text UNIQUE,
+        locale          text        NOT NULL DEFAULT 'fr',
+        booking_id      uuid,
+        subscription_id uuid,
+        sub_cycle       integer,
+        pro_client_id   uuid,
+        pro_session_ids uuid[]      NOT NULL DEFAULT '{}',
+        bill_to         jsonb       NOT NULL DEFAULT '{}'::jsonb,
+        lines           jsonb       NOT NULL DEFAULT '[]'::jsonb,
+        meta            jsonb       NOT NULL DEFAULT '{}'::jsonb,
+        note            text,
+        period          text,
+        issue_date      date,
+        due_date        date,
+        taxes           jsonb,
+        subtotal_cents  integer     NOT NULL DEFAULT 0,
+        gst_cents       integer     NOT NULL DEFAULT 0,
+        qst_cents       integer     NOT NULL DEFAULT 0,
+        total_cents     integer     NOT NULL DEFAULT 0,
+        sent_at         timestamptz,
+        sent_to         text,
+        paid_at         timestamptz,
+        payment_method  text,
+        cancelled_at    timestamptz,
+        created_at      timestamptz NOT NULL DEFAULT now(),
+        updated_at      timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (year, seq)
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  /* Une séance, un cycle d'abonné : une seule facture en cours à la fois.
+     Une facture annulée libère sa source, pour la refaire. */
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_invoices_booking_uq ON nivex_invoices (booking_id)
+        WHERE booking_id IS NOT NULL AND status <> 'cancelled';
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_invoices_cycle_uq ON nivex_invoices (subscription_id, sub_cycle)
+        WHERE subscription_id IS NOT NULL AND status <> 'cancelled';
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_invoices_created_idx ON nivex_invoices (created_at DESC);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  /* Le compteur de chaque année : `next` est le prochain numéro à donner. */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_invoice_counters (
+        year integer PRIMARY KEY,
+        next integer NOT NULL CHECK (next >= 1)
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  /* NIV-2026-001 a été faite à la main : la série du site part de 002. */
+  await q`INSERT INTO nivex_invoice_counters (year, next) VALUES (2026, 2) ON CONFLICT (year) DO NOTHING`;
+  /* Les réglages de facturation, une seule ligne : les taxes (désactivées
+     tant que l'artisan est petit fournisseur) et ce qui a été encaissé hors
+     du site, par année, pour le seuil de 30 000 $. */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_invoice_settings (
+        id            integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        taxes_enabled boolean     NOT NULL DEFAULT false,
+        gst_number    text,
+        qst_number    text,
+        outside_paid  jsonb       NOT NULL DEFAULT '{}'::jsonb,
+        home_auto     boolean     NOT NULL DEFAULT false,
+        updated_at    timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`INSERT INTO nivex_invoice_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
+  /* « Envoyer la facture : oui / non », par fiche et par rendez-vous, et la
+     séance à domicile marquée terminée par l'artisan. Ces colonnes ne
+     servent qu'à la facturation : la réservation ne les lit pas. */
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS completed_at timestamptz`;
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS invoice_auto boolean`;
+  await q`ALTER TABLE nivex_subscriptions ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;
+  await q`ALTER TABLE nivex_pro_clients ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;
+  await q`ALTER TABLE nivex_pro_clients ADD COLUMN IF NOT EXISTS invoice_grouping text NOT NULL DEFAULT 'session'`;
+
   /* Le taux horaire passe de 50 $ à 55 $ le 22 octobre 2026. Seulement s'il
      valait encore 50 $ : un autre taux est un choix de l'artisan. */
   await q`

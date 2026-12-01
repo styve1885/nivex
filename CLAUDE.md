@@ -237,11 +237,15 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/llms.ts` | Les fichiers `/llms.txt` (court) et `/llms-full.txt` (détaillé), écrits depuis les réglages et les dictionnaires |
 | `lib/pro-sessions.ts` | Les séances NIVEX Pro en atelier : fiches des entreprises, séances et séries, conflits, agenda, courriels au contact, rappel de la veille |
 | `lib/pro-shared.ts` | Ce que l'onglet Entreprises partage avec le serveur, sans dépendance : contact non averti (`proBehind`), heures réelles, total par semaine (`weeklyTotals`) |
+| `lib/invoices.ts` | Les factures : lignes de chaque source, numérotation, émission, envoi, paiement, envoi automatique à la fin d'une séance, totaux de l'année, export CSV |
+| `lib/invoice-shared.ts` | Ce que l'admin partage avec le serveur pour les factures, sans dépendance : totaux et taxes, numéro, libellés des statuts |
+| `lib/invoice-pdf.ts` | Le PDF d'une facture (pdf-lib), polices embarquées depuis `lib/invoice-fonts.ts` |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_subscriptions`, `nivex_messages`, `nivex_visits`, `nivex_video_plays`,
 `nivex_events`, `nivex_zone_history`, `nivex_migrations`, `nivex_indexnow`,
-`nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`. Le schéma se pose tout
+`nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`, `nivex_invoices`,
+`nivex_invoice_counters`, `nivex_invoice_settings`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -367,8 +371,8 @@ description, dictés par l'artisan, échappent aux règles des autres pages
 
 ### L'espace artisan
 
-`/admin`, derrière une session Google. Huit onglets : Rendez-vous,
-Abonnés, Entreprises, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
+`/admin`, derrière une session Google. Neuf onglets : Rendez-vous,
+Abonnés, Entreprises, Factures, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
 tout ce qui est commercial s'y règle — tarifs, horaire, prestations,
 secteurs, zones et frais. L'onglet Messages porte en haut les textos
 échangés avec les clients (plus bas, « Les textos »), puis les messages du
@@ -476,6 +480,91 @@ page, ni tunnel, ni texte des dictionnaires.
 - Ces fiches sont des dossiers d'affaires entrés par l'artisan, pas des
   données collectées par le site : la politique de confidentialité ne les
   décrit pas, et la tâche du matin ne les efface pas.
+
+**Les factures** (1er décembre 2026, demande de l'artisan). Toutes les
+séances se facturent depuis l'admin, en PDF envoyé par courriel
+(`lib/invoices.ts`, `/api/admin/invoices`).
+- **Le PDF** (`lib/invoice-pdf.ts`, pdf-lib) reprend les factures que
+  l'artisan faisait à la main : bande verte, « NIVEX » en Cormorant vert
+  `#264A38`, tableau à en-tête vert, total sur fond crème `#F5F1E8` sous un
+  filet or `#BBA46D`, texte en Jost `#28201A`. **Ces couleurs sont les siennes
+  et ne valent que pour ce document** : l'admin et le site gardent la charte.
+  Les polices sont embarquées en base64 (`lib/invoice-fonts.ts`, refait par
+  `node tools/invoice-fonts.mjs`, licence OFL), réduites aux signes latins ;
+  un signe absent perd son accent. Blocs « De » (NIVEX, `FOUNDER`, téléphone
+  en `450-367-6231`, `CONTACT_EMAIL`, le domaine) et « Facturé à », « Petit
+  fournisseur, non inscrit aux fichiers de la TPS et de la TVQ. » sous le
+  total, « Merci de votre confiance. », pied de page. En anglais pour un
+  client anglophone.
+- **La numérotation** : une seule série, `NIV-AAAA-NNN`, qui repart à 001
+  chaque année (`nivex_invoice_counters`). NIV-2026-001 a été faite à la
+  main : le compteur de 2026 part de 002 (`MANUAL_LAST`). Le numéro se donne
+  à l'**émission** (premier envoi ou premier téléchargement), dans la même
+  instruction que le compteur, et seulement si la facture est encore un
+  brouillon : un aperçu ne consomme rien, un second clic non plus.
+  `(year, seq)` est unique ; « Prochain numéro » (onglet Factures) peut
+  sauter des numéros, jamais revenir sur un numéro donné. Une facture émise
+  ne se modifie plus et ne se supprime jamais : on l'annule (elle garde son
+  numéro, statut « Annulée ») et on en refait une. Seul un brouillon, sans
+  numéro, s'efface.
+- **Les statuts** : Brouillon, Émise (téléchargée, pas envoyée par le
+  site), Envoyée (date), Payée (date et mode : comptant, Interac, carte,
+  autre), Annulée.
+- **Les lignes, depuis la source**, recopiées dans la facture avec le
+  destinataire (une réservation anonymisée ne réécrit pas une facture) :
+  - à domicile : la séance au prix figé à la réservation (prix plein
+    retrouvé de `estimate_cents` quand l'heure offerte a joué), la ligne
+    « Première heure offerte (une seule fois, sur votre première
+    réservation) » si `first_hour_free`, le temps de plus décidé sur place au
+    même taux, les pièces à l'unité, les frais de la zone ; le nombre de
+    pièces repassées dans le détail. Paiement sur place ;
+  - abonné : une facture par **cycle** (4 visites pour VIP et Prestige, 2
+    pour Premium Plus, 1 pour Essentiel et Premium), « Abonnement VIP ·
+    cycle 3 » au montant du cycle (`amountOfCycle`), les dates de ses
+    visites, puis les frais (« 4 visites × 15,00 $ »). Échéance : la première
+    visite du cycle ;
+  - entreprise : une ligne par séance, l'horaire prévu, les heures réelles
+    (ou prévues, dit la ligne, tant qu'elles ne sont pas inscrites) au tarif
+    de la séance. Échéance : sept jours ; virement Interac. « Facturer la
+    semaine » (tableau des heures de la fiche) regroupe les séances
+    commencées et pas encore facturées ; une séance n'est jamais sur deux
+    factures en cours.
+- **« Voir la facture »** sur chaque séance, cycle ou semaine : la facture
+  en cours, ou un brouillon rempli. L'éditeur montre l'aperçu PDF et laisse
+  modifier, tant que c'est un brouillon, le destinataire, les lignes, les
+  montants, l'échéance et une note. « Envoyer la facture » (le PDF joint,
+  copie cachée à `contact@` et à `REQUEST_INBOX`, objet « Facture NIVEX
+  NIV-… », le texte de l'artisan mot pour mot : `invoiceEmail`),
+  « Télécharger le PDF », « Marquer comme payée ».
+- **« Envoyer la facture : oui / non »**, à « non » par défaut partout
+  (décision de l'artisan) : sur la fiche d'une entreprise (avec « une
+  facture par séance » ou « par semaine »), sur un abonné, et sur chaque
+  rendez-vous à domicile (défaut réglable dans l'onglet Factures). À « oui »,
+  la facture part quand la séance est **terminée** : à domicile, le nouveau
+  bouton « Séance terminée » (pièces, temps de plus, paiement reçu sur
+  place ; `completed_at`) ; abonné, « Visite effectuée » sur la première
+  visite du cycle ; entreprise, les heures réelles inscrites (à la semaine :
+  quand toutes les séances de la semaine les ont). À « non », rien ne part.
+  Ces colonnes (`completed_at`, `invoice_auto`) ne servent qu'à la
+  facturation : la réservation ne les lit pas.
+- **Un cycle payé l'est dans les deux onglets** : « Marquer comme payée »
+  coche « Paiement reçu » dans Abonnés (`setPaid`), et l'inverse
+  (`syncCyclePaid`, dans la route des abonnés).
+- **Les taxes** : désactivées (petit fournisseur). L'onglet Factures les
+  active avec les deux numéros d'inscription ; TPS 5 %, TVQ 9,975 %, chacune
+  arrondie au cent, figées à l'émission (`taxes`) : une facture émise ne
+  change pas.
+- **L'onglet Factures** : encaissé de l'année et des douze derniers mois
+  (factures payées, plus « Encaissé hors du site » de l'année, saisi à la
+  main : NIV-2026-001 et ce qui précède), facturé sur douze mois, à
+  encaisser ; un avertissement dès 25 000 $ sur le plus élevé de l'encaissé
+  et du facturé, une alerte à 30 000 $ (le seuil du petit fournisseur compte
+  les ventes de quatre trimestres) ; la liste, ses filtres (type, statut,
+  mois), l'export CSV (point-virgule, virgule décimale, aucune formule).
+- **Conservation** : six ans après la fin de l'année d'émission (Revenu
+  Québec et l'ARC), puis effacée par la tâche du matin
+  (`INVOICES_RETENTION_YEARS`) ; un brouillon, trois ans. La politique de
+  confidentialité le dit (1er décembre 2026).
 
 ### Les adresses courriel
 
@@ -1304,7 +1393,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Sept fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
+Huit fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1327,7 +1416,10 @@ l'artisan, déplacement d'une visite sur un agenda simulé —
 `tests/tools/fake-google.mjs` — et la raison d'un refus), `pro` (les
 séances NIVEX Pro : série chaque semaine, heures d'une séance, tarifs,
 créneaux à domicile fermés une heure avant et après, refus nommé, contact
-non averti, total par semaine, courriels et texto de rappel). Plus un
+non averti, total par semaine, courriels et texto de rappel), `invoice` (les
+factures : numéro, totaux et taxes, lignes d'une séance à domicile et en
+atelier, dates en clair, courriel, PDF relu par `pdftotext`, totaux de
+l'année, filtres, CSV). Plus un
 contrôle de contraste en Python, qui doit rester à 27/27.
 
 Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
@@ -1366,6 +1458,16 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   (`tools/local/scenario-entreprises.mjs`, relais lancé). `KEEP=1` garde
   l'entreprise et ses séances pour regarder l'admin sur `next start` ;
   `CLEAN=1` les efface.
+- **Les factures, par le vrai code** : un essai par type avec
+  test@example.com, « Envoyer la facture : oui » : une séance en atelier
+  dont on inscrit les heures, une séance à domicile marquée terminée
+  (première réservation, zone B, pièces à l'unité, temps de plus), la
+  première visite d'un abonné VIP marquée effectuée. Chaque fois le courriel,
+  sa copie cachée et le PDF joint, relu (numéro, lignes, total), puis
+  « Marquer comme payée » ; ensuite la numérotation (brouillon effacé,
+  annulée qui garde son numéro, second clic) et les totaux
+  (`tools/local/scenario-factures.mjs`, relais lancé, PDF reçus dans
+  `OUT`). `FRESH=1` remet le compteur du banc à 002 ; `KEEP=1` garde tout.
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le
