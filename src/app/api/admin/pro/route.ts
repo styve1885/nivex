@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireOwner } from "@/lib/session";
+import { autoForPro } from "@/lib/invoices";
 import {
   ActualInput, CancelInput, ClientInput, ProSessionError, SessionInput, UpdateInput,
   cancelProSessions, confirmProSessions, createProSessions, deleteProClient, resyncProSession,
@@ -63,8 +64,17 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(r, { status: r.ok ? 200 : 502 });
       }
       case "session.actual": {
-        await setProActual(ActualInput.parse(body));
-        return NextResponse.json({ ok: true });
+        const s = await setProActual(ActualInput.parse(body));
+        /* Les heures inscrites : la séance est terminée. « Envoyer la
+           facture : oui » sur la fiche, et la facture part (lib/invoices.ts). */
+        const r = await autoForPro(s.id).catch((e) => {
+          console.error("[nivex] facture NIVEX Pro non envoyée :", e);
+          return { invoice: null, sent: false, error: "server_error" };
+        });
+        return NextResponse.json({
+          ok: true,
+          invoice: r && { number: r.invoice?.number ?? null, sent: r.sent, error: r.error ?? null },
+        });
       }
       default:
         return NextResponse.json({ ok: false, error: "invalid" }, { status: 400 });

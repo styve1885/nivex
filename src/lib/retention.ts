@@ -27,6 +27,14 @@ import { purgeOldVisits } from "./visits";
 export const EVENTS_RETENTION_MONTHS = 12;
 export const MESSAGES_RETENTION_YEARS = 2;
 export const BOOKINGS_RETENTION_YEARS = 3;
+/**
+ * Une facture se garde six ans après la fin de l'année où elle a été émise :
+ * c'est ce qu'exigent Revenu Québec et l'Agence du revenu du Canada. Elle
+ * garde le nom, l'adresse et les coordonnées qu'elle porte ; l'anonymisation
+ * d'un rendez-vous ne la touche pas. Un brouillon, qui n'a pas de numéro,
+ * suit la règle des rendez-vous : trois ans.
+ */
+export const INVOICES_RETENTION_YEARS = 6;
 
 /** Le début d'un courriel anonymisé. Aucune adresse réelle ne commence ainsi. */
 const ERASED = "efface:";
@@ -48,7 +56,7 @@ export function erasedEmail(email: string): string {
 type Row = Record<string, unknown>;
 
 /** Ce que la purge a fait, pour le journal. */
-export type Purged = { events: number; messages: number; visits: number; subscriptions: number; bookings: number };
+export type Purged = { events: number; messages: number; visits: number; subscriptions: number; bookings: number; invoices: number };
 
 export async function purgeExpired(): Promise<Purged> {
   await ensureSchema();
@@ -114,7 +122,17 @@ export async function purgeExpired(): Promise<Purged> {
       WHERE x.id = r.id`;
   }
 
-  return { events, messages, visits, subscriptions: subs.length, bookings: rows.length };
+  /* Les factures : une facture de 2026 se garde jusqu'au 31 décembre 2032. */
+  const invoices = count(await q`
+    WITH d AS (
+      DELETE FROM nivex_invoices
+      WHERE (seq IS NOT NULL AND issue_date < make_date(
+              extract(year FROM now() AT TIME ZONE 'America/Toronto')::int - ${INVOICES_RETENTION_YEARS}, 1, 1))
+         OR (seq IS NULL AND status = 'draft' AND created_at < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS}))
+      RETURNING 1
+    ) SELECT count(*)::int AS n FROM d`.catch(() => [{ n: 0 }]));
+
+  return { events, messages, visits, subscriptions: subs.length, bookings: rows.length, invoices };
 }
 
 /**

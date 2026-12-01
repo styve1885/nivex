@@ -7,19 +7,21 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx tests/availability.test.mjs && tsx tests/booking.test.mjs && tsx tests/provenance.test.mjs && tsx tests/travel.test.mjs && tsx tests/subscription.test.mjs && tsx tests/sms.test.mjs && tsx tests/pro.test.mjs && python3 tests/tools/contrast-check.py",
+    "test": "tsx tests/availability.test.mjs && tsx tests/booking.test.mjs && tsx tests/provenance.test.mjs && tsx tests/travel.test.mjs && tsx tests/subscription.test.mjs && tsx tests/sms.test.mjs && tsx tests/pro.test.mjs && tsx tests/invoice.test.mjs && python3 tests/tools/contrast-check.py",
     "typecheck": "tsc --noEmit",
     "test:a11y": "python3 tests/tools/a11y-check.py http://localhost:3000/fr && python3 tests/tools/a11y-check.py http://localhost:3000/en"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
     "@neondatabase/serverless": "^1.1.0",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@vercel/analytics": "^2.0.1",
     "date-fns": "^4.4.0",
     "jose": "^6.2.10",
     "motion": "^13.1.1",
     "nanoid": "^6.0.1",
     "next": "16.3.2",
+    "pdf-lib": "^1.17.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "^4.4.3"

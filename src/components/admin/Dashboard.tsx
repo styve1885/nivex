@@ -12,14 +12,16 @@ import { VisitsPanel } from "./VisitsPanel";
 import { SubscribersPanel } from "./SubscribersPanel";
 import { ZonesPanel } from "./ZonesPanel";
 import { BusinessPanel } from "./BusinessPanel";
+import { InvoicesPanel } from "./InvoicesPanel";
 import { PLANS } from "@/lib/pricing";
-import type { AdminBooking, AdminPro, AdminStats, GoogleLink } from "./types";
+import type { AdminBooking, AdminInvoices, AdminPro, AdminStats, GoogleLink } from "./types";
 import type { Settings } from "@/lib/settings";
 
 const TABS = [
   { key: "bookings", label: "Rendez-vous" },
   { key: "subscribers", label: "Abonnés" },
   { key: "pro", label: "Entreprises" },
+  { key: "invoices", label: "Factures" },
   { key: "messages", label: "Messages" },
   { key: "visits", label: "Visites" },
   { key: "settings", label: "Réglages" },
@@ -30,7 +32,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"];
 
 export function Dashboard({
-  session, settings, upcoming, past, stats, env, link, flash, greeting, zoneText, pro,
+  session, settings, upcoming, past, stats, env, link, flash, greeting, zoneText, pro, invoices,
 }: {
   session: { email: string; name: string | null; picture: string | null };
   settings: Settings;
@@ -48,6 +50,8 @@ export function Dashboard({
   zoneText: { served: string; montreal: string; none: string };
   /** NIVEX Pro en atelier : les fiches des nettoyeurs et leurs séances. */
   pro: AdminPro;
+  /** Les factures, leurs réglages et ce que les cartes des séances en montrent. */
+  invoices: AdminInvoices;
 }) {
   /* Le lien est rompu quand le compte est bien enregistré mais que Google
      refuse le jeton : c'est le cas silencieux, celui qu'il faut montrer
@@ -207,11 +211,13 @@ export function Dashboard({
 
       <div className="mt-10">
         {tab === "bookings" && (
-          <BookingsPanel upcoming={upcoming} past={past} stats={stats} timezone={settings.timezone} pro={pro} />
+          <BookingsPanel upcoming={upcoming} past={past} stats={stats} timezone={settings.timezone} pro={pro}
+            invoices={invoices} slotStep={settings.slotStep} />
         )}
-        {tab === "pro" && <BusinessPanel pro={pro} timezone={settings.timezone} />}
+        {tab === "pro" && <BusinessPanel pro={pro} timezone={settings.timezone} invoices={invoices} />}
+        {tab === "invoices" && <InvoicesPanel invoices={invoices} />}
         {tab === "subscribers" && (
-          <SubscribersPanel timezone={settings.timezone}
+          <SubscribersPanel timezone={settings.timezone} invoices={invoices}
             plans={PLANS.map((p) => ({ key: p.key, name: `${p.fr.name} — ${p.fr.short}`, visits: p.visits }))} />
         )}
         {tab === "messages" && <MessagesPanel timezone={settings.timezone} />}

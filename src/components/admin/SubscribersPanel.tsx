@@ -6,6 +6,8 @@ import type { AdminSubscription } from "@/app/api/admin/subscriptions/route";
 import { CYCLE_MAX_WEEKS } from "@/lib/brand";
 import { LoadFailure, loadErrorOf, type LoadError } from "./LoadFailure";
 import { CLIENT_EMAIL_KIND, LEGACY_EMAIL, notifyHint } from "./client-email";
+import { InvoiceAction, SavedAutoSwitch, invoiceError, invoicePost } from "./invoices";
+import type { AdminInvoices } from "./types";
 
 type Client = { name: string; email: string; phone: string; address: string; city: string; postalCode: string; locale: "fr" | "en" };
 type Conflict = { startsAt: string; reason: string };
@@ -66,7 +68,7 @@ const money = (cents: number, currency = "CAD") =>
  * rang de chaque visite, la fin des douze mois. Les boutons ne font que
  * demander ; la liste se relit après chaque geste.
  */
-export function SubscribersPanel({ timezone, plans }: { timezone: string; plans: Plan[] }) {
+export function SubscribersPanel({ timezone, plans, invoices }: { timezone: string; plans: Plan[]; invoices: AdminInvoices }) {
   const router = useRouter();
   const [subs, setSubs] = useState<AdminSubscription[] | null>(null);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
@@ -168,7 +170,7 @@ export function SubscribersPanel({ timezone, plans }: { timezone: string; plans:
       )}
 
       <ul className="mt-8 space-y-3">
-        {subs.map((s) => <SubscriptionCard key={s.id} s={s} when={when} onChange={reload} />)}
+        {subs.map((s) => <SubscriptionCard key={s.id} s={s} when={when} onChange={reload} invoices={invoices} />)}
       </ul>
     </div>
   );
@@ -201,6 +203,8 @@ type ActResult = {
   /* La raison précise d'un refus (horaire, rendez-vous en conflit, règle), et
      ce qu'il faut savoir de l'agenda après un déplacement. */
   reason?: string; note?: string;
+  /* « Visite effectuée » d'un abonné à « Envoyer la facture : oui » : la facture du cycle. */
+  invoice?: { number: string | null; sent: boolean; error: string | null } | null;
 };
 
 async function act(body: Record<string, unknown>): Promise<ActResult> {
@@ -222,8 +226,8 @@ function errorText(d: Pick<ActResult, "error" | "detail" | "fields" | "reason">)
 
 /* ============================ Une fiche ============================ */
 
-function SubscriptionCard({ s, when, onChange }: {
-  s: AdminSubscription; when: (iso: string, time?: boolean) => string; onChange: () => Promise<void>;
+function SubscriptionCard({ s, when, onChange, invoices }: {
+  s: AdminSubscription; when: (iso: string, time?: boolean) => string; onChange: () => Promise<void>; invoices: AdminInvoices;
 }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
@@ -439,6 +443,8 @@ function SubscriptionCard({ s, when, onChange }: {
             <Line label="Référence"><code className="font-mono text-xs tracking-wider">{s.ref}</code></Line>
           </div>
 
+          <CycleInvoice s={s} invoices={invoices} />
+
           {s.cycles.length > 0 && (
             <div>
               <p className="mb-2 text-[9px] uppercase tracking-[0.2em] text-gold-600">Cycles</p>
@@ -557,6 +563,38 @@ function SubscriptionCard({ s, when, onChange }: {
   );
 }
 
+/**
+ * La facture d'un cycle (1er décembre 2026) : un cycle se facture d'un coup,
+ * payable à sa première visite. « Envoyer la facture : oui » la fait partir
+ * quand cette première visite est marquée effectuée.
+ */
+function CycleInvoice({ s, invoices }: { s: AdminSubscription; invoices: AdminInvoices }) {
+  const [cycle, setCycle] = useState(s.currentCycle);
+  const invoice = invoices.list.find((i) => i.subscriptionId === s.id && i.subCycle === cycle && i.status !== "cancelled");
+  const choices = [...new Set([...s.cycles.map((c) => c.cycle), s.currentCycle])].sort((a, b) => a - b);
+  return (
+    <div className="space-y-3">
+      <p className="text-[9px] uppercase tracking-[0.2em] text-gold-600">Factures</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-[0.82rem] text-ink-700">
+          Cycle
+          <select value={cycle} onChange={(e) => setCycle(Number(e.target.value))}
+            className="border border-gold-300 bg-linen-50 px-2 py-1 text-[0.85rem]">
+            {choices.map((c) => {
+              const inv = invoices.list.find((i) => i.subscriptionId === s.id && i.subCycle === c && i.status !== "cancelled");
+              return <option key={c} value={c}>{c}{c === s.currentCycle ? " (en cours)" : ""}{inv ? ` · ${inv.number ?? "brouillon"}` : ""}</option>;
+            })}
+          </select>
+        </label>
+        <InvoiceAction key={cycle} source={{ kind: "subscription", subscriptionId: s.id, cycle }} invoice={invoice} />
+      </div>
+      <SavedAutoSwitch initial={Boolean(invoices.subscriptions[s.id])}
+        save={async (on) => (await invoicePost({ action: "auto.subscription", id: s.id, on })).status === 200}
+        hint="À « oui », la facture du cycle part au client quand sa première visite est marquée effectuée. À « non », rien ne part." />
+    </div>
+  );
+}
+
 function VisitRow({ v, perCycle, when, onChange }: {
   v: AdminSubscription["visits"][number]; perCycle: number;
   when: (iso: string, time?: boolean) => string; onChange: () => Promise<void>;
@@ -578,8 +616,13 @@ function VisitRow({ v, perCycle, when, onChange }: {
     const d = await act(body);
     setBusy(false);
     if (!d.ok) { setErr(errorText(d)); return; }
-    /* Fait, mais l'agenda Google n'a peut-être pas suivi : on le dit. */
-    setNote(d.note ?? null);
+    /* Fait, mais l'agenda Google n'a peut-être pas suivi : on le dit. Et la
+       facture du cycle, quand elle est partie à cette visite. */
+    setNote([
+      d.note,
+      d.invoice?.sent ? `Facture ${d.invoice.number} du cycle envoyée au client.` : null,
+      d.invoice && !d.invoice.sent && d.invoice.error ? `La facture du cycle n'est pas partie : ${invoiceError(d.invoice.error)}` : null,
+    ].filter(Boolean).join(" ") || null);
     setMode("idle");
     await onChange();
   }

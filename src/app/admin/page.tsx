@@ -10,7 +10,10 @@ import { ownerSmsNumber, smsConfigured, smsWhen } from "@/lib/sms";
 import { getDict } from "@/lib/i18n";
 import { listProClients, listProSessions } from "@/lib/pro-sessions";
 import { proBehind, weeklyTotals } from "@/lib/pro-shared";
-import type { AdminPro } from "@/components/admin/types";
+import type { AdminInvoices, AdminPro } from "@/components/admin/types";
+import { getInvoiceSettings, invoiceMonth, listInvoices, nextNumber, summarize } from "@/lib/invoices";
+import { sql } from "@/lib/db";
+import { dateKey } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -43,12 +46,13 @@ export default async function AdminPage({
      c'est le résultat de l'essai que le tableau de bord affiche. */
   const link = await probeGoogle(settings.connected);
 
-  const [upcoming, past, counts, soonQueued, pro] = await Promise.all([
+  const [upcoming, past, counts, soonQueued, pro, invoices] = await Promise.all([
     listBookings({ scope: "upcoming" }).catch(() => []),
     listBookings({ scope: "past", limit: 60 }).catch(() => []),
     stats().catch(() => ({ upcoming: 0, thisMonth: 0, cancelled: 0, total: 0, monthCents: 0, clients: 0 })),
     queuedSoonTexts().catch(() => null),
     loadPro(settings.timezone),
+    loadInvoices(settings.timezone),
   ]);
 
   const serialise = (list: Awaited<ReturnType<typeof listBookings>>) =>
@@ -110,6 +114,7 @@ export default async function AdminPage({
       greeting={greetingAt(new Date(), settings.timezone)}
       zoneText={getDict("fr").zoneText}
       pro={pro}
+      invoices={invoices}
     />
   );
 }
@@ -162,6 +167,62 @@ async function loadPro(tz: string): Promise<AdminPro> {
   } catch (e) {
     console.error("[nivex] entreprises illisibles :", e);
     return { failed: true, clients: [], sessions: [], weeks: {} };
+  }
+}
+
+/**
+ * Les factures (1er décembre 2026) : la liste, les réglages, les totaux pour
+ * le seuil de 30 000 $, et ce que les cartes des séances en montrent. Une base
+ * muette laisse l'onglet le dire, sans fermer les autres.
+ */
+async function loadInvoices(tz: string): Promise<AdminInvoices> {
+  const now = new Date();
+  const year = Number(dateKey(now, tz).slice(0, 4));
+  try {
+    const [list, settings, next] = await Promise.all([listInvoices(), getInvoiceSettings(), nextNumber(year)]);
+    const q = sql();
+    const [bookings, subs, clients] = await Promise.all([
+      q`SELECT id, completed_at, invoice_auto FROM nivex_bookings
+        WHERE subscription_id IS NULL AND (completed_at IS NOT NULL OR invoice_auto IS NOT NULL)` as Promise<Record<string, unknown>[]>,
+      q`SELECT id, invoice_auto FROM nivex_subscriptions WHERE invoice_auto` as Promise<Record<string, unknown>[]>,
+      q`SELECT id, invoice_auto, invoice_grouping FROM nivex_pro_clients` as Promise<Record<string, unknown>[]>,
+    ]);
+    const proInvoiced: Record<string, string> = {};
+    for (const i of list) if (i.status !== "cancelled") for (const sid of i.proSessionIds) proInvoiced[sid] = i.id;
+    return {
+      failed: false,
+      list: list.map((i) => ({
+        id: i.id, number: i.number, status: i.status, kind: i.kind, name: i.billTo.name, email: i.billTo.email,
+        issueDate: i.issueDate, dueDate: i.dueDate, totalCents: i.totalCents,
+        sentAt: i.sentAt?.toISOString() ?? null, paidAt: i.paidAt?.toISOString() ?? null, method: i.paymentMethod,
+        month: invoiceMonth(i, tz), createdAt: i.createdAt.toISOString(),
+        bookingId: i.bookingId, subscriptionId: i.subscriptionId, subCycle: i.subCycle,
+        proClientId: i.proClientId, proSessionIds: i.proSessionIds,
+      })),
+      settings: {
+        taxesEnabled: settings.taxesEnabled, gstNumber: settings.gstNumber, qstNumber: settings.qstNumber,
+        outsidePaidCents: Number(settings.outsidePaid[String(year)] ?? 0), homeAuto: settings.homeAuto,
+      },
+      next: { year, ...next },
+      summary: summarize(list, settings, tz, now),
+      bookings: Object.fromEntries(bookings.map((r) => [String(r.id), {
+        completedAt: r.completed_at ? new Date(r.completed_at as string).toISOString() : null,
+        auto: r.invoice_auto == null ? null : r.invoice_auto === true,
+      }])),
+      subscriptions: Object.fromEntries(subs.map((r) => [String(r.id), true])),
+      proClients: Object.fromEntries(clients.map((r) => [String(r.id), {
+        auto: r.invoice_auto === true, grouping: r.invoice_grouping === "week" ? "week" as const : "session" as const,
+      }])),
+      proInvoiced,
+    };
+  } catch (e) {
+    console.error("[nivex] factures illisibles :", e);
+    return {
+      failed: true, list: [], next: { year, next: 1, min: 1 },
+      settings: { taxesEnabled: false, gstNumber: "", qstNumber: "", outsidePaidCents: 0, homeAuto: false },
+      summary: { year, paidYearCents: 0, outsideCents: 0, paid12Cents: 0, billed12Cents: 0, unpaidCents: 0, unpaidCount: 0 },
+      bookings: {}, subscriptions: {}, proClients: {}, proInvoiced: {},
+    };
   }
 }
 

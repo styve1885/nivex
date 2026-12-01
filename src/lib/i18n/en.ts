@@ -31,6 +31,7 @@ const privacy: LegalDoc = {
       list: [
         "Booking — your name, your email, your phone number, the address of the session (street, city, postal code), the session and any single pieces you chose, the time slot you kept, your answer to the ironing board question, and the notes you write yourself.",
         "Subscription — the same details as a booking, plus the plan you chose, the day and time of your visits, the visits completed and the cycles paid.",
+        "Invoice — your name, address, email and phone number as they appear on the invoice, the sessions invoiced, the amount, the date it was sent, and the date and method of your payment.",
         "Contact form — your name, your email, your phone number if you give it, the subject and the body of your message.",
         "Technical log — the nature and time of the site's operations: a booking created, an email sent, an error raised. No IP address, no browser identifier, no device fingerprint.",
         "Audience measurement — the number of page views, which page was viewed, the site you arrived from, your country and your device type. This data is aggregated: it says how many people came by, never which ones. No cookie is set and no identifier follows you from one visit to the next.",
@@ -89,6 +90,7 @@ const privacy: LegalDoc = {
       list: [
         "A booking and everything attached to it: three years after the session. That is the civil limitation period in Quebec — the window during which a session can still be disputed, either way. It is then anonymised: your name, phone number, address and notes are erased; the date, duration, services, amount and zone remain, for the accounts. Of your email only a scrambled fingerprint remains, which cannot be read back and serves only to avoid offering the first hour twice.",
         "A subscription: three years after its last visit, for the same reason, after which it is anonymised the same way.",
+        "An invoice: six years after the end of the year in which it was issued, as Revenu Québec and the Canada Revenue Agency require. During that time it keeps the name, address and contact details it bears, even after the appointment is anonymised; it is then deleted.",
         "A message from the contact form: two years, after which it is deleted of its own accord, or sooner if you ask us to delete it.",
         "Copies: the event for an appointment in our calendar is deleted when the appointment is anonymised. The emails exchanged with you — confirmations, reminders, the copy of your messages — stay in our mailbox; we delete them on the same schedule, or sooner if you ask.",
         "The technical log: twelve months, after which its entries are deleted of their own accord.",

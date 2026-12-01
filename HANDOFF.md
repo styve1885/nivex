@@ -199,6 +199,15 @@ avec des étapes qu'on lui donne.
   entreprise ferme la réservation en ligne une heure avant et après ; elle
   se crée aussi depuis l'onglet Rendez-vous (« Nouvelle séance
   entreprise »), où elle paraît à l'encre à côté des séances à domicile.
+- **Factures** (1er décembre 2026) : « Voir la facture » sur chaque
+  séance, cycle d'abonné ou semaine d'entreprise ; « Séance terminée » sur
+  un rendez-vous à domicile ; « Envoyer la facture : oui / non » (« oui »
+  par défaut à domicile, « non » pour les entreprises et les abonnés, à
+  allumer fiche par fiche) ; l'onglet Factures : liste, filtres,
+  export CSV, encaissé de l'année et des douze mois avec l'alerte des
+  30 000 $, prochain numéro, taxes (désactivées), encaissé hors du site.
+  À faire par Styve : inscrire dans « Encaissé en 2026 hors du site » la
+  NIV-2026-001 et ce qu'il a encaissé avant.
 - **Rendez-vous, Messages** (suppression sur demande de l'auteur),
   **Visites** (son lien « ne pas compter »), **Connexion** (Google, état du
   système).
@@ -325,6 +334,7 @@ fusion, au jour de Montréal.
 
 | PR | Date | Objet |
 |---|---|---|
+| #49 | 1er déc. 2026 | Factures depuis l'admin : PDF au style des factures de Styve (bande verte, Cormorant, total sur crème), numérotation NIV-AAAA-NNN à l'émission (NIV-2026-001 faite à la main, le site part de 002, jamais réutilisé, annulée gardée), trois sources (séance à domicile, cycle d'abonné, séances en atelier, à la séance ou à la semaine), « Séance terminée », envoi automatique à « oui », « Marquer comme payée » lié au paiement du cycle, onglet Factures (totaux, seuil de 30 000 $, CSV, taxes à activer plus tard). Politique de confidentialité : factures gardées six ans |
 | #48 | 1er déc. 2026 | Séances NIVEX Pro en atelier, inscrites par Styve : onglet Entreprises (fiches des nettoyeurs, tarif convenu, séances, total des heures réelles par semaine) ; « Nouvelle séance entreprise » dans l'onglet Rendez-vous, une séance ou chaque semaine jusqu'à une date ; cartes à l'encre ; agenda en graphite ; la réservation en ligne fermée une heure avant et après ; « Avertir le client » et « Envoyer la confirmation » (un courriel au contact, copie cachée à contact@) ; rappel de la veille par courriel et texto. Rien de public ne change |
 | #46 | 1er déc. 2026 | Deux photos de Styve remplacées sur l'accueil (FR et EN) : « L'histoire » prend `nivex-styve-materiel.jpg` (au lieu du portrait en tablier), le bloc « Ou parlez-nous directement » `nivex-styve-portrait.jpg` (au lieu de la chemise et de la ceinture beige) ; textes alternatifs de Styve ; mêmes cadres 4:5, recadrés sur le visage (`object-[55%_50%]`, `object-[50%_25%]`). Les anciennes (`nivex-portrait-principal.jpg`, `nivex-portrait-alt.jpg`) ont été retirées du dossier après sa validation (n° 47) ; l'image de partage n'en montrait aucune |
 | #45 | 30 nov. 2026 | NIVEX Pro : `/fr/pro` et `/en/pro`, le pressage en atelier pour les nettoyeurs (texte de Styve, mot pour mot ; tarifs et disponibilités en cartes) ; formulaire « Demande NIVEX Pro » vers contact@, sans réservation ; « Pour les nettoyeurs » au pied de page seulement ; titres et descriptions dictés, au plan du site avec hreflang |

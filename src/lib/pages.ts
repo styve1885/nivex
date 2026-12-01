@@ -60,8 +60,8 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/tarifs", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.8 },
   { path: "/montreal", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.7 },
   { path: "/presentation", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.6, video: true },
-  { path: "/conditions", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/confidentialite", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/conditions", updated: "2026-12-01", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/confidentialite", updated: "2026-12-01", changeFrequency: "yearly", priority: 0.3 },
   { path: "/pro", updated: "2026-11-30", changeFrequency: "monthly", priority: 0.5 },
 ];
 

@@ -1501,3 +1501,38 @@ export function proSessionEmail(d: ProEmailData, kind: ProEmailKind, today = fal
 
   return { subject, html: shell(inner, intro, d.businessEmail, d.locale), text };
 }
+
+/* ============================ Factures ============================ */
+
+const INV = {
+  fr: {
+    subject: (n: string) => `Facture NIVEX ${n}`,
+    body: (about: string) => `Vous trouverez ci-joint votre facture pour ${about}.`,
+    thanks: "Merci de votre confiance.",
+    sign: "Styve, NIVEX",
+  },
+  en: {
+    subject: (n: string) => `NIVEX Invoice ${n}`,
+    body: (about: string) => `Please find attached your invoice for ${about}.`,
+    thanks: "Thank you for your trust.",
+    sign: "Styve, NIVEX",
+  },
+} as const;
+
+/**
+ * Le courriel d'une facture (1er décembre 2026) : court et sobre, la facture
+ * en PDF jointe. Le texte est celui de l'artisan, mot pour mot.
+ */
+export function invoiceEmail(d: { locale: "fr" | "en"; number: string; firstName: string; about: string }) {
+  const t = INV[d.locale];
+  const body = d.about ? t.body(d.about) : t.body(d.locale === "en" ? "your session" : "votre séance");
+  const inner = `
+  <tr><td style="padding:36px 40px 30px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    <p style="margin:0 0 14px;font-size:16px;">${esc(T[d.locale].hi(d.firstName))}</p>
+    <p style="margin:0 0 14px;font-size:15px;line-height:1.75;color:${MUTED};">${esc(body)}</p>
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.75;color:${MUTED};">${esc(t.thanks)}</p>
+    <p style="margin:0;font-size:15px;color:${INK};">${esc(t.sign)}</p>
+  </td></tr>`;
+  const text = [T[d.locale].hi(d.firstName), "", body, "", t.thanks, "", t.sign].join("\n");
+  return { subject: t.subject(d.number), html: shell(inner, body, CONTACT_EMAIL, d.locale), text };
+}

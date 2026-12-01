@@ -88,3 +88,47 @@ export type AdminPro = {
   sessions: AdminProSession[];
   weeks: Record<string, import("@/lib/pro-shared").ProWeek[]>;
 };
+
+/** Une facture, telle que la liste de l'onglet Factures et les boutons des séances la lisent. */
+export type AdminInvoice = {
+  id: string;
+  number: string | null;
+  status: "draft" | "issued" | "sent" | "paid" | "cancelled";
+  kind: "pro" | "home" | "subscription";
+  name: string;
+  email: string;
+  issueDate: string | null;
+  dueDate: string | null;
+  totalCents: number;
+  sentAt: string | null;
+  paidAt: string | null;
+  method: "cash" | "interac" | "card" | "other" | null;
+  /** AAAA-MM : le mois d'émission, ou de création pour un brouillon. */
+  month: string;
+  createdAt: string;
+  bookingId: string | null;
+  subscriptionId: string | null;
+  subCycle: number | null;
+  proClientId: string | null;
+  proSessionIds: string[];
+};
+
+/** Les factures et leurs réglages (1er décembre 2026). */
+export type AdminInvoices = {
+  failed: boolean;
+  list: AdminInvoice[];
+  settings: { taxesEnabled: boolean; gstNumber: string; qstNumber: string; outsidePaidCents: number; homeAuto: boolean };
+  next: { year: number; next: number; min: number };
+  summary: {
+    year: number; paidYearCents: number; outsideCents: number; paid12Cents: number;
+    billed12Cents: number; unpaidCents: number; unpaidCount: number;
+  };
+  /** « Séance terminée » et « Envoyer la facture » de chaque rendez-vous à domicile qui en dit quelque chose. */
+  bookings: Record<string, { completedAt: string | null; auto: boolean | null }>;
+  /** « Envoyer la facture » de chaque abonné. */
+  subscriptions: Record<string, boolean>;
+  /** « Envoyer la facture » et le regroupement de chaque entreprise. */
+  proClients: Record<string, { auto: boolean; grouping: "session" | "week" }>;
+  /** Les séances en atelier déjà sur une facture en cours, et laquelle. */
+  proInvoiced: Record<string, string>;
+};

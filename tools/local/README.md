@@ -38,6 +38,14 @@ par « schéma posé » sans avertissement `[nivex]`.
 Pour un outil qui lance des commandes en arrière-plan, lancer le relais et
 `start.sh` chacun comme tâche de fond, avec un long délai.
 
+- **Les factures, par le vrai code** :
+  `FRESH=1 bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-factures.mjs'`
+  (relais lancé). Un essai par type (entreprise, à domicile, abonné) avec
+  test@example.com : la facture part à la fin de la séance, le scénario
+  relit le courriel et le PDF joint, puis la marque payée ; les PDF reçus
+  vont dans `OUT` (par défaut `/tmp/nivex-factures`). `FRESH=1` remet le
+  compteur du banc à 002 (jamais en production) ; `KEEP=1` garde tout pour
+  regarder l'onglet Factures.
 - **Espace artisan** : `node tools/local/session.mjs > /tmp/s.txt`, puis le
   cookie `nivex_session` (domaine `localhost`) dans Playwright, ou
   `-H "cookie: nivex_session=…"` avec curl. La route PATCH

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminProClient, AdminProSession } from "./types";
+import { InvoiceAction, invoiceError } from "./invoices";
+import type { AdminInvoice, AdminProClient, AdminProSession } from "./types";
 import { dollarsText, parseDollars } from "./inputs";
 import { PRO_EMAIL_KIND, actualMinutes, amountCents, hoursText } from "@/lib/pro-shared";
 import { CONTACT_EMAIL } from "@/lib/brand";
@@ -130,6 +131,14 @@ const inkButton = "bg-ink-800 px-5 py-2.5 text-[10px] uppercase tracking-[0.16em
  * tarif (celui de la fiche, modifiable), des notes, et « Répéter chaque
  * semaine » jusqu'à une date. « Avertir le client » est cochée.
  */
+/** Ce que « Envoyer la facture : oui » a fait quand la séance s'est terminée. */
+export function invoiceOutcome(d: Record<string, unknown> | null): string[] {
+  const inv = d?.invoice as { number: string | null; sent: boolean; error: string | null } | null | undefined;
+  if (!inv) return [];
+  if (inv.sent) return [`Facture ${inv.number} envoyée au contact, avec une copie à ${CONTACT_EMAIL}.`];
+  return [`La facture n'est pas partie : ${invoiceError(inv.error)}`];
+}
+
 export function ProSessionForm({
   clients, timezone, clientId, onClose,
 }: {
@@ -284,7 +293,11 @@ export function ProSessionForm({
  * et les gestes — modifier, annuler, envoyer la confirmation, cette séance
  * ou toute la série.
  */
-export function ProSessionCard({ s, client, tz }: { s: AdminProSession; client?: AdminProClient; tz: string }) {
+export function ProSessionCard({ s, client, tz, invoice }: {
+  s: AdminProSession; client?: AdminProClient; tz: string;
+  /** La facture en cours qui porte cette séance, seule ou avec sa semaine. */
+  invoice?: AdminInvoice;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit" | "cancel">("view");
@@ -402,7 +415,7 @@ export function ProSessionCard({ s, client, tz }: { s: AdminProSession; client?:
                 <input type="time" aria-label="Départ" value={departure} onChange={(e) => setDeparture(e.target.value)} className="field !w-auto !py-1.5" />
                 <button type="button" disabled={busy !== null || Boolean(arrival) !== Boolean(departure)}
                   onClick={() => act("actual", { action: "session.actual", id: s.id, arrival: arrival || null, departure: departure || null },
-                    () => [arrival ? "Heures réelles enregistrées." : "Heures réelles effacées."])}
+                    (d) => [arrival ? "Heures réelles enregistrées : la séance est terminée." : "Heures réelles effacées.", ...invoiceOutcome(d)])}
                   className={smallButton}>
                   {busy === "actual" ? "…" : "Enregistrer"}
                 </button>
@@ -412,6 +425,17 @@ export function ProSessionCard({ s, client, tz }: { s: AdminProSession; client?:
                   ? `${hoursText(done)} faites, soit ${money(amountCents(done, s.rateCents))} à ${money(s.rateCents)} de l'heure.`
                   : "L'arrivée et le départ, pour le total de la semaine dans la fiche de l'entreprise."}
               </span>
+            </Line>
+          )}
+
+          {/* La facture (1er décembre 2026) : une séance commencée, seule, ou
+              sa semaine depuis la fiche de l'entreprise. */}
+          {!cancelled && (!s.upcoming || done !== null || invoice) && (
+            <Line label="Facture">
+              <InvoiceAction source={{ kind: "pro", sessionIds: invoice?.proSessionIds ?? [s.id] }} invoice={invoice} />
+              {invoice && invoice.proSessionIds.length > 1 && (
+                <span className="mt-1 block text-[0.74rem] text-ink-400">Avec {invoice.proSessionIds.length - 1} autre{invoice.proSessionIds.length > 2 ? "s" : ""} séance{invoice.proSessionIds.length > 2 ? "s" : ""} de la semaine.</span>
+              )}
             </Line>
           )}
 

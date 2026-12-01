@@ -536,9 +536,15 @@ export function displayName(name: string): string {
 
 export async function sendGmail(
   accessToken: string,
-  msg: { to: string; toName?: string; subject: string; html: string; text: string; fromName: string; replyTo?: string; bcc?: string },
+  msg: {
+    to: string; toName?: string; subject: string; html: string; text: string; fromName: string; replyTo?: string; bcc?: string;
+    /** Des pièces jointes (la facture en PDF) : le message devient multipart/mixed. */
+    attachments?: { filename: string; contentType: string; data: Uint8Array }[];
+  },
 ): Promise<{ id: string }> {
   const boundary = `nivex_${Math.random().toString(36).slice(2)}`;
+  const files = msg.attachments ?? [];
+  const mixed = `nivex_mixed_${Math.random().toString(36).slice(2)}`;
   const to = msg.toName ? `${displayName(msg.toName)} <${msg.to}>` : msg.to;
 
   const headers = [
@@ -548,10 +554,12 @@ export async function sendGmail(
     msg.replyTo ? `Reply-To: ${msg.replyTo}` : null,
     `Subject: ${encodeHeader(msg.subject)}`,
     "MIME-Version: 1.0",
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    files.length
+      ? `Content-Type: multipart/mixed; boundary="${mixed}"`
+      : `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ].filter(Boolean).join("\r\n");
 
-  const body = [
+  const alternative = [
     "", `--${boundary}`,
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64", "",
@@ -562,6 +570,28 @@ export async function sendGmail(
     Buffer.from(msg.html, "utf8").toString("base64"),
     `--${boundary}--`, "",
   ].join("\r\n");
+
+  /* Le corps de base64 se coupe en lignes de 76 signes (RFC 2045) ; le nom du
+     fichier, en ASCII ici (« NIV-2026-002.pdf »), passe entre guillemets. */
+  const wrap = (b64: string) => b64.replace(/.{1,76}/g, "$&\r\n").trimEnd();
+  const body = files.length
+    ? [
+        "", `--${mixed}`,
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        alternative,
+        ...files.flatMap((f) => {
+          const name = f.filename.replace(/[^\x20-\x7E]|["\\]/g, "_");
+          return [
+            `--${mixed}`,
+            `Content-Type: ${f.contentType}; name="${name}"`,
+            `Content-Disposition: attachment; filename="${name}"`,
+            "Content-Transfer-Encoding: base64", "",
+            wrap(Buffer.from(f.data).toString("base64")),
+          ];
+        }),
+        `--${mixed}--`, "",
+      ].join("\r\n")
+    : alternative;
 
   /* Une ligne vide sépare les en-têtes du corps (RFC 5322). Sans elle, la
      première frontière se lisait comme un en-tête mal formé : Gmail le

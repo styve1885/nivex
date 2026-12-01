@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireOwner } from "@/lib/session";
+import { autoForVisit, syncCyclePaid } from "@/lib/invoices";
 import { getSettings } from "@/lib/settings";
 import { findById } from "@/lib/bookings";
 import { rhythmPhrase, slotPhrase } from "@/lib/email";
@@ -190,11 +191,24 @@ export async function POST(req: NextRequest) {
         const full = await createOwnerSubscription(a.input, host);
         return NextResponse.json({ ok: true, id: full.sub.id });
       }
-      case "done":
+      case "done": {
         await markDone(a.visitId, a.done);
-        return NextResponse.json({ ok: true });
+        /* « Envoyer la facture : oui » : la facture du cycle part à sa
+           première visite effectuée (lib/invoices.ts). Un envoi qui échoue
+           laisse la visite cochée ; l'onglet le dit. */
+        const invoice = a.done ? await autoForVisit(a.visitId).catch((e) => {
+          console.error("[nivex] facture du cycle non envoyée :", e);
+          return { invoice: null, sent: false, error: "server_error" };
+        }) : null;
+        return NextResponse.json({
+          ok: true,
+          invoice: invoice && { number: invoice.invoice?.number ?? null, sent: invoice.sent, error: invoice.error ?? null },
+        });
+      }
       case "paid":
         await setPaid(a.id, a.cycle, a.paid);
+        /* La facture émise du cycle suit « Paiement reçu ». */
+        await syncCyclePaid(a.id, a.cycle, a.paid).catch((e) => console.error("[nivex] facture du cycle non suivie :", e));
         return NextResponse.json({ ok: true });
       case "fee": {
         const cents = await setTravelFee(a.id, a.cents, host);

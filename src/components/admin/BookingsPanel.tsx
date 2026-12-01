@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminBooking, AdminPro, AdminStats } from "./types";
+import type { AdminBooking, AdminInvoices, AdminPro, AdminStats } from "./types";
+import { CompleteBooking, InvoiceAction } from "./invoices";
 import { ProSessionCard, ProSessionForm } from "./ProSessions";
 import { sessionPhases, type Phase } from "@/lib/pricing";
 import { estimateRange, itemText, moneyRange } from "@/lib/items";
@@ -48,9 +49,10 @@ function duration(min: number) {
 }
 
 export function BookingsPanel({
-  upcoming, past, stats, timezone, pro,
+  upcoming, past, stats, timezone, pro, invoices, slotStep,
 }: {
   upcoming: AdminBooking[]; past: AdminBooking[]; stats: AdminStats; timezone: string; pro: AdminPro;
+  invoices: AdminInvoices; slotStep: number;
 }) {
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [addingPro, setAddingPro] = useState(false);
@@ -110,8 +112,9 @@ export function BookingsPanel({
       ) : (
         <ul className="mt-6 space-y-3">
           {list.map((x) => x.kind === "home"
-            ? <BookingCard key={x.b.id} b={x.b} tz={timezone} canCancel={tab === "upcoming"} />
-            : <ProSessionCard key={x.s.id} s={x.s} client={clients.get(x.s.clientId)} tz={timezone} />)}
+            ? <BookingCard key={x.b.id} b={x.b} tz={timezone} canCancel={tab === "upcoming"} invoices={invoices} slotStep={slotStep} />
+            : <ProSessionCard key={x.s.id} s={x.s} client={clients.get(x.s.clientId)} tz={timezone}
+                invoice={invoices.list.find((i) => i.id === invoices.proInvoiced[x.s.id])} />)}
         </ul>
       )}
     </div>
@@ -127,7 +130,9 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function BookingCard({ b, tz, canCancel }: { b: AdminBooking; tz: string; canCancel: boolean }) {
+function BookingCard({ b, tz, canCancel, invoices, slotStep }: {
+  b: AdminBooking; tz: string; canCancel: boolean; invoices: AdminInvoices; slotStep: number;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -333,6 +338,21 @@ function BookingCard({ b, tz, canCancel }: { b: AdminBooking; tz: string; canCan
               </>
             )}
             <Line label="Référence"><code className="font-mono text-xs tracking-wider">{b.ref}</code></Line>
+            {/* La facture d'une séance à domicile (1er décembre 2026). Une
+                visite d'abonné se facture avec son cycle, dans l'onglet Abonnés. */}
+            {!b.subscription && !cancelled && (() => {
+              const invoice = invoices.list.find((i) => i.bookingId === b.id && i.status !== "cancelled");
+              const state = invoices.bookings[b.id];
+              return (
+                <Line label="Facture">
+                  <span className="block space-y-3">
+                    <CompleteBooking bookingId={b.id} completedAt={state?.completedAt ?? null}
+                      auto={state?.auto ?? invoices.settings.homeAuto} invoice={invoice} stepMinutes={slotStep} />
+                    <InvoiceAction source={{ kind: "home", bookingId: b.id }} invoice={invoice} />
+                  </span>
+                </Line>
+              );
+            })()}
             {!cancelled && (b.subscription ? (
               <Line label="Rappels">
                 <span className="text-ink-500">Réglés sur la fiche de l&apos;abonné, dans l&apos;onglet Abonnés.</span>
