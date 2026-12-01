@@ -164,30 +164,29 @@ try {
 
   /* ———————————————————— b) Un client à domicile ———————————————————— */
   const before = addDaysToKey(today, -2);
-  await step("domicile : la séance d'essai d'avant-hier, première réservation, zone B, deux nappes", async () => {
+  await step("domicile : la séance d'essai de 2 h d'avant-hier, première réservation, zone A (sans frais)", async () => {
     const rows = await sql()`
       INSERT INTO nivex_bookings (ref, manage_token, locale, client_name, client_email, client_phone, address, city, postal_code,
         items, starts_at, ends_at, duration_minutes, setup_minutes, estimate_cents, first_hour_free, travel_fee_cents, travel_zone, email_sent)
       VALUES (${`NX-TEST-${randomBytes(3).toString("hex")}`}, ${randomBytes(18).toString("hex")}, 'fr', 'Julie Exemple', ${EMAIL},
-        '514 555-0123', '45, rue de l''Exemple', 'Saint-Jean-sur-Richelieu', 'J3B 1A1',
-        ${JSON.stringify([{ key: "session", label: "Séance de 2 heures", qty: 1 }, { key: "unit:nappe-reception", label: "Nappe de réception", qty: 2, cents: 1200, toCents: 1800 }])}::jsonb,
-        ${at(before, 18).toISOString()}, ${at(before, 20).toISOString()}, 120, 0, ${5500 + 2400}, true, 1500, 'Zone B', true)
+        '514 555-0123', '45, rue de l''Exemple', 'Saint-Lambert', 'J4P 1A1',
+        ${JSON.stringify([{ key: "session", label: "Séance de 2 heures", qty: 1 }])}::jsonb,
+        ${at(before, 18).toISOString()}, ${at(before, 20).toISOString()}, 120, 0, 5500, true, 0, 'Zone A', true)
       RETURNING id`;
     booking = rows[0].id;
   });
 
-  await step(`domicile : « Séance terminée » (16 pièces, 30 min de plus), la facture ${expected(1)} part`, async () => {
-    const r = await inv.completeBooking({ bookingId: booking, pieces: 16, extraMinutes: 30, method: null, auto: true });
+  await step(`domicile : « Séance terminée » (16 pièces), la facture ${expected(1)} part : 110 $ − 55 $ = 55 $`, async () => {
+    const r = await inv.completeBooking({ bookingId: booking, pieces: 16, extraMinutes: null, method: null, auto: true });
     const m = await checkSent(r, expected(1), [
-      "Julie Exemple", "Saint-Jean-sur-Richelieu J3B 1A1", "Séance de 2 heures", "16 pièces repassées", "2 h", "55,00 $/h", "110,00 $",
+      "Julie Exemple", "Saint-Lambert J4P 1A1", "Séance de 2 heures", "16 pièces repassées", "2 h", "55,00 $/h", "110,00 $",
       /* Le libellé passe sur deux lignes dans sa colonne. */
-      "Première heure offerte (une seule fois, sur votre première", "réservation)", "-55,00 $",
-      "Temps supplémentaire, décidé sur place", "27,50 $", "Nappe de réception", "24,00 $",
-      "Frais de déplacement", "Zone B", "15,00 $", "121,50 $",
+      "Première heure offerte (une seule fois, sur votre première", "réservation)", "-55,00 $", "55,00 $",
       "Sur place, à la fin de la séance : comptant, Interac ou carte.",
     ]);
     assert.match(m.text, /pour la séance du \S+ \d+ \S+ \d{4}\./);
-    assert.equal(r.invoice.totalCents, 11000 - 5500 + 2750 + 2400 + 1500);
+    assert.equal(r.invoice.totalCents, 5500);
+    assert.equal(r.invoice.lines.length, 2, "la séance et l'heure offerte, rien d'autre");
     const row = (await sql()`SELECT completed_at FROM nivex_bookings WHERE id = ${booking}`)[0];
     assert.ok(row.completed_at, "séance notée terminée");
   });
@@ -226,10 +225,17 @@ try {
     const dates = full.view.cycles.find((c) => c.cycle === 1).visitIds.map((id) => full.visits.find((v) => v.id === id).startsAt);
     const m = await checkSent(r, expected(2), [
       "Paul Exemple", "Abonnement VIP · cycle 1", "4 séances :", inv.datesList(dates, TZ, "fr").split(" et ")[1],
-      "400,00 $", "Frais de déplacement", "4 visites × 15,00 $", "60,00 $", "460,00 $",
+      "400,00 $", "Frais de déplacement", "Zone B · visite 1 sur 4", "Zone B · visite 4 sur 4", "15,00 $", "460,00 $",
       "À la première séance du cycle : comptant, Interac ou carte.",
     ]);
     assert.match(m.text, /pour le cycle 1 de votre abonnement VIP\./);
+    /* La formule, puis une ligne de frais par visite, à sa date. */
+    assert.equal(r.invoice.lines.length, 5);
+    assert.equal(r.invoice.lines[0].amountCents, 40000);
+    const fees = r.invoice.lines.slice(1);
+    assert.ok(fees.every((l) => l.label === "Frais de déplacement" && l.amountCents === 1500 && l.date));
+    assert.deepEqual(fees.map((l) => l.date), dates.map((d) => dateKey(d, TZ)));
+    assert.equal(r.invoice.totalCents, 46000);
     /* La deuxième visite effectuée ne renvoie rien. */
     const second = full.visits.filter((v) => v.status === "confirmed").sort((a, b) => a.startsAt - b.startsAt)[1];
     if (second.startsAt.getTime() < Date.now()) {
@@ -292,7 +298,7 @@ try {
   await step("totaux : l'encaissé de l'année compte les factures payées", async () => {
     const list = await inv.listInvoices();
     const s = inv.summarize(list.filter((i) => i.billTo.email === EMAIL), { outsidePaid: {} }, TZ);
-    assert.equal(s.paidYearCents, 14875 + 12150 + 46000);
+    assert.equal(s.paidYearCents, 14875 + 5500 + 46000);
     const csv = inv.invoicesCsv(list.filter((i) => i.billTo.email === EMAIL), TZ);
     assert.ok(csv.includes(`${expected(1)};Payée;À domicile`));
     assert.ok(csv.includes(`${expected(3)};Annulée;Entreprise`));

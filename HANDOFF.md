@@ -201,8 +201,9 @@ avec des étapes qu'on lui donne.
   entreprise »), où elle paraît à l'encre à côté des séances à domicile.
 - **Factures** (1er décembre 2026) : « Voir la facture » sur chaque
   séance, cycle d'abonné ou semaine d'entreprise ; « Séance terminée » sur
-  un rendez-vous à domicile ; « Envoyer la facture : oui / non » (à « non »
-  partout, à allumer fiche par fiche) ; l'onglet Factures : liste, filtres,
+  un rendez-vous à domicile ; « Envoyer la facture : oui / non » (« oui »
+  par défaut à domicile, « non » pour les entreprises et les abonnés, à
+  allumer fiche par fiche) ; l'onglet Factures : liste, filtres,
   export CSV, encaissé de l'année et des douze mois avec l'alerte des
   30 000 $, prochain numéro, taxes (désactivées), encaissé hors du site.
   À faire par Styve : inscrire dans « Encaissé en 2026 hors du site » la

@@ -770,7 +770,7 @@ async function bootstrap() {
         gst_number    text,
         qst_number    text,
         outside_paid  jsonb       NOT NULL DEFAULT '{}'::jsonb,
-        home_auto     boolean     NOT NULL DEFAULT false,
+        home_auto     boolean     NOT NULL DEFAULT true,
         updated_at    timestamptz NOT NULL DEFAULT now()
       );
     EXCEPTION

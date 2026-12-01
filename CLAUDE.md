@@ -521,8 +521,10 @@ séances se facturent depuis l'admin, en PDF envoyé par courriel
   - abonné : une facture par **cycle** (4 visites pour VIP et Prestige, 2
     pour Premium Plus, 1 pour Essentiel et Premium), « Abonnement VIP ·
     cycle 3 » au montant du cycle (`amountOfCycle`), les dates de ses
-    visites, puis les frais (« 4 visites × 15,00 $ »). Échéance : la première
-    visite du cycle ;
+    visites, puis les frais de déplacement **une ligne par visite**, à sa
+    date (« Frais de déplacement », « Zone B · visite 1 sur 4 », 15,00 $),
+    jamais fondus dans la formule (demande de l'artisan). Échéance : la
+    première visite du cycle ;
   - entreprise : une ligne par séance, l'horaire prévu, les heures réelles
     (ou prévues, dit la ligne, tant qu'elles ne sont pas inscrites) au tarif
     de la séance. Échéance : sept jours ; virement Interac. « Facturer la
@@ -536,10 +538,11 @@ séances se facturent depuis l'admin, en PDF envoyé par courriel
   copie cachée à `contact@` et à `REQUEST_INBOX`, objet « Facture NIVEX
   NIV-… », le texte de l'artisan mot pour mot : `invoiceEmail`),
   « Télécharger le PDF », « Marquer comme payée ».
-- **« Envoyer la facture : oui / non »**, à « non » par défaut partout
-  (décision de l'artisan) : sur la fiche d'une entreprise (avec « une
-  facture par séance » ou « par semaine »), sur un abonné, et sur chaque
-  rendez-vous à domicile (défaut réglable dans l'onglet Factures). À « oui »,
+- **« Envoyer la facture : oui / non »** : sur la fiche d'une entreprise
+  (avec « une facture par séance » ou « par semaine ») et sur un abonné, à
+  « non » par défaut ; sur chaque rendez-vous à domicile, à « oui » par
+  défaut (décision de l'artisan, 1er décembre 2026 : `home_auto`, réglable
+  dans l'onglet Factures ; chaque rendez-vous garde son propre choix). À « oui »,
   la facture part quand la séance est **terminée** : à domicile, le nouveau
   bouton « Séance terminée » (pièces, temps de plus, paiement reçu sur
   place ; `completed_at`) ; abonné, « Visite effectuée » sur la première

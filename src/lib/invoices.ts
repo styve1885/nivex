@@ -11,7 +11,7 @@ import { actualMinutes, weekOf } from "./pro-shared";
 import { SESSION_KEY, isUnit } from "./items";
 import { addDaysToKey, dateKey } from "./time";
 import {
-  invoiceMoney, invoiceNumber, invoiceTotals, isPaymentMethod, lineAmount, minutesText, csvRow,
+  invoiceNumber, invoiceTotals, isPaymentMethod, lineAmount, minutesText, csvRow,
   GST_RATE, QST_RATE, KIND_LABELS, METHOD_LABELS, STATUS_LABELS,
   type InvoiceKind, type InvoiceLine, type InvoiceStatus, type PaymentMethod, type TaxSnapshot,
 } from "./invoice-shared";
@@ -160,7 +160,9 @@ export async function getInvoiceSettings(): Promise<InvoiceSettings> {
     gstNumber: (r.gst_number as string) ?? "",
     qstNumber: (r.qst_number as string) ?? "",
     outsidePaid: (r.outside_paid as Record<string, number>) ?? {},
-    homeAuto: r.home_auto === true,
+    /* « oui » par défaut pour les rendez-vous à domicile (décision de
+       l'artisan, 1er décembre 2026). */
+    homeAuto: r.home_auto !== false,
   };
 }
 
@@ -240,7 +242,7 @@ const W = {
     travel: "Frais de déplacement",
     plan: (name: string, n: number) => `Abonnement ${name} · cycle ${n}`,
     visits: (n: number, dates: string) => `${n} séance${n > 1 ? "s" : ""} : ${dates}`,
-    perVisit: (n: number, m: string) => `${n} visite${n > 1 ? "s" : ""} × ${m}`,
+    visitNo: (k: number, n: number) => `visite ${k} sur ${n}`,
     week: (d: string) => `Semaine du ${d}`,
     subjectHome: (d: string) => `la séance du ${d}`,
     subjectPro: (list: string, many: boolean) => `${many ? "les séances" : "la séance"} ${list}`,
@@ -258,7 +260,7 @@ const W = {
     travel: "Travel fee",
     plan: (name: string, n: number) => `${name} subscription · cycle ${n}`,
     visits: (n: number, dates: string) => `${n} session${n > 1 ? "s" : ""}: ${dates}`,
-    perVisit: (n: number, m: string) => `${n} visit${n > 1 ? "s" : ""} × ${m}`,
+    visitNo: (k: number, n: number) => `visit ${k} of ${n}`,
     week: (d: string) => `Week of ${d}`,
     subjectHome: (d: string) => `the session of ${d}`,
     subjectPro: (list: string, many: boolean) => `${many ? "the sessions of" : "the session of"} ${list}`,
@@ -452,12 +454,20 @@ async function cycleDraft(subId: string, cycle: number): Promise<Draft> {
     detail: dates.length ? w.visits(dates.length, datesList(dates, tz, l)) : null,
     qty: 1, unit: "u", unitCents: amount.planCents, amountCents: amount.planCents,
   }];
+  /* Les frais de déplacement, une ligne par visite du cycle, à sa date, à
+     part de la formule (demande de l'artisan, 1er décembre 2026). Un cycle
+     dont toutes les visites ne sont pas encore posées garde ses lignes, sans
+     date. Le dernier cent d'un partage inégal va à la dernière ligne. */
   if (amount.travelCents > 0) {
-    const per = Math.round(amount.travelCents / sub.perCycle);
-    lines.push({
-      date: null, label: w.travel, detail: w.perVisit(sub.perCycle, invoiceMoney(per, l)),
-      qty: sub.perCycle, unit: "u", unitCents: per, amountCents: amount.travelCents,
-    });
+    const per = Math.floor(amount.travelCents / sub.perCycle);
+    for (let k = 0; k < sub.perCycle; k++) {
+      const cents = k === sub.perCycle - 1 ? amount.travelCents - per * (sub.perCycle - 1) : per;
+      lines.push({
+        date: dates[k] ? dateKey(dates[k], tz) : null, label: w.travel,
+        detail: [sub.travelZone, w.visitNo(k + 1, sub.perCycle)].filter(Boolean).join(" · "),
+        qty: null, unit: null, unitCents: null, amountCents: cents,
+      });
+    }
   }
   return {
     kind: "subscription", locale: l, subscriptionId: sub.id, subCycle: cycle,
