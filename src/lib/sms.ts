@@ -221,6 +221,19 @@ export const SMS = {
     : `NIVEX Pro - Rappel : ${today ? "aujourd'hui" : "demain"} ${day}, de ${start} à ${end} chez ${business}.${today ? " À tout à l'heure." : " À demain."}`)
     + STOP_LINE[l] + SIGN,
 
+  /**
+   * Une ou plusieurs séances NIVEX Pro annulées par l'artisan, « Avertir le
+   * client » cochée (2 décembre 2026) : le texto double le courriel.
+   */
+  proCancelled: (l: Locale, n: number, first: string, last: string, firstSpan: string, business: string) => (n <= 1
+    ? (l === "en"
+      ? `NIVEX Pro - Your session on ${first}, ${firstSpan}, at ${business} is cancelled.`
+      : `NIVEX Pro - Votre séance du ${first}, ${firstSpan}, chez ${business} est annulée.`)
+    : (l === "en"
+      ? `NIVEX Pro - Your ${n} sessions at ${business}, from ${first} to ${last}, are cancelled.`
+      : `NIVEX Pro - Vos ${n} séances chez ${business}, du ${first} au ${last}, sont annulées.`))
+    + STOP_LINE[l] + SIGN,
+
   /** Une séance ponctuelle annulée par l'artisan. */
   bookingCancelled: (l: Locale, when: string) => l === "en"
     ? `NIVEX: your session on ${when} is cancelled. Nothing will be charged.`

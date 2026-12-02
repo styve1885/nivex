@@ -199,6 +199,13 @@ avec des étapes qu'on lui donne.
   entreprise ferme la réservation en ligne une heure avant et après ; elle
   se crée aussi depuis l'onglet Rendez-vous (« Nouvelle séance
   entreprise »), où elle paraît à l'encre à côté des séances à domicile.
+- **Marge de trajet** (2 décembre 2026) : en haut de l'onglet Entreprises,
+  1 h par défaut, ce qui n'est plus proposé en ligne avant et après chaque
+  séance entreprise.
+- **Pièces repassées et confirmation de paiement** (2 décembre 2026) : les
+  pièces par catégorie à la fin de chaque séance, dans un encadré sur la
+  facture ; « Marquer comme payée » envoie, case cochée, la confirmation de
+  paiement au client.
 - **Factures** (1er décembre 2026) : « Voir la facture » sur chaque
   séance, cycle d'abonné ou semaine d'entreprise ; « Séance terminée » sur
   un rendez-vous à domicile ; « Envoyer la facture : oui / non » (« oui »
@@ -334,6 +341,7 @@ fusion, au jour de Montréal.
 
 | PR | Date | Objet |
 |---|---|---|
+| #50 | 2 déc. 2026 | Un seul horaire, premier arrivé, premier servi : marge de trajet des séances entreprises réglable dans l'onglet Entreprises (1 h par défaut). Annulation par Styve : « Avertir le client » cochée par défaut (domicile, abonné, entreprise), courriel et texto. Pièces repassées par catégorie sur chaque séance, encadré « Pièces repassées » sur la facture (sans effet sur le prix). Confirmation de paiement au client : montant reçu, moyen, date, facture acquittée jointe |
 | #49 | 1er déc. 2026 | Factures depuis l'admin : PDF au style des factures de Styve (bande verte, Cormorant, total sur crème), numérotation NIV-AAAA-NNN à l'émission (NIV-2026-001 faite à la main, le site part de 002, jamais réutilisé, annulée gardée), trois sources (séance à domicile, cycle d'abonné, séances en atelier, à la séance ou à la semaine), « Séance terminée », envoi automatique à « oui », « Marquer comme payée » lié au paiement du cycle, onglet Factures (totaux, seuil de 30 000 $, CSV, taxes à activer plus tard). Politique de confidentialité : factures gardées six ans |
 | #48 | 1er déc. 2026 | Séances NIVEX Pro en atelier, inscrites par Styve : onglet Entreprises (fiches des nettoyeurs, tarif convenu, séances, total des heures réelles par semaine) ; « Nouvelle séance entreprise » dans l'onglet Rendez-vous, une séance ou chaque semaine jusqu'à une date ; cartes à l'encre ; agenda en graphite ; la réservation en ligne fermée une heure avant et après ; « Avertir le client » et « Envoyer la confirmation » (un courriel au contact, copie cachée à contact@) ; rappel de la veille par courriel et texto. Rien de public ne change |
 | #46 | 1er déc. 2026 | Deux photos de Styve remplacées sur l'accueil (FR et EN) : « L'histoire » prend `nivex-styve-materiel.jpg` (au lieu du portrait en tablier), le bloc « Ou parlez-nous directement » `nivex-styve-portrait.jpg` (au lieu de la chemise et de la ceinture beige) ; textes alternatifs de Styve ; mêmes cadres 4:5, recadrés sur le visage (`object-[55%_50%]`, `object-[50%_25%]`). Les anciennes (`nivex-portrait-principal.jpg`, `nivex-portrait-alt.jpg`) ont été retirées du dossier après sa validation (n° 47) ; l'image de partage n'en montrait aucune |

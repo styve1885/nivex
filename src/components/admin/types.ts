@@ -72,6 +72,8 @@ export type AdminProSession = {
   status: "confirmed" | "cancelled";
   startsAt: string; endsAt: string; rateCents: number; notes: string | null;
   actualStart: string | null; actualEnd: string | null;
+  /** Les pièces repassées, par catégorie, inscrites avec les heures réelles. */
+  pieces: import("@/lib/invoice-shared").Pieces | null;
   inCalendar: boolean; calendarOk: boolean;
   clientEmailedAt: string | null; clientEmailKind: string | null;
   clientEmailedFor: string | null; clientEmailedEnd: string | null;
@@ -87,6 +89,8 @@ export type AdminPro = {
   clients: AdminProClient[];
   sessions: AdminProSession[];
   weeks: Record<string, import("@/lib/pro-shared").ProWeek[]>;
+  /** La marge de trajet avant et après chaque séance, en minutes. */
+  travelMinutes: number;
 };
 
 /** Une facture, telle que la liste de l'onglet Factures et les boutons des séances la lisent. */

@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/session";
 import {
   CompleteInput, DraftUpdate, InvoiceError, SettingsInput, SourceInput,
   cancelInvoice, completeBooking, draftFor, draftForProWeek, findInvoice, issueInvoice, markPaid, markUnpaid,
-  refillDraft, saveInvoiceSettings, sendInvoice, setBookingInvoiceAuto, setNextNumber, setProInvoicePrefs,
+  refillDraft, saveInvoiceSettings, sendInvoice, sendPaymentReceipt, setBookingInvoiceAuto, setNextNumber, setProInvoicePrefs,
   setSubscriptionInvoiceAuto, uncompleteBooking, updateDraft, type Invoice,
 } from "@/lib/invoices";
 
@@ -17,6 +17,7 @@ function out(i: Invoice) {
   return {
     ...i,
     sentAt: i.sentAt?.toISOString() ?? null, paidAt: i.paidAt?.toISOString() ?? null,
+    receiptSentAt: i.receiptSentAt?.toISOString() ?? null,
     cancelledAt: i.cancelledAt?.toISOString() ?? null, createdAt: i.createdAt.toISOString(),
   };
 }
@@ -42,7 +43,10 @@ const Action = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("paid"), id: Id, method: z.enum(["cash", "interac", "card", "other"]).nullable(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    /** Envoyer aussitôt la confirmation de paiement au client. */
+    notify: z.boolean().optional(),
   }),
+  z.object({ action: z.literal("receipt"), id: Id }),
   z.object({ action: z.literal("unpaid"), id: Id }),
   z.object({ action: z.literal("cancel"), id: Id }),
   z.object({ action: z.literal("complete"), input: CompleteInput }),
@@ -80,7 +84,15 @@ export async function POST(req: NextRequest) {
       }
       case "paid": {
         const at = a.date ? new Date(`${a.date}T17:00:00Z`) : new Date();
-        return NextResponse.json({ ok: true, invoice: out(await markPaid(a.id, a.method, at)) });
+        const paid = await markPaid(a.id, a.method, at);
+        if (!a.notify) return NextResponse.json({ ok: true, invoice: out(paid) });
+        /* Payée, quoi qu'il arrive au courriel ; l'onglet dit s'il est parti. */
+        const r = await sendPaymentReceipt(a.id);
+        return NextResponse.json({ ok: true, receipt: r.ok, receiptError: r.error ?? null, invoice: out(r.invoice) });
+      }
+      case "receipt": {
+        const r = await sendPaymentReceipt(a.id);
+        return NextResponse.json({ ok: r.ok, error: r.error, invoice: out(r.invoice) }, { status: r.ok ? 200 : 502 });
       }
       case "unpaid":
         return NextResponse.json({ ok: true, invoice: out(await markUnpaid(a.id)) });

@@ -383,9 +383,12 @@ déplacements d'une visite valaient au client dix courriels et dix textos).
 Chaque geste de l'artisan qui écrit au client porte une case « Avertir le
 client » :
 - **cochée par défaut** pour ce qui pose des visites : nouvel abonnement,
-  série suivante, visite replacée ;
-- **décochée par défaut** pour ce qui les change : déplacer ou annuler une
-  visite, annuler une séance, mettre fin à un abonnement.
+  série suivante, visite replacée ; et, depuis le 2 décembre 2026 (décision
+  de l'artisan), pour **toute annulation** : une séance à domicile, une
+  visite d'abonné, une séance entreprise (une seule ou toute la série). Le
+  client reçoit le courriel d'annulation et un texto ;
+- **décochée par défaut** pour ce qui les change sans les retirer : déplacer
+  une visite ou une séance, mettre fin à un abonnement.
 
 Décochée, le client ne reçoit **ni courriel ni texto** ; l'artisan reçoit un
 avis à `REQUEST_INBOX` (`ownerQuietChange`, « Client non averti — … »), ou
@@ -455,15 +458,25 @@ page, ni tunnel, ni texte des dictionnaires.
   (`calendar_ok` faux) se remet à jour par la tâche du matin ou « Remettre
   dans l'agenda ».
 - **Le blocage** : `loadBusy` et `loadOccupations` (lib/availability.ts)
-  lisent les séances entreprises confirmées et les élargissent de la route
-  (`proBlock`, `PRO_TRAVEL_MINUTES`, 60) : une séance de 18 h 15 à 22 h 15
-  ferme la réservation en ligne de 17 h 15 à 23 h 15, tunnel, écriture
-  d'une séance et visites d'abonné comprises. Le battement ordinaire
-  (`bufferMinutes`) s'y ajoute ensuite : `proBlock` n'élargit que de ce qui
-  manque pour faire une heure. C'est le seul point où les séances
-  entreprises touchent aux réservations à domicile.
-- **Avertir le client** : cochée pour une nouvelle séance, décochée pour une
-  modification ou une annulation. Cochée, un seul courriel au contact pour
+  lisent les séances entreprises confirmées et les élargissent de la
+  **marge de trajet** (`proBlock`, `settings.proTravelMinutes`, colonne
+  `pro_travel_minutes`, 1 h par défaut, `PRO_TRAVEL_MINUTES`) : une séance de
+  18 h 15 à 22 h 15 ferme la réservation en ligne de 17 h 15 à 23 h 15,
+  tunnel, écriture d'une séance et visites d'abonné comprises. La marge se
+  règle dans l'onglet Entreprises (0 à 4 h, par quarts d'heure,
+  `setProTravel`, 2 décembre 2026) et vaut aussitôt, pour toutes les
+  séances ; ni l'onglet Réglages ni `publicSettings` n'y touchent. Le
+  battement ordinaire (`bufferMinutes`) s'y ajoute ensuite : `proBlock`
+  n'élargit que de ce qui manque pour atteindre la marge. C'est le seul
+  point où les séances entreprises touchent aux réservations à domicile.
+  **Premier arrivé, premier servi** : une séance entreprise qui chevauche un
+  rendez-vous à domicile est refusée (il faut d'abord annuler ou déplacer
+  l'autre) ; dans la marge sans chevauchement, l'admin avertit et l'artisan
+  peut passer (« Inscrire quand même », décision du 2 décembre 2026).
+- **Avertir le client** : cochée pour une nouvelle séance et pour une
+  annulation (2 décembre 2026 : courriel et texto `SMS.proCancelled`,
+  numéros canadiens seulement), décochée pour une modification. Cochée, un
+  seul courriel au contact pour
   tout le geste, série comprise (`proSessionEmail` : date, heures, adresse
   de l'atelier, tarif horaire), en copie cachée à
   `contact@nivexrepassage.ca` et à `REQUEST_INBOX`. Jamais de texto à la
@@ -550,6 +563,31 @@ séances se facturent depuis l'admin, en PDF envoyé par courriel
   quand toutes les séances de la semaine les ont). À « non », rien ne part.
   Ces colonnes (`completed_at`, `invoice_auto`) ne servent qu'à la
   facturation : la réservation ne les lit pas.
+- **Les pièces repassées** (2 décembre 2026, demande de l'artisan), par
+  catégorie : Chemises, Pantalons, Robes, Vestes, Draps, Nappes, Autres
+  (avec un texte, « 3 polos, 1 jupe »). Toutes facultatives, le total se
+  calcule (`cleanPieces`, `piecesText`, lib/invoice-shared.ts). Elles
+  s'inscrivent sur la séance : « Séance terminée » à domicile
+  (`nivex_bookings.pieces`), « Visite effectuée » pour un abonné (même
+  colonne, `setVisitPieces`), avec les heures réelles pour une entreprise
+  (`nivex_pro_sessions.pieces`). La ligne de la séance les porte
+  (`InvoiceLine.pieces`, une entrée par séance, ou par visite pour un cycle),
+  et le PDF les montre dans un encadré « Pièces repassées » sous la ligne
+  (« Chemises 12 · Pantalons 4 · Draps 2 · Total : 18 pièces ») ; une
+  facture de plusieurs séances ajoute le total de toutes. Une catégorie vide
+  n'apparaît pas. Une information seulement : le prix n'en dépend jamais.
+  L'éditeur les modifie tant que la facture est un brouillon, et un
+  brouillon reprend ses lignes quand la séance reçoit ses heures ou ses
+  pièces (`refreshDraftFor`). La facture d'un cycle part à sa première
+  visite : elle ne porte que les pièces déjà inscrites. L'ancien nombre
+  unique (`meta.pieces`) se lit encore dans le détail de la ligne.
+- **La confirmation de paiement** (2 décembre 2026) : « Marquer comme
+  payée » porte une case, cochée, « Envoyer la confirmation de paiement au
+  client » ; et une facture payée, un bouton qui l'envoie ou la renvoie
+  (`sendPaymentReceipt`, `paymentReceiptEmail`). Un courriel : montant reçu,
+  moyen de paiement, date de réception, numéro, la facture acquittée jointe,
+  copie cachée à la maison ; `receipt_sent_at` le note. La facture reste
+  payée si le courriel échoue.
 - **Un cycle payé l'est dans les deux onglets** : « Marquer comme payée »
   coche « Paiement reçu » dans Abonnés (`setPaid`), et l'inverse
   (`syncCyclePaid`, dans la route des abonnés).
@@ -1419,10 +1457,12 @@ l'artisan, déplacement d'une visite sur un agenda simulé —
 `tests/tools/fake-google.mjs` — et la raison d'un refus), `pro` (les
 séances NIVEX Pro : série chaque semaine, heures d'une séance, tarifs,
 créneaux à domicile fermés une heure avant et après, refus nommé, contact
-non averti, total par semaine, courriels et texto de rappel), `invoice` (les
+non averti, total par semaine, courriels et texto de rappel, la marge de
+trajet réglée, le texto d'annulation), `invoice` (les
 factures : numéro, totaux et taxes, lignes d'une séance à domicile et en
 atelier, dates en clair, courriel, PDF relu par `pdftotext`, totaux de
-l'année, filtres, CSV). Plus un
+l'année, filtres, CSV, les pièces repassées et leur encadré, la
+confirmation de paiement). Plus un
 contrôle de contraste en Python, qui doit rester à 27/27.
 
 Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
@@ -1470,7 +1510,18 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   « Marquer comme payée » ; ensuite la numérotation (brouillon effacé,
   annulée qui garde son numéro, second clic) et les totaux
   (`tools/local/scenario-factures.mjs`, relais lancé, PDF reçus dans
-  `OUT`). `FRESH=1` remet le compteur du banc à 002 ; `KEEP=1` garde tout.
+  `OUT`). Les pièces par catégorie sur les trois, et la confirmation de
+  paiement. À la fin, les factures d'essai s'effacent et le compteur revient
+  à sa valeur d'avant ; `FRESH=1` le remet d'abord à 002 ; `KEEP=1` garde
+  tout.
+- **Un seul horaire, par le vrai code** : un vendredi, un client réserve de
+  10 h à 12 h ; une séance entreprise par-dessus est refusée, une autre dans
+  la marge avertit, une de 15 h à 17 h s'inscrit et ferme 14 h – 18 h en
+  ligne ; une marge de 1 h 30 ferme 18 h ; un client qui force 17 h 30 est
+  refusé ; les deux annulations, « Avertir le client » cochée, envoient
+  courriel et texto et libèrent le créneau
+  (`tools/local/scenario-horaire.mjs`, relais lancé ; tout s'efface, la
+  marge revient à sa valeur).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

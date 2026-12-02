@@ -51,7 +51,7 @@ export default async function AdminPage({
     listBookings({ scope: "past", limit: 60 }).catch(() => []),
     stats().catch(() => ({ upcoming: 0, thisMonth: 0, cancelled: 0, total: 0, monthCents: 0, clients: 0 })),
     queuedSoonTexts().catch(() => null),
-    loadPro(settings.timezone),
+    loadPro(settings.timezone, settings.proTravelMinutes),
     loadInvoices(settings.timezone),
   ]);
 
@@ -126,7 +126,7 @@ export default async function AdminPage({
  * le navigateur ne le recalcule pas. Une base muette laisse l'onglet le dire,
  * sans fermer les autres.
  */
-async function loadPro(tz: string): Promise<AdminPro> {
+async function loadPro(tz: string, travelMinutes: number): Promise<AdminPro> {
   try {
     const [clients, sessions] = await Promise.all([listProClients(), listProSessions()]);
     const now = new Date();
@@ -155,6 +155,7 @@ async function loadPro(tz: string): Promise<AdminPro> {
           status: s.status, startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString(),
           rateCents: s.rateCents, notes: s.notes,
           actualStart: s.actualStart?.toISOString() ?? null, actualEnd: s.actualEnd?.toISOString() ?? null,
+          pieces: s.pieces,
           inCalendar: Boolean(s.googleEventId), calendarOk: s.calendarOk,
           clientEmailedAt: s.clientEmailedAt?.toISOString() ?? null, clientEmailKind: s.clientEmailKind,
           clientEmailedFor: s.clientEmailedFor?.toISOString() ?? null, clientEmailedEnd: s.clientEmailedEnd?.toISOString() ?? null,
@@ -163,10 +164,11 @@ async function loadPro(tz: string): Promise<AdminPro> {
         };
       }),
       weeks,
+      travelMinutes,
     };
   } catch (e) {
     console.error("[nivex] entreprises illisibles :", e);
-    return { failed: true, clients: [], sessions: [], weeks: {} };
+    return { failed: true, clients: [], sessions: [], weeks: {}, travelMinutes };
   }
 }
 

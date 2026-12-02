@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { InvoiceAction, invoiceError } from "./invoices";
+import { InvoiceAction, PiecesFields, invoiceError, piecesDraft, piecesFromDraft } from "./invoices";
 import type { AdminInvoice, AdminProClient, AdminProSession } from "./types";
 import { dollarsText, parseDollars } from "./inputs";
 import { PRO_EMAIL_KIND, actualMinutes, amountCents, hoursText } from "@/lib/pro-shared";
@@ -319,10 +319,11 @@ export function ProSessionCard({ s, client, tz, invoice }: {
   const [end, setEnd] = useState(() => hmInput(s.endsAt, tz));
   const [rate, setRate] = useState(() => dollarsText(s.rateCents));
   const [notes, setNotes] = useState(s.notes ?? "");
-  /* « Avertir le client » : décochée pour une modification ou une annulation. */
+  /* « Avertir le client » : décochée pour une modification, cochée pour une annulation (2 décembre 2026). */
   const [notify, setNotify] = useState(false);
   const [arrival, setArrival] = useState(() => (s.actualStart ? hmInput(s.actualStart, tz) : ""));
   const [departure, setDeparture] = useState(() => (s.actualEnd ? hmInput(s.actualEnd, tz) : ""));
+  const [pieces, setPieces] = useState(() => piecesDraft(s.pieces));
 
   async function act(name: string, body: Record<string, unknown>, success: (d: Record<string, unknown> | null) => string[]) {
     setBusy(name);
@@ -414,7 +415,7 @@ export function ProSessionCard({ s, client, tz, invoice }: {
                 <span className="text-ink-400">à</span>
                 <input type="time" aria-label="Départ" value={departure} onChange={(e) => setDeparture(e.target.value)} className="field !w-auto !py-1.5" />
                 <button type="button" disabled={busy !== null || Boolean(arrival) !== Boolean(departure)}
-                  onClick={() => act("actual", { action: "session.actual", id: s.id, arrival: arrival || null, departure: departure || null },
+                  onClick={() => act("actual", { action: "session.actual", id: s.id, arrival: arrival || null, departure: departure || null, pieces: piecesFromDraft(pieces) },
                     (d) => [arrival ? "Heures réelles enregistrées : la séance est terminée." : "Heures réelles effacées.", ...invoiceOutcome(d)])}
                   className={smallButton}>
                   {busy === "actual" ? "…" : "Enregistrer"}
@@ -424,6 +425,10 @@ export function ProSessionCard({ s, client, tz, invoice }: {
                 {done !== null
                   ? `${hoursText(done)} faites, soit ${money(amountCents(done, s.rateCents))} à ${money(s.rateCents)} de l'heure.`
                   : "L'arrivée et le départ, pour le total de la semaine dans la fiche de l'entreprise."}
+              </span>
+              <span className="mt-3 block">
+                <PiecesFields idPrefix={`pro-${s.id}`} value={pieces} onChange={setPieces} />
+                <span className="mt-1 block text-[0.74rem] text-ink-400">Enregistrées avec les heures, par le même bouton ; elles paraissent sur la facture.</span>
               </span>
             </Line>
           )}
@@ -495,7 +500,7 @@ export function ProSessionCard({ s, client, tz, invoice }: {
                 className="text-[10px] uppercase tracking-[0.16em] text-ink-600 underline decoration-gold-300 underline-offset-4 hover:text-gold-700">
                 Modifier
               </button>
-              <button type="button" onClick={() => { setNotify(false); setScope("one"); setMode("cancel"); setMessage(null); }}
+              <button type="button" onClick={() => { setNotify(true); setScope("one"); setMode("cancel"); setMessage(null); }}
                 className="text-[10px] uppercase tracking-[0.16em] text-ink-400 underline decoration-gold-300 underline-offset-4 hover:text-[#8E332C]">
                 Annuler
               </button>
@@ -558,7 +563,9 @@ export function ProSessionCard({ s, client, tz, invoice }: {
                 </label>
                 <p className="mt-1 text-[0.74rem] text-ink-400">
                   {notify
-                    ? `Le contact reçoit un seul courriel ; copie cachée à ${CONTACT_EMAIL}.`
+                    ? mode === "cancel"
+                      ? `Le contact reçoit un seul courriel (copie cachée à ${CONTACT_EMAIL}) et un texto.`
+                      : `Le contact reçoit un seul courriel ; copie cachée à ${CONTACT_EMAIL}.`
                     : "Le contact ne reçoit rien. Quand vous aurez fini, « Envoyer la confirmation » lui écrit une seule fois."}
                 </p>
               </div>

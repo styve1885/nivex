@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireOwner } from "@/lib/session";
-import { autoForPro } from "@/lib/invoices";
+import { autoForPro, refreshDraftFor } from "@/lib/invoices";
 import {
   ActualInput, CancelInput, ClientInput, ProSessionError, SessionInput, UpdateInput,
   cancelProSessions, confirmProSessions, createProSessions, deleteProClient, resyncProSession,
-  saveProClient, setProActual, updateProSessions,
+  saveProClient, setProActual, setProTravel, updateProSessions,
 } from "@/lib/pro-sessions";
 
 export const runtime = "nodejs";
@@ -24,7 +24,8 @@ export const maxDuration = 60;
  *   session.cancel   { id, scope, notify }
  *   session.confirm  { id, scope }          « Envoyer la confirmation »
  *   session.calendar { id }                 « Remettre dans l'agenda »
- *   session.actual   { id, arrival, departure }
+ *   session.actual   { id, arrival, departure, pieces? }
+ *   settings.travel  { minutes }                 marge de trajet, onglet Entreprises
  *
  * Un conflit répond 409 avec ses phrases (`conflicts`), un rendez-vous à
  * domicile à moins d'une heure de route 409 avec `warnings`, que
@@ -65,6 +66,7 @@ export async function POST(req: NextRequest) {
       }
       case "session.actual": {
         const s = await setProActual(ActualInput.parse(body));
+        await refreshDraftFor({ kind: "pro", sessionId: s.id }).catch(() => {});
         /* Les heures inscrites : la séance est terminée. « Envoyer la
            facture : oui » sur la fiche, et la facture part (lib/invoices.ts). */
         const r = await autoForPro(s.id).catch((e) => {
@@ -76,6 +78,8 @@ export async function POST(req: NextRequest) {
           invoice: r && { number: r.invoice?.number ?? null, sent: r.sent, error: r.error ?? null },
         });
       }
+      case "settings.travel":
+        return NextResponse.json({ ok: true, minutes: await setProTravel(Number(body.minutes)) });
       default:
         return NextResponse.json({ ok: false, error: "invalid" }, { status: 400 });
     }

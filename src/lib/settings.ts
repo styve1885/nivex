@@ -6,7 +6,7 @@ import {
   type Sector, type Zone, type ZonePolicy,
 } from "./travel";
 import { DEFAULT_SERVICES, type DayHours, type ServiceItem } from "./services";
-import { MIN_SESSION_MINUTES } from "./brand";
+import { MIN_SESSION_MINUTES, PRO_TRAVEL_MINUTES, proTravelOf } from "./brand";
 import { readHoursChange, shownHours, type HoursChange } from "./hours";
 
 /* Les prestations du code et la forme d'un horaire vivent dans `services.ts`,
@@ -37,6 +37,11 @@ export type Settings = {
   zonePolicy: ZonePolicy;
   services: ServiceItem[];
   connectedAt: string | null;
+  /**
+   * La marge de trajet avant et après chaque séance NIVEX Pro, en minutes
+   * (1 h par défaut ; réglée dans l'onglet Entreprises, 2 décembre 2026).
+   */
+  proTravelMinutes: number;
   /** Le lien « Demander des avis » de la fiche Google. Vide : aucun remerciement ne part. */
   reviewUrl: string | null;
 };
@@ -74,6 +79,7 @@ export const FALLBACK_SETTINGS: Settings = {
   services: DEFAULT_SERVICES,
   connectedAt: null,
   reviewUrl: null,
+  proTravelMinutes: PRO_TRAVEL_MINUTES,
 };
 
 type Row = Record<string, unknown>;
@@ -103,6 +109,7 @@ function hydrate(row: Row | undefined): Settings {
     services: mergeServices(row.services as ServiceItem[] | null),
     connectedAt: row.connected_at ? new Date(row.connected_at as string).toISOString() : null,
     reviewUrl: (row.review_url as string) || null,
+    proTravelMinutes: proTravelOf(row.pro_travel_minutes),
   };
 }
 

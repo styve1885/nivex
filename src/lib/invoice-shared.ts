@@ -27,6 +27,8 @@ export type InvoiceLine = {
   unit: "h" | "u" | null;
   unitCents: number | null;
   amountCents: number;
+  /** Les pièces repassées de la séance, ou de chaque séance d'un cycle (2 décembre 2026). */
+  pieces?: PieceEntry[] | null;
 };
 
 /** Les taxes telles qu'elles valaient à l'émission : taux en cent-millièmes (5 % = 5000). */
@@ -121,4 +123,81 @@ export function csvRow(fields: (string | number | null)[]): string {
     if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s)) s = `'${s}`;
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }).join(";");
+}
+
+/* ============================ Les pièces repassées ============================ */
+
+/**
+ * Les pièces repassées pendant une séance, par catégorie (2 décembre 2026,
+ * demande de l'artisan) : inscrites quand la séance est terminée, montrées
+ * sur la facture dans un encadré sous la ligne de la séance. Une information
+ * seulement : le prix reste à l'heure ou au cycle.
+ */
+export const PIECE_CATEGORIES = ["shirts", "pants", "dresses", "jackets", "sheets", "tablecloths", "other"] as const;
+export type PieceCategory = (typeof PIECE_CATEGORIES)[number];
+
+export const PIECE_LABELS: Record<PieceCategory, { fr: string; en: string }> = {
+  shirts: { fr: "Chemises", en: "Shirts" },
+  pants: { fr: "Pantalons", en: "Trousers" },
+  dresses: { fr: "Robes", en: "Dresses" },
+  jackets: { fr: "Vestes", en: "Jackets" },
+  sheets: { fr: "Draps", en: "Sheets" },
+  tablecloths: { fr: "Nappes", en: "Tablecloths" },
+  other: { fr: "Autres", en: "Other" },
+};
+
+/** Les nombres par catégorie, et ce que l'artisan précise pour « Autres » (« 3 polos, 1 jupe »). */
+export type Pieces = Partial<Record<PieceCategory, number>> & { otherText?: string | null };
+
+/** Les pièces d'une séance, à sa date, telles qu'une ligne de facture les porte. */
+export type PieceEntry = { date: string | null; pieces: Pieces };
+
+export const PIECES_MAX = 999;
+export const PIECES_TEXT_MAX = 120;
+
+/**
+ * Des pièces lues d'un formulaire ou de la base, remises au propre : des
+ * entiers de 0 à 999, un texte court. Une catégorie vide ou à 0 disparaît ;
+ * rien de rempli donne `null`.
+ */
+export function cleanPieces(v: unknown): Pieces | null {
+  if (!v || typeof v !== "object") return null;
+  const src = v as Record<string, unknown>;
+  const out: Pieces = {};
+  for (const c of PIECE_CATEGORIES) {
+    const n = Math.round(Number(src[c]));
+    if (Number.isFinite(n) && n > 0) out[c] = Math.min(PIECES_MAX, n);
+  }
+  const text = typeof src.otherText === "string" ? src.otherText.replace(/\s+/g, " ").trim().slice(0, PIECES_TEXT_MAX) : "";
+  if (text) out.otherText = text;
+  return PIECE_CATEGORIES.some((c) => out[c]) || out.otherText ? out : null;
+}
+
+export function piecesTotal(p: Pieces | null | undefined): number {
+  return p ? PIECE_CATEGORIES.reduce((s, c) => s + (p[c] ?? 0), 0) : 0;
+}
+
+/** « Chemises 12 », « Autres 2 (3 polos, 1 jupe) » : les catégories remplies, dans l'ordre. */
+export function piecesParts(p: Pieces, l: "fr" | "en" = "fr"): string[] {
+  const parts = PIECE_CATEGORIES.filter((c) => (p[c] ?? 0) > 0).map((c) => {
+    const base = `${PIECE_LABELS[c][l]} ${p[c]}`;
+    return c === "other" && p.otherText ? `${base} (${p.otherText})` : base;
+  });
+  if (!(p.other ?? 0) && p.otherText) parts.push(`${PIECE_LABELS.other[l]} (${p.otherText})`);
+  return parts;
+}
+
+/** « Total : 18 pièces » / « Total: 18 pieces ». */
+export function piecesTotalText(n: number, l: "fr" | "en" = "fr"): string {
+  return l === "en" ? `Total: ${n} piece${n > 1 ? "s" : ""}` : `Total : ${n} pièce${n > 1 ? "s" : ""}`;
+}
+
+/** « Chemises 12 · Pantalons 4 · Draps 2 · Total : 18 pièces ». */
+export function piecesText(p: Pieces, l: "fr" | "en" = "fr"): string {
+  return [...piecesParts(p, l), piecesTotalText(piecesTotal(p), l)].join(" · ");
+}
+
+/** Le total des pièces d'une facture, toutes lignes et toutes séances. */
+export function invoicePiecesTotal(lines: Pick<InvoiceLine, "pieces">[]): number {
+  return lines.reduce((s, l) => s + (l.pieces ?? []).reduce((t, e) => t + piecesTotal(e.pieces), 0), 0);
 }

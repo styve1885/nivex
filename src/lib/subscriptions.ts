@@ -31,9 +31,10 @@ import {
   type Grid, type SeriesConflict, type SubscriptionView, type VisitNumber,
 } from "./cycles";
 import {
-  contactEmail, EARLY_ARRIVAL_MINUTES, MAKEUP_SEARCH_STEPS, PHONE, PRO_TRAVEL_MINUTES, REQUEST_INBOX, SERIES_CYCLES, TERM_SERIES,
+  contactEmail, EARLY_ARRIVAL_MINUTES, MAKEUP_SEARCH_STEPS, PHONE, proTravelOf, REQUEST_INBOX, SERIES_CYCLES, TERM_SERIES,
 } from "./brand";
 import { runProDaily } from "./pro-sessions";
+import { hoursText } from "./pro-shared";
 import { purgeCalendarCopies, purgeExpired } from "./retention";
 import {
   addDaysToKey, dateKey, formatDateTime, formatMoney, formatTimeIn, fromWall, minutesToText, parseDateKey, parseHM, toWall,
@@ -883,6 +884,8 @@ function rankLabels(full: SubscriptionFull): Map<string, string> {
  */
 export function refusalText(v: SlotVerdict, c: {
   tz: string; bufferMinutes: number; durationMinutes: number; ranks?: Map<string, string>;
+  /** La marge de trajet des séances entreprises, en minutes (1 h par défaut). */
+  proTravelMinutes?: number;
 }): string {
   switch (v.problem) {
     case null: return "";
@@ -919,12 +922,12 @@ export function refusalText(v: SlotVerdict, c: {
       } else if (who?.kind === "calendar") {
         what = who.summary ? `« ${who.summary} », dans votre agenda Google` : "un événement de votre agenda Google";
       } else if (who?.kind === "pro") {
-        /* Une séance NIVEX Pro : l'heure de la séance, et une heure de route
-           de part et d'autre (PRO_TRAVEL_MINUTES). */
+        /* Une séance NIVEX Pro : l'heure de la séance, et la marge de trajet
+           de part et d'autre (réglée dans l'onglet Entreprises). */
         const when = `${dayFr(who.startsAt, c.tz)}, ${hourFr(who.startsAt, c.tz)} – ${hourFr(who.endsAt, c.tz)}`;
         return v.overlap
           ? `Conflit avec la séance entreprise chez ${who.name}, ${when}.`
-          : `Trop près de la séance entreprise chez ${who.name}, ${when} : il faut ${PRO_TRAVEL_MINUTES / 60} h avant et après, pour la route.`;
+          : `Trop près de la séance entreprise chez ${who.name}, ${when} : il faut ${hoursText(proTravelOf(c.proTravelMinutes))} avant et après, pour la route.`;
       } else {
         what = "un autre rendez-vous";
       }
@@ -1284,7 +1287,10 @@ export async function moveVisit(
   });
   if (verdict.problem) {
     throw new SubscriptionError("invalid_slot", [], [], by === "owner"
-      ? refusalText(verdict, { tz, bufferMinutes: settings.bufferMinutes, durationMinutes: b.durationMinutes, ranks: rankLabels(current) })
+      ? refusalText(verdict, {
+          tz, bufferMinutes: settings.bufferMinutes, durationMinutes: b.durationMinutes, ranks: rankLabels(current),
+          proTravelMinutes: settings.proTravelMinutes,
+        })
       : undefined);
   }
 
@@ -1562,6 +1568,7 @@ export async function placeMakeup(subId: string, date: string, time: string, hos
   if (verdict.problem) {
     throw new SubscriptionError("invalid_slot", [], [], refusalText(verdict, {
       tz: settings.timezone, bufferMinutes: settings.bufferMinutes, durationMinutes: full.sub.minutesPerVisit, ranks: rankLabels(full),
+      proTravelMinutes: settings.proTravelMinutes,
     }));
   }
   const series = Math.max(1, ...full.visits.map((v) => v.seriesNo ?? 1));

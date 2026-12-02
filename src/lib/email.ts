@@ -1536,3 +1536,53 @@ export function invoiceEmail(d: { locale: "fr" | "en"; number: string; firstName
   const text = [T[d.locale].hi(d.firstName), "", body, "", t.thanks, "", t.sign].join("\n");
   return { subject: t.subject(d.number), html: shell(inner, body, CONTACT_EMAIL, d.locale), text };
 }
+
+const PAID = {
+  fr: {
+    subject: (n: string) => `Paiement reçu · Facture NIVEX ${n}`,
+    body: (n: string) => `J'ai bien reçu votre paiement pour la facture ${n}. Vous trouverez ci-joint la facture acquittée.`,
+    amount: "Montant reçu", method: "Moyen de paiement", date: "Date de réception", invoice: "Facture",
+  },
+  en: {
+    subject: (n: string) => `Payment received · NIVEX Invoice ${n}`,
+    body: (n: string) => `I have received your payment for invoice ${n}. Please find attached the paid invoice.`,
+    amount: "Amount received", method: "Payment method", date: "Date received", invoice: "Invoice",
+  },
+} as const;
+
+/**
+ * La confirmation de paiement (2 décembre 2026, demande de l'artisan) : le
+ * montant reçu, le moyen et la date de réception, la facture acquittée
+ * jointe. Court et sobre, comme le courriel de la facture.
+ */
+export function paymentReceiptEmail(d: {
+  locale: "fr" | "en"; number: string; firstName: string; amount: string; method: string | null; date: string;
+}) {
+  const t = PAID[d.locale];
+  const th = INV[d.locale];
+  const colon = d.locale === "en" ? ":" : " :";
+  const body = t.body(d.number);
+  const rows = [
+    row(t.amount, `<strong>${esc(d.amount)}</strong>`),
+    ...(d.method ? [row(t.method, esc(d.method))] : []),
+    row(t.date, esc(d.date)),
+    row(t.invoice, esc(d.number)),
+  ].join("");
+  const inner = `
+  <tr><td style="padding:36px 40px 30px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    <p style="margin:0 0 14px;font-size:16px;">${esc(T[d.locale].hi(d.firstName))}</p>
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.75;color:${MUTED};">${esc(body)}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    <p style="margin:24px 0 22px;font-size:15px;line-height:1.75;color:${MUTED};">${esc(th.thanks)}</p>
+    <p style="margin:0;font-size:15px;color:${INK};">${esc(th.sign)}</p>
+  </td></tr>`;
+  const text = [
+    T[d.locale].hi(d.firstName), "", body, "",
+    `${t.amount}${colon} ${d.amount}`,
+    ...(d.method ? [`${t.method}${colon} ${d.method}`] : []),
+    `${t.date}${colon} ${d.date}`,
+    `${t.invoice}${colon} ${d.number}`,
+    "", th.thanks, "", th.sign,
+  ].join("\n");
+  return { subject: t.subject(d.number), html: shell(inner, body, CONTACT_EMAIL, d.locale), text };
+}

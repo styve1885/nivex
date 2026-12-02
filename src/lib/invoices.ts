@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ensureSchema, logEvent, sql } from "./db";
 import { getSettings, type Settings } from "./settings";
 import { ownerAccessToken, sendGmail } from "./google";
-import { invoiceEmail } from "./email";
+import { invoiceEmail, paymentReceiptEmail } from "./email";
 import { contactEmail, REQUEST_INBOX } from "./brand";
 import { findById, type Booking } from "./bookings";
 import { amountOfCycle, findSubscription, planName, setPaid } from "./subscriptions";
@@ -11,9 +11,9 @@ import { actualMinutes, weekOf } from "./pro-shared";
 import { SESSION_KEY, isUnit } from "./items";
 import { addDaysToKey, dateKey } from "./time";
 import {
-  invoiceNumber, invoiceTotals, isPaymentMethod, lineAmount, minutesText, csvRow,
+  invoiceMoney, invoiceNumber, invoiceTotals, isPaymentMethod, lineAmount, minutesText, csvRow, cleanPieces,
   GST_RATE, QST_RATE, KIND_LABELS, METHOD_LABELS, STATUS_LABELS,
-  type InvoiceKind, type InvoiceLine, type InvoiceStatus, type PaymentMethod, type TaxSnapshot,
+  type InvoiceKind, type InvoiceLine, type InvoiceStatus, type PaymentMethod, type TaxSnapshot, type PieceEntry, type Pieces,
 } from "./invoice-shared";
 
 /**
@@ -63,7 +63,7 @@ type L = "fr" | "en";
 export type BillTo = { name: string; address: string; contact: string; email: string; firstName: string };
 
 export type InvoiceMeta = {
-  /** À domicile : le nombre de pièces repassées, le temps de plus décidé sur place. */
+  /** À domicile, avant le 2 décembre 2026 : un seul nombre de pièces (les pièces vivent maintenant sur la séance). */
   pieces?: number | null;
   extraMinutes?: number | null;
   /** À domicile : payé sur place à la fin de la séance, appliqué à l'émission. */
@@ -100,6 +100,8 @@ export type Invoice = {
   sentTo: string | null;
   paidAt: Date | null;
   paymentMethod: PaymentMethod | null;
+  /** La confirmation de paiement envoyée au client (2 décembre 2026). */
+  receiptSentAt: Date | null;
   cancelledAt: Date | null;
   createdAt: Date;
 };
@@ -124,6 +126,7 @@ function hydrate(r: Row): Invoice {
     totalCents: Number(r.total_cents),
     sentAt: d(r.sent_at), sentTo: (r.sent_to as string) ?? null,
     paidAt: d(r.paid_at), paymentMethod: isPaymentMethod(r.payment_method) ? r.payment_method : null,
+    receiptSentAt: d(r.receipt_sent_at),
     cancelledAt: d(r.cancelled_at), createdAt: new Date(r.created_at as string),
   };
 }
@@ -350,7 +353,7 @@ type Draft = {
  * La réservation garde le bas de son estimation, heure offerte déduite de la
  * séance seulement ; on en retrouve le prix plein de la séance et son taux.
  */
-export function homeLines(b: Booking, tz: string, meta: InvoiceMeta, fallbackRate: number): InvoiceLine[] {
+export function homeLines(b: Booking, tz: string, meta: InvoiceMeta, fallbackRate: number, pieces: Pieces | null = null): InvoiceLine[] {
   const l = b.locale;
   const w = W[l];
   const date = dateKey(b.startsAt, tz);
@@ -364,11 +367,13 @@ export function homeLines(b: Booking, tz: string, meta: InvoiceMeta, fallbackRat
   /* Un rendez-vous d'avant le 23 octobre 2026 porte l'ancien panier : ses
      lignes se lisent dans le détail, comme sur sa fiche. */
   const old = b.items.filter((i) => i.key !== SESSION_KEY && !isUnit(i)).map((i) => `${i.label} × ${i.qty}`);
-  const pieces = meta.pieces && meta.pieces > 0 ? w.pieces(meta.pieces) : null;
-  const detail = [w.home, pieces, ...old].filter(Boolean).join(" · ");
+  /* Le nombre unique d'avant le détail par catégorie, s'il y en a un. */
+  const count = typeof meta.pieces === "number" && meta.pieces > 0 && !pieces ? w.pieces(meta.pieces) : null;
+  const detail = [w.home, count, ...old].filter(Boolean).join(" · ");
 
   const out: InvoiceLine[] = [{
     date, label: session?.label ?? w.home, detail, qty: D, unit: "h", unitCents: rate, amountCents: full,
+    pieces: pieces ? [{ date, pieces }] : null,
   }];
   if (b.firstHourFree && full > sessionCents) {
     out.push({ date: null, label: w.free, detail: null, qty: null, unit: null, unitCents: null, amountCents: sessionCents - full });
@@ -404,7 +409,15 @@ export function proLine(s: ProSession, tz: string, l: L): InvoiceLine {
     detail: done === null ? `${span} · ${w.planned}` : span,
     qty: minutes, unit: "h", unitCents: s.rateCents,
     amountCents: lineAmount(minutes, "h", s.rateCents) ?? 0,
+    pieces: s.pieces ? [{ date: dateKey(s.startsAt, tz), pieces: s.pieces }] : null,
   };
+}
+
+/** Les pièces inscrites sur des rendez-vous (séance à domicile, visites d'abonné). */
+async function bookingPieces(ids: string[]): Promise<Map<string, Pieces>> {
+  if (ids.length === 0) return new Map();
+  const rows = (await sql()`SELECT id, pieces FROM nivex_bookings WHERE id = ANY(${ids}::uuid[]) AND pieces IS NOT NULL`) as Row[];
+  return new Map(rows.map((r) => [String(r.id), cleanPieces(r.pieces)]).filter((x): x is [string, Pieces] => Boolean(x[1])));
 }
 
 async function homeDraft(bookingId: string, meta: InvoiceMeta): Promise<Draft> {
@@ -421,7 +434,7 @@ async function homeDraft(bookingId: string, meta: InvoiceMeta): Promise<Draft> {
       address: [b.address, `${b.city} ${b.postalCode}`.trim()].filter(Boolean).join("\n"),
       contact: [b.clientEmail, b.clientPhone].filter(Boolean).join(" · "),
     },
-    lines: homeLines(b, tz, meta, s.hourlyRate),
+    lines: homeLines(b, tz, meta, s.hourlyRate, (await bookingPieces([b.id])).get(b.id) ?? null),
     meta: {
       ...meta,
       subject: {
@@ -448,11 +461,19 @@ async function cycleDraft(subId: string, cycle: number): Promise<Draft> {
     .sort((a, b) => a.getTime() - b.getTime());
   const amount = amountOfCycle(sub, cycle);
   const name = planName(sub, l);
+  /* Les pièces de chaque visite du cycle déjà inscrites, à leur date. */
+  const pieceMap = await bookingPieces(c.visitIds);
+  const pieceEntries: PieceEntry[] = c.visitIds
+    .map((id) => ({ v: byId.get(id), p: pieceMap.get(id) }))
+    .filter((x) => x.v && x.p)
+    .sort((a, b) => a.v!.startsAt.getTime() - b.v!.startsAt.getTime())
+    .map((x) => ({ date: dateKey(x.v!.startsAt, tz), pieces: x.p! }));
   const lines: InvoiceLine[] = [{
     date: dates[0] ? dateKey(dates[0], tz) : null,
     label: w.plan(name, cycle),
     detail: dates.length ? w.visits(dates.length, datesList(dates, tz, l)) : null,
     qty: 1, unit: "u", unitCents: amount.planCents, amountCents: amount.planCents,
+    pieces: pieceEntries.length ? pieceEntries : null,
   }];
   /* Les frais de déplacement, une ligne par visite du cycle, à sa date, à
      part de la formule (demande de l'artisan, 1er décembre 2026). Un cycle
@@ -599,6 +620,13 @@ const LineInput = z.object({
   unit: z.enum(["h", "u"]).nullable(),
   unitCents: z.number().int().min(-10_000_000).max(10_000_000).nullable(),
   amountCents: z.number().int().min(-10_000_000).max(10_000_000),
+  /* Les pièces se nettoient à l'enregistrement : une entrée vide disparaît. */
+  pieces: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), pieces: z.unknown() })).max(60).nullable().optional()
+    .transform((list) => {
+      const out = (list ?? []).map((e) => ({ date: e.date, pieces: cleanPieces(e.pieces) }))
+        .filter((e): e is PieceEntry => Boolean(e.pieces));
+      return out.length ? out : null;
+    }),
 });
 
 export const DraftUpdate = z.object({
@@ -787,6 +815,43 @@ export async function markUnpaid(id: string): Promise<Invoice> {
 }
 
 /**
+ * La confirmation de paiement au client (2 décembre 2026) : le montant reçu,
+ * le moyen et la date de réception, la facture acquittée jointe, copie à la
+ * maison. Seulement pour une facture payée ; elle se renvoie au besoin.
+ */
+export async function sendPaymentReceipt(id: string): Promise<SendResult> {
+  const inv = await findInvoice(id);
+  if (!inv) throw new InvoiceError("not_found");
+  if (inv.status !== "paid" || !inv.paidAt) throw new InvoiceError("not_paid");
+  const at = await ownerAccessToken().catch(() => null);
+  if (!at) return { ok: false, error: "google", invoice: inv };
+  const settings = await getSettings();
+  const tz = settings.timezone;
+  const l = inv.locale;
+  const { renderInvoicePdf } = await import("./invoice-pdf");
+  const pdf = await renderInvoicePdf(inv, tz);
+  const m = paymentReceiptEmail({
+    locale: l, number: inv.number!, firstName: inv.billTo.firstName,
+    amount: invoiceMoney(inv.totalCents, l),
+    method: inv.paymentMethod ? METHOD_LABELS[inv.paymentMethod][l] : null,
+    date: fmtDate(inv.paidAt, tz, l, { day: "numeric", month: "long", year: "numeric" }).replace(/^1 (?=\D)/, l === "fr" ? "1er " : "1 "),
+  });
+  try {
+    await sendGmail(at, {
+      to: inv.billTo.email, toName: inv.billTo.name, subject: m.subject, html: m.html, text: m.text,
+      fromName: settings.businessName || "NIVEX", replyTo: contactEmail(), bcc: COPY,
+      attachments: [{ filename: `${inv.number}.pdf`, contentType: "application/pdf", data: pdf }],
+    });
+  } catch (e) {
+    await logEvent("invoice_receipt_failed", { number: inv.number, error: String((e as Error)?.message ?? e).slice(0, 300) });
+    return { ok: false, error: "send", invoice: inv };
+  }
+  const rows = (await sql()`UPDATE nivex_invoices SET receipt_sent_at = now(), updated_at = now() WHERE id = ${id} RETURNING *`) as Row[];
+  await logEvent("invoice_receipt_sent", { number: inv.number });
+  return { ok: true, invoice: hydrate(rows[0]) };
+}
+
+/**
  * « Paiement reçu » coché ou décoché dans l'onglet Abonnés : la facture
  * émise du cycle suit, sans repasser par `setPaid`.
  */
@@ -828,7 +893,8 @@ export async function cancelInvoice(id: string): Promise<{ deleted: boolean; inv
 
 export const CompleteInput = z.object({
   bookingId: z.string().uuid(),
-  pieces: z.number().int().min(0).max(500).nullable(),
+  /** Les pièces repassées par catégorie ; vides, rien n'est inscrit. */
+  pieces: z.unknown().optional(),
   extraMinutes: z.number().int().min(0).max(600).nullable(),
   method: z.enum(["cash", "interac", "card", "other"]).nullable(),
   /** « Envoyer la facture » de ce rendez-vous, telle que l'artisan l'a laissée. */
@@ -851,11 +917,13 @@ export async function completeBooking(raw: z.infer<typeof CompleteInput>, now = 
   if (b.subscriptionId) throw new InvoiceError("subscription_visit");
   if (b.status === "cancelled") throw new InvoiceError("cancelled_source");
   if (b.startsAt.getTime() > now.getTime() + 2 * 3600_000) throw new InvoiceError("not_started");
+  const pieces = cleanPieces(input.pieces);
   await sql()`
-    UPDATE nivex_bookings SET completed_at = coalesce(completed_at, now()), invoice_auto = ${input.auto}
+    UPDATE nivex_bookings SET completed_at = coalesce(completed_at, now()), invoice_auto = ${input.auto},
+      pieces = ${pieces ? JSON.stringify(pieces) : null}::jsonb
     WHERE id = ${b.id}`;
   const meta: InvoiceMeta = {
-    pieces: input.pieces, extraMinutes: input.extraMinutes,
+    extraMinutes: input.extraMinutes,
     paidOnSite: input.method ? { method: input.method, at: now.toISOString() } : null,
   };
   let inv = await invoiceForSource({ kind: "home", bookingId: b.id });
@@ -873,6 +941,36 @@ export async function completeBooking(raw: z.infer<typeof CompleteInput>, now = 
   if (inv.sentAt) return { invoice: inv, sent: false };
   const r = await sendInvoice(inv.id, now);
   return { invoice: r.invoice, sent: r.ok, error: r.error };
+}
+
+/**
+ * Les pièces d'une visite d'abonné, inscrites avec « Visite effectuée »
+ * (2 décembre 2026). Vides, celles déjà inscrites s'effacent.
+ */
+export async function setVisitPieces(visitId: string, raw: unknown): Promise<void> {
+  await ensureSchema();
+  const pieces = cleanPieces(raw);
+  await sql()`
+    UPDATE nivex_bookings SET pieces = ${pieces ? JSON.stringify(pieces) : null}::jsonb
+    WHERE id = ${visitId} AND subscription_id IS NOT NULL`;
+}
+
+/**
+ * Une séance vient d'être terminée (heures, pièces) : le brouillon qui la
+ * porte, s'il y en a un, reprend ses lignes. Une facture émise ne bouge pas.
+ */
+export async function refreshDraftFor(src: { kind: "pro"; sessionId: string } | { kind: "visit"; visitId: string }): Promise<void> {
+  let inv: Invoice | null = null;
+  if (src.kind === "pro") {
+    inv = await invoiceForSource({ kind: "pro", sessionIds: [src.sessionId] });
+  } else {
+    const rows = (await sql()`SELECT subscription_id FROM nivex_bookings WHERE id = ${src.visitId}`) as Row[];
+    const subId = rows[0]?.subscription_id as string | undefined;
+    const full = subId ? await findSubscription(subId) : null;
+    const n = full?.view.numbers.get(src.visitId);
+    if (full && n) inv = await invoiceForSource({ kind: "subscription", subscriptionId: full.sub.id, cycle: n.cycle });
+  }
+  if (inv && inv.status === "draft") await refillDraft(inv.id);
 }
 
 /** Annuler « Séance terminée » : la facture, elle, reste ce qu'elle est. */

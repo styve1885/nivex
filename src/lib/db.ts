@@ -782,6 +782,16 @@ async function bootstrap() {
      séance à domicile marquée terminée par l'artisan. Ces colonnes ne
      servent qu'à la facturation : la réservation ne les lit pas. */
   await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS completed_at timestamptz`;
+  /* La marge de trajet avant et après chaque séance NIVEX Pro, réglée dans
+     l'onglet Entreprises (2 décembre 2026) : une heure, comme avant. */
+  await q`ALTER TABLE nivex_settings ADD COLUMN IF NOT EXISTS pro_travel_minutes integer NOT NULL DEFAULT 60`;
+  /* Les pièces repassées, par catégorie, inscrites quand la séance est
+     terminée (2 décembre 2026) : une information pour la facture, sans effet
+     sur le prix. */
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS pieces jsonb`;
+  await q`ALTER TABLE nivex_pro_sessions ADD COLUMN IF NOT EXISTS pieces jsonb`;
+  /* La confirmation de paiement envoyée au client. */
+  await q`ALTER TABLE nivex_invoices ADD COLUMN IF NOT EXISTS receipt_sent_at timestamptz`;
   await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS invoice_auto boolean`;
   await q`ALTER TABLE nivex_subscriptions ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;
   await q`ALTER TABLE nivex_pro_clients ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;

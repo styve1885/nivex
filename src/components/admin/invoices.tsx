@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  invoiceMoney, invoiceTotals, lineAmount, minutesText, METHOD_LABELS, STATUS_LABELS,
-  type InvoiceLine, type PaymentMethod,
+  cleanPieces, invoiceMoney, invoiceTotals, lineAmount, minutesText, piecesText, piecesTotal, METHOD_LABELS, PIECE_CATEGORIES, PIECE_LABELS,
+  PIECES_TEXT_MAX, STATUS_LABELS,
+  type InvoiceLine, type PaymentMethod, type PieceCategory, type PieceEntry, type Pieces,
 } from "@/lib/invoice-shared";
 import type { AdminInvoice } from "./types";
 
@@ -27,6 +28,8 @@ type FullInvoice = {
   issueDate: string | null; dueDate: string | null;
   totalCents: number; sentAt: string | null; sentTo: string | null; paidAt: string | null;
   paymentMethod: PaymentMethod | null; cancelledAt: string | null;
+  /** La confirmation de paiement envoyée au client. */
+  receiptSentAt: string | null;
   meta: { paidOnSite?: { method: PaymentMethod; at: string } | null };
 };
 
@@ -41,6 +44,7 @@ const ERRORS: Record<string, string> = {
   tax_numbers: "Les taxes demandent vos deux numéros d'inscription, TPS et TVQ.",
   paid: "Cette facture est payée : retirez d'abord le paiement.",
   not_issued: "Émettez d'abord la facture.",
+  not_paid: "La facture n'est pas encore marquée payée.",
   cancelled: "Cette facture est annulée.",
   cancelled_source: "La séance est annulée : il n'y a rien à facturer.",
   subscription_visit: "Une visite d'abonné se facture avec son cycle, dans l'onglet Abonnés.",
@@ -188,7 +192,7 @@ export function CompleteBooking({ bookingId, completedAt, auto, invoice, stepMin
   bookingId: string; completedAt: string | null; auto: boolean; invoice?: AdminInvoice; stepMinutes: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [pieces, setPieces] = useState("");
+  const [pieces, setPieces] = useState<PiecesDraft>({});
   const [extra, setExtra] = useState(0);
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [send, setSend] = useState(auto);
@@ -199,10 +203,9 @@ export function CompleteBooking({ bookingId, completedAt, auto, invoice, stepMin
 
   async function submit() {
     setBusy(true); setResult(null);
-    const n = pieces.trim() === "" ? null : Math.max(0, Math.round(Number(pieces)));
     const r = await invoicePost({
       action: "complete",
-      input: { bookingId, pieces: Number.isFinite(n) ? n : null, extraMinutes: extra || null, method, auto: send },
+      input: { bookingId, pieces: piecesFromDraft(pieces), extraMinutes: extra || null, method, auto: send },
     });
     setBusy(false);
     const inv = r.d?.invoice as { number: string | null; billTo: { email: string } } | null;
@@ -245,11 +248,7 @@ export function CompleteBooking({ bookingId, completedAt, auto, invoice, stepMin
         </button>
       ) : (
         <span className="block space-y-3 border border-gold-300/60 bg-linen-100 p-4">
-          <label className="block text-[0.82rem] text-ink-700">
-            Pièces repassées
-            <input type="number" min={0} max={500} inputMode="numeric" value={pieces} onChange={(e) => setPieces(e.target.value)}
-              className="mt-1 block w-28 border border-gold-300 bg-linen-50 px-3 py-2 text-[0.9rem]" />
-          </label>
+          <PiecesFields value={pieces} onChange={setPieces} idPrefix={`pieces-${bookingId}`} />
           <label className="block text-[0.82rem] text-ink-700">
             Temps en plus, décidé sur place
             <select value={extra} onChange={(e) => setExtra(Number(e.target.value))}
@@ -293,12 +292,17 @@ export function CompleteBooking({ bookingId, completedAt, auto, invoice, stepMin
 
 /* ============================ L'éditeur ============================ */
 
-type EditLine = { date: string; label: string; detail: string; qty: string; unit: "" | "h" | "u"; rate: string; amount: string };
+type EditLine = {
+  date: string; label: string; detail: string; qty: string; unit: "" | "h" | "u"; rate: string; amount: string;
+  /** Les pièces repassées de la séance, ou de chaque visite d'un cycle. */
+  pieces: { date: string | null; draft: PiecesDraft }[];
+};
 
 const toEdit = (l: InvoiceLine): EditLine => ({
   date: l.date ?? "", label: l.label, detail: l.detail ?? "",
   qty: l.qty === null ? "" : l.unit === "h" ? String(Math.round((l.qty / 60) * 100) / 100).replace(".", ",") : String(l.qty).replace(".", ","),
   unit: l.unit ?? "", rate: centsInput(l.unitCents), amount: centsInput(l.amountCents),
+  pieces: (l.pieces ?? []).map((e) => ({ date: e.date, draft: piecesDraft(e.pieces) })),
 });
 
 function fromEdit(e: EditLine): InvoiceLine | null {
@@ -310,6 +314,8 @@ function fromEdit(e: EditLine): InvoiceLine | null {
   return {
     date: e.date || null, label: e.label.trim(), detail: e.detail.trim() || null,
     qty, unit: e.unit || null, unitCents: rate !== null && Number.isFinite(rate) ? rate : null, amountCents: amount,
+    pieces: e.pieces.map((x) => ({ date: x.date, pieces: piecesFromDraft(x.draft) }))
+      .filter((x): x is PieceEntry => Boolean(x.pieces)),
   };
 }
 
@@ -336,6 +342,7 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
   const [payMethod, setPayMethod] = useState<PaymentMethod>("interac");
   const [payDate, setPayDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" }));
   const [paying, setPaying] = useState(false);
+  const [sendReceipt, setSendReceipt] = useState(true);
   const router = useRouter();
 
   const load = useCallback((x: FullInvoice) => {
@@ -424,9 +431,25 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
     a.remove();
   }
 
+  /* « Marquer comme payée », et la confirmation de paiement au client si la
+     case est cochée : payée quoi qu'il arrive au courriel, qui se renvoie. */
   async function paid() {
-    await act("paid", { action: "paid", id, method: payMethod, date: payDate }, "Facture marquée payée.");
+    setBusy("paid"); setMsg(null);
+    const r = await invoicePost({ action: "paid", id, method: payMethod, date: payDate, notify: sendReceipt });
+    setBusy(null);
+    const x = r.d?.invoice as FullInvoice | undefined;
+    if (x) load(x);
+    if (r.status !== 200) {
+      setMsg({ ok: false, text: invoiceError(r.status === 401 ? "unauthorized" : (r.d?.error as string)) });
+      return;
+    }
     setPaying(false);
+    router.refresh();
+    setMsg(!sendReceipt
+      ? { ok: true, text: "Facture marquée payée." }
+      : r.d?.receipt
+        ? { ok: true, text: `Facture marquée payée. La confirmation de paiement est partie à ${x?.billTo.email}.` }
+        : { ok: false, text: `Facture marquée payée, mais la confirmation n'est pas partie : ${invoiceError(r.d?.receiptError as string)}` });
   }
 
   function edit(i: number, patch: Partial<EditLine>, redo = false) {
@@ -463,6 +486,7 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
                 {inv.issueDate && <p>Émise le {longDate(inv.issueDate)}{inv.dueDate ? ` · échéance le ${longDate(inv.dueDate)}` : ""}</p>}
                 {inv.sentAt && <p>Envoyée le {stamp(inv.sentAt)} à {inv.sentTo}</p>}
                 {inv.paidAt && <p className="text-gold-700">Payée le {stamp(inv.paidAt)}{inv.paymentMethod ? `, ${METHOD_LABELS[inv.paymentMethod].fr}` : ""}</p>}
+                {inv.receiptSentAt && <p>Confirmation de paiement envoyée le {stamp(inv.receiptSentAt)}</p>}
                 {inv.cancelledAt && <p>Annulée le {stamp(inv.cancelledAt)}. Elle garde son numéro.</p>}
                 {draft && <p className="text-ink-400">Brouillon : le numéro se donne à l&apos;envoi ou au téléchargement.{inv.meta?.paidOnSite ? ` Payée sur place (${METHOD_LABELS[inv.meta.paidOnSite.method].fr}) : elle le dira.` : ""}</p>}
               </div>
@@ -520,6 +544,22 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
                           <input inputMode="decimal" className={`${input} mt-0.5`} disabled={!draft} value={l.amount} onChange={(e) => edit(i, { amount: e.target.value })} />
                         </label>
                       </div>
+                      {/* Les pièces repassées : une information, sous la ligne. */}
+                      {l.pieces.map((e, k) => (
+                        <div key={k} className="border-l-2 border-gold-300 bg-linen-50 px-3 py-2">
+                          {l.pieces.length > 1 && e.date && <p className="mb-1 text-[0.76rem] text-ink-500">Visite du {longDate(e.date)}</p>}
+                          {draft ? (
+                            <PiecesFields idPrefix={`line-${i}-${k}`} value={e.draft}
+                              onChange={(d) => edit(i, { pieces: l.pieces.map((x, j) => (j === k ? { ...x, draft: d } : x)) })} />
+                          ) : (
+                            <p className="text-[0.8rem] text-ink-600">{(() => { const p = piecesFromDraft(e.draft); return p ? piecesText(p) : "—"; })()}</p>
+                          )}
+                        </div>
+                      ))}
+                      {draft && l.pieces.length === 0 && l.date && (
+                        <button type="button" onClick={() => edit(i, { pieces: [{ date: l.date || null, draft: {} }] })}
+                          className="mr-4 text-[10px] uppercase tracking-[0.14em] text-gold-700 hover:underline">Ajouter les pièces repassées</button>
+                      )}
                       {draft && lines.length > 1 && (
                         <button type="button" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setDirty(true); }}
                           className="text-[10px] uppercase tracking-[0.14em] text-ink-400 hover:text-[#8E332C]">Retirer la ligne</button>
@@ -528,7 +568,7 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
                   ))}
                 </ul>
                 {draft && (
-                  <button type="button" onClick={() => { setLines([...lines, { date: "", label: "", detail: "", qty: "", unit: "", rate: "", amount: "" }]); setDirty(true); }}
+                  <button type="button" onClick={() => { setLines([...lines, { date: "", label: "", detail: "", qty: "", unit: "", rate: "", amount: "", pieces: [] }]); setDirty(true); }}
                     className="mt-3 text-[10px] uppercase tracking-[0.14em] text-gold-700 hover:underline">Ajouter une ligne</button>
                 )}
                 <p className="mt-3 text-right text-[0.95rem] text-ink-800">Total : <strong className="font-medium tabular-nums">{money(draft ? total : inv.totalCents)}</strong>
@@ -565,6 +605,12 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
                     </button>
                   )}
                   {inv.status === "paid" && (
+                    <button type="button" onClick={() => act("receipt", { action: "receipt", id }, "La confirmation de paiement est partie au client.")} disabled={busy !== null}
+                      className={`${btn} border-gold-500 text-gold-700 hover:bg-gold-300/10`}>
+                      {busy === "receipt" ? "Envoi…" : inv.receiptSentAt ? "Renvoyer la confirmation de paiement" : "Envoyer la confirmation de paiement"}
+                    </button>
+                  )}
+                  {inv.status === "paid" && (
                     <button type="button" onClick={() => act("unpaid", { action: "unpaid", id }, "Paiement retiré.")} disabled={busy !== null}
                       className={`${btn} border-gold-300 text-ink-500 hover:text-ink-800`}>Retirer le paiement</button>
                   )}
@@ -582,6 +628,13 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
                     </span>
                     <label className="flex items-center gap-2">Le
                       <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} className="border border-gold-300 bg-linen-50 px-2 py-1" />
+                    </label>
+                    <label className="flex items-start gap-2">
+                      <input type="checkbox" checked={sendReceipt} onChange={(e) => setSendReceipt(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#866836]" />
+                      <span>
+                        Envoyer la confirmation de paiement au client
+                        <span className="block text-[0.74rem] text-ink-400">Un courriel : le montant reçu, le moyen, la date de réception, et la facture acquittée jointe ; copie à contact@nivexrepassage.ca.</span>
+                      </span>
                     </label>
                     <button type="button" onClick={paid} disabled={busy !== null}
                       className={`${btn} border-ink-800 bg-ink-800 text-linen-50 hover:bg-ink-700`}>{busy === "paid" ? "…" : "Confirmer le paiement"}</button>
@@ -649,5 +702,56 @@ export function InvoiceEditor({ id, onClose }: { id: string; onClose: () => void
         )}
       </div>
     </div>
+  );
+}
+
+/* ============================ Les pièces repassées ============================ */
+
+/** Les champs tels qu'on les tape : du texte, nettoyé à l'envoi (`cleanPieces`). */
+export type PiecesDraft = Partial<Record<PieceCategory | "otherText", string>>;
+
+export function piecesDraft(p: Pieces | null | undefined): PiecesDraft {
+  const d: PiecesDraft = {};
+  if (!p) return d;
+  for (const c of PIECE_CATEGORIES) if (p[c]) d[c] = String(p[c]);
+  if (p.otherText) d.otherText = p.otherText;
+  return d;
+}
+
+export function piecesFromDraft(d: PiecesDraft): Pieces | null {
+  return cleanPieces(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "otherText" ? v : Number(String(v).replace(",", "."))])));
+}
+
+/**
+ * Les pièces repassées par catégorie (2 décembre 2026) : toutes facultatives,
+ * le total se calcule seul. Une information pour la facture : le prix n'en
+ * dépend pas.
+ */
+export function PiecesFields({ value, onChange, idPrefix }: {
+  value: PiecesDraft; onChange: (d: PiecesDraft) => void; idPrefix: string;
+}) {
+  const total = piecesTotal(piecesFromDraft(value));
+  const input = "mt-0.5 block w-full border border-gold-300 bg-linen-50 px-2 py-1.5 text-[0.85rem] text-ink-800";
+  return (
+    <fieldset className="text-[0.8rem] text-ink-700">
+      <legend className="mb-1">Pièces repassées <span className="text-ink-400">(facultatif)</span></legend>
+      <span className="grid grid-cols-3 gap-2 sm:grid-cols-7">
+        {PIECE_CATEGORIES.map((c) => (
+          <label key={c} htmlFor={`${idPrefix}-${c}`} className="block text-[10px] uppercase tracking-[0.1em] text-ink-400">
+            {PIECE_LABELS[c].fr}
+            <input id={`${idPrefix}-${c}`} type="number" min={0} max={999} inputMode="numeric" value={value[c] ?? ""}
+              onChange={(e) => onChange({ ...value, [c]: e.target.value })} className={input} />
+          </label>
+        ))}
+      </span>
+      <label htmlFor={`${idPrefix}-otherText`} className="mt-2 block text-[10px] uppercase tracking-[0.1em] text-ink-400">
+        Autres, à préciser
+        <input id={`${idPrefix}-otherText`} maxLength={PIECES_TEXT_MAX} placeholder="3 polos, 1 jupe" value={value.otherText ?? ""}
+          onChange={(e) => onChange({ ...value, otherText: e.target.value })} className={`${input} normal-case tracking-normal`} />
+      </label>
+      <span className="mt-1 block text-[0.76rem] text-ink-500">
+        {total > 0 ? `Total : ${total} pièce${total > 1 ? "s" : ""}.` : "Aucune pièce inscrite."} Le prix n&apos;en dépend pas.
+      </span>
+    </fieldset>
   );
 }

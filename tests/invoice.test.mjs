@@ -15,7 +15,7 @@ import { join } from "node:path";
 const shared = await import("../src/lib/invoice-shared.ts");
 const { invoiceNumber, invoiceTotals, lineAmount, csvRow, minutesText, invoiceMoney, SMALL_SUPPLIER_WARN_CENTS } = shared;
 const { homeLines, proLine, datesList, summarize, filterInvoices, invoicesCsv } = await import("../src/lib/invoices.ts");
-const { invoiceEmail } = await import("../src/lib/email.ts");
+const { invoiceEmail, paymentReceiptEmail } = await import("../src/lib/email.ts");
 const { renderInvoicePdf, phoneDashed } = await import("../src/lib/invoice-pdf.ts");
 const { fromWall } = await import("../src/lib/time.ts");
 
@@ -256,6 +256,65 @@ test("le CSV : séparateur point-virgule, virgule décimale, jamais une formule"
   assert.match(csv, /'=HYPERLINK/);
   assert.match(csv, /;-55,00;/);
   assert.equal(csvRow(["a;b", 'c"d', null, 3]), '"a;b";"c""d";;3');
+});
+
+/* ———————————————————————— Les pièces repassées ———————————————————————— */
+
+const { cleanPieces, piecesText, piecesTotal, invoicePiecesTotal } = shared;
+
+test("les pièces : catégories remplies seulement, total, « Autres » précisé", () => {
+  const p = cleanPieces({ shirts: "12", pants: 4, dresses: 0, sheets: 2, jackets: "", other: 3, otherText: "  2 polos,  1 jupe " });
+  assert.deepEqual(p, { shirts: 12, pants: 4, sheets: 2, other: 3, otherText: "2 polos, 1 jupe" });
+  assert.equal(piecesTotal(p), 21);
+  assert.equal(piecesText(p), "Chemises 12 · Pantalons 4 · Draps 2 · Autres 3 (2 polos, 1 jupe) · Total : 21 pièces");
+  assert.equal(piecesText({ shirts: 1 }, "en"), "Shirts 1 · Total: 1 piece");
+  assert.equal(cleanPieces({ shirts: 0, pants: -2 }), null, "rien de rempli : rien");
+  assert.equal(cleanPieces({ shirts: 5000 }).shirts, 999);
+});
+
+test("les pièces n'entrent pas dans le prix", () => {
+  const l = homeLines(booking(), TZ, {}, 5500, { shirts: 12, pants: 4, sheets: 2 });
+  assert.deepEqual(l[0].pieces, [{ date: "2026-12-08", pieces: { shirts: 12, pants: 4, sheets: 2 } }]);
+  assert.equal(invoiceTotals(l, null).total, 5500);
+  assert.equal(invoicePiecesTotal(l), 18);
+});
+
+test("le PDF : l'encadré sous la séance, puis le total de toutes les séances", async () => {
+  const a = { ...proLine(pro(), TZ, "fr"), pieces: [{ date: "2026-12-08", pieces: { shirts: 12, pants: 4, sheets: 2 } }] };
+  const b = { ...proLine(pro({ startsAt: at("2026-12-10", 18, 15), endsAt: at("2026-12-10", 22, 15) }), TZ, "fr"),
+    pieces: [{ date: "2026-12-10", pieces: { shirts: 20, other: 4, otherText: "3 polos, 1 jupe" } }] };
+  const t = (await textOf(invoice({ lines: [a, b], totalCents: a.amountCents + b.amountCents }))).replace(/\s+/g, " ");
+  assert.ok(t.includes("PIÈCES REPASSÉES"));
+  assert.ok(t.includes("Chemises 12 · Pantalons 4 · Draps 2 · Total : 18 pièces"));
+  assert.ok(t.includes("Chemises 20 · Autres 4 (3 polos, 1 jupe) · Total : 24 pièces"));
+  assert.ok(t.includes("Pièces repassées, toutes séances · Total : 42 pièces"));
+});
+
+test("le PDF d'un cycle : une ligne par visite, puis le total", async () => {
+  const line = { date: "2026-11-24", label: "Abonnement VIP · cycle 1", detail: null, qty: 1, unit: "u", unitCents: 40000, amountCents: 40000,
+    pieces: [{ date: "2026-11-24", pieces: { shirts: 10, dresses: 2 } }, { date: "2026-12-01", pieces: { shirts: 8, tablecloths: 1 } }] };
+  const t = (await textOf(invoice({ kind: "subscription", lines: [line], totalCents: 40000 }))).replace(/\s+/g, " ");
+  assert.ok(t.includes("24 nov. 2026 : Chemises 10 · Robes 2 · 12 pièces"));
+  assert.ok(t.includes("1 déc. 2026 : Chemises 8 · Nappes 1 · 9 pièces"));
+  assert.ok(t.includes("Total : 21 pièces"));
+});
+
+/* ———————————————————————— La confirmation de paiement ———————————————————————— */
+
+test("la confirmation de paiement : montant, moyen, date de réception, sans émoji ni point d'exclamation", () => {
+  const m = paymentReceiptEmail({ locale: "fr", number: "NIV-2026-003", firstName: "Julie", amount: "55,00 $", method: "Interac", date: "8 décembre 2026" });
+  assert.equal(m.subject, "Paiement reçu · Facture NIVEX NIV-2026-003");
+  for (const s of ["Bonjour Julie,", "J'ai bien reçu votre paiement pour la facture NIV-2026-003.", "Montant reçu : 55,00 $",
+    "Moyen de paiement : Interac", "Date de réception : 8 décembre 2026", "Merci de votre confiance.", "Styve, NIVEX"]) {
+    assert.ok(m.text.includes(s), s);
+  }
+  for (const s of [m.subject, m.text, m.html.replace(/<[^>]*>/g, "")]) {
+    assert.ok(!s.includes("!"));
+    assert.ok(!EMOJI.test(s));
+  }
+  const en = paymentReceiptEmail({ locale: "en", number: "NIV-2026-004", firstName: "John", amount: "$460.00", method: null, date: "December 1, 2026" });
+  assert.equal(en.subject, "Payment received · NIVEX Invoice NIV-2026-004");
+  assert.ok(en.text.includes("Amount received: $460.00") && !en.text.includes("Payment method"));
 });
 
 for (const [name, fn] of tests) {

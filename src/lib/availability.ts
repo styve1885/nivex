@@ -1,7 +1,7 @@
 import type { Settings } from "./settings";
 import { freeBusy, listEvents, type Busy, type CalendarItem } from "./google";
 import { ensureSchema, sql } from "./db";
-import { EARLY_ARRIVAL_MINUTES, INSTALL_MINUTES, PACKUP_MINUTES, PRO_TRAVEL_MINUTES } from "./brand";
+import { EARLY_ARRIVAL_MINUTES, INSTALL_MINUTES, PACKUP_MINUTES, proTravelOf } from "./brand";
 import { dayHours } from "./hours";
 import {
   addDaysToKey, dateKey, formatHM, fromWall, parseDateKey, parseHM, toWall, weekdayOfKey,
@@ -73,13 +73,14 @@ export function withSetup(i: Interval, setupMinutes: number): Interval {
 
 /**
  * Le temps qu'une séance NIVEX Pro retire aux réservations à domicile : la
- * séance, et la route avant et après (`PRO_TRAVEL_MINUTES`). Le battement de
+ * séance, et la marge de trajet avant et après (`proTravelMinutes`, 1 h par
+ * défaut, réglée dans l'onglet Entreprises). Le battement de
  * route ordinaire (`bufferMinutes`) s'ajoute ensuite à toute occupation ; on
  * n'élargit donc que de ce qui manque pour faire une heure en tout. Un
  * battement réglé plus long que l'heure l'emporte.
  */
-export function proBlock(i: Interval, bufferMinutes: number): Interval {
-  const extra = Math.max(0, PRO_TRAVEL_MINUTES - bufferMinutes) * 60_000;
+export function proBlock(i: Interval, bufferMinutes: number, travelMinutes?: number): Interval {
+  const extra = Math.max(0, proTravelOf(travelMinutes) - bufferMinutes) * 60_000;
   return { start: i.start - extra, end: i.end + extra };
 }
 
@@ -87,8 +88,8 @@ export function proBlock(i: Interval, bufferMinutes: number): Interval {
    dans leur propre table (lib/pro-sessions.ts). Une table absente, ou une
    base qui ne répond pas, n'en donne aucune, comme la lecture des
    rendez-vous. */
-async function proRows(timeMin: Date, timeMax: Date): Promise<Record<string, unknown>[]> {
-  const margin = PRO_TRAVEL_MINUTES * 60_000;
+async function proRows(timeMin: Date, timeMax: Date, travelMinutes?: number): Promise<Record<string, unknown>[]> {
+  const margin = proTravelOf(travelMinutes) * 60_000;
   return ensureSchema()
     .then(() => sql()`
       SELECT s.id, s.starts_at, s.ends_at, c.business FROM nivex_pro_sessions s
@@ -230,7 +231,7 @@ export async function loadBusy(opts: {
           AND ends_at   > ${new Date(timeMin.getTime() - EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}
           AND starts_at < ${new Date(timeMax.getTime() + EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}`)
       .catch(() => [] as Record<string, unknown>[]),
-    proRows(timeMin, timeMax),
+    proRows(timeMin, timeMax, settings.proTravelMinutes),
   ]);
 
   const fromGoogle: Interval[] = gcal.map((b) => ({
@@ -246,7 +247,7 @@ export async function loadBusy(opts: {
   const fromPro: Interval[] = pro.map((r) => proBlock({
     start: new Date(r.starts_at as string).getTime(),
     end: new Date(r.ends_at as string).getTime(),
-  }, settings.bufferMinutes));
+  }, settings.bufferMinutes, settings.proTravelMinutes));
 
   return merge([...fromGoogle, ...fromDb, ...fromPro].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end)));
 }
@@ -318,7 +319,7 @@ export async function loadOccupations(opts: {
           AND ends_at   > ${new Date(timeMin.getTime() - EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}
           AND starts_at < ${new Date(timeMax.getTime() + EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}`)
       .catch(() => [] as Record<string, unknown>[]),
-    proRows(timeMin, timeMax),
+    proRows(timeMin, timeMax, settings.proTravelMinutes),
   ]);
 
   const fromDb: Occupation[] = (rows as Record<string, unknown>[]).map((r) => {
@@ -339,7 +340,7 @@ export async function loadOccupations(opts: {
     const startsAt = new Date(r.starts_at as string).getTime();
     const endsAt = new Date(r.ends_at as string).getTime();
     return {
-      ...proBlock({ start: startsAt, end: endsAt }, settings.bufferMinutes),
+      ...proBlock({ start: startsAt, end: endsAt }, settings.bufferMinutes, settings.proTravelMinutes),
       who: { kind: "pro", id: String(r.id), name: String(r.business ?? ""), startsAt, endsAt },
     };
   });
