@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireOwner } from "@/lib/session";
-import { autoForVisit, syncCyclePaid } from "@/lib/invoices";
+import { autoForVisit, refreshDraftFor, setVisitPieces, syncCyclePaid } from "@/lib/invoices";
 import { getSettings } from "@/lib/settings";
 import { findById } from "@/lib/bookings";
 import { rhythmPhrase, slotPhrase } from "@/lib/email";
@@ -138,7 +138,7 @@ const Notify = z.boolean().default(true);
 const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check"), input: OwnerSubscriptionInput }),
   z.object({ action: z.literal("create"), input: OwnerSubscriptionInput }),
-  z.object({ action: z.literal("done"), visitId: Id, done: z.boolean() }),
+  z.object({ action: z.literal("done"), visitId: Id, done: z.boolean(), pieces: z.unknown().optional() }),
   z.object({ action: z.literal("paid"), id: Id, cycle: z.number().int().min(1).max(100), paid: z.boolean() }),
   z.object({ action: z.literal("fee"), id: Id, cents: z.union([z.number().int().min(0).max(50_000), z.literal("zone")]) }),
   z.object({ action: z.literal("price"), id: Id, cents: z.number().int().min(0).max(1_000_000) }),
@@ -193,6 +193,10 @@ export async function POST(req: NextRequest) {
       }
       case "done": {
         await markDone(a.visitId, a.done);
+        /* Les pièces repassées, inscrites avec « Visite effectuée » ; le
+           brouillon de la facture du cycle les reprend. */
+        if (a.done && a.pieces !== undefined) await setVisitPieces(a.visitId, a.pieces);
+        if (a.done) await refreshDraftFor({ kind: "visit", visitId: a.visitId }).catch(() => {});
         /* « Envoyer la facture : oui » : la facture du cycle part à sa
            première visite effectuée (lib/invoices.ts). Un envoi qui échoue
            laisse la visite cochée ; l'onglet le dit. */

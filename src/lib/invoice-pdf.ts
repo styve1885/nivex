@@ -2,7 +2,10 @@ import { PDFDocument, rgb, degrees, setCharacterSpacing, type PDFFont, type PDFP
 import fontkit from "@pdf-lib/fontkit";
 import { CORMORANT_SEMIBOLD, JOST_MEDIUM, JOST_REGULAR } from "./invoice-fonts";
 import { CONTACT_EMAIL, FOUNDER, PHONE, SITE_URL } from "./brand";
-import { invoiceMoney, invoiceTotals, minutesText, rateText, METHOD_LABELS, type InvoiceLine } from "./invoice-shared";
+import {
+  invoiceMoney, invoicePiecesTotal, invoiceTotals, minutesText, piecesParts, piecesText, piecesTotal, piecesTotalText, rateText,
+  METHOD_LABELS, type InvoiceLine,
+} from "./invoice-shared";
 import { dateKey } from "./time";
 import type { Invoice } from "./invoices";
 
@@ -53,6 +56,9 @@ const TXT = {
     thanks: "Merci de votre confiance.",
     cancelled: "ANNULÉE", watermark: "BROUILLON",
     page: (a: number, b: number) => `Page ${a} de ${b}`,
+    pieces: "Pièces repassées",
+    piecesCount: (n: number) => `${n} pièce${n > 1 ? "s" : ""}`,
+    piecesAll: (t: string) => `Pièces repassées, toutes séances · ${t}`,
     perHour: "/h",
   },
   en: {
@@ -74,6 +80,9 @@ const TXT = {
     thanks: "Thank you for your trust.",
     cancelled: "CANCELLED", watermark: "DRAFT",
     page: (a: number, b: number) => `Page ${a} of ${b}`,
+    pieces: "Pieces ironed",
+    piecesCount: (n: number) => `${n} piece${n > 1 ? "s" : ""}`,
+    piecesAll: (t: string) => `Pieces ironed, all sessions · ${t}`,
     perHour: "/h",
   },
 } as const;
@@ -88,9 +97,11 @@ const SITE = SITE_URL.replace(/^https?:\/\/(www\.)?/, "");
 
 /** « 1 décembre 2026 » / « December 1, 2026 », depuis une date sans heure. */
 function longDate(key: string, l: L): string {
-  return new Intl.DateTimeFormat(l === "en" ? "en-CA" : "fr-CA", {
+  const s = new Intl.DateTimeFormat(l === "en" ? "en-CA" : "fr-CA", {
     timeZone: "UTC", day: "numeric", month: "long", year: "numeric",
   }).format(new Date(`${key}T12:00:00Z`));
+  /* « 1er décembre », comme on l'écrit en français. */
+  return l === "fr" ? s.replace(/^1 /, "1er ") : s;
 }
 
 /** « 8 déc. 2026 » / « Dec 8, 2026 ». */
@@ -292,10 +303,28 @@ export async function renderInvoicePdf(inv: Invoice, tz: string, draftTaxes: Inv
   const rateOf = (line: InvoiceLine) => line.unitCents === null || line.qty === null ? ""
     : `${money(line.unitCents)}${line.unit === "h" ? t.perHour : ""}`;
 
+  /* L'encadré « Pièces repassées » sous la ligne d'une séance : les
+     catégories remplies et leur total ; pour un cycle, une ligne par visite,
+     puis le total. Une information seulement : le prix n'en dépend pas. */
+  const boxX = COLS.desc - 6, boxW = RIGHT - 6 - boxX;
+  const piecesBox = (line: InvoiceLine): string[] => {
+    const entries = line.pieces ?? [];
+    if (entries.length === 0) return [];
+    if (entries.length === 1) return wrap(f.body, clean.body(piecesText(entries[0].pieces, l)), 8, boxW - 20);
+    return [
+      ...entries.flatMap((e) => wrap(f.body, clean.body(
+        `${e.date ? `${shortDate(e.date, l)}${l === "en" ? ":" : " :"} ` : ""}${[...piecesParts(e.pieces, l), t.piecesCount(piecesTotal(e.pieces))].join(" · ")}`,
+      ), 8, boxW - 20)),
+      piecesTotalText(entries.reduce((s, e) => s + piecesTotal(e.pieces), 0), l),
+    ];
+  };
+  const boxHeight = (rows: string[]) => (rows.length ? 22 + rows.length * 10.5 + 6 : 0);
+
   for (const line of inv.lines) {
     const label = wrap(f.body, clean.body(line.label), 9.5, DESC_W);
     const detail = line.detail ? wrap(f.body, clean.body(line.detail), 8, DESC_W) : [];
-    const height = label.length * 12.5 + detail.length * 11 + 10;
+    const box = piecesBox(line);
+    const height = label.length * 12.5 + detail.length * 11 + 10 + boxHeight(box);
     if (y - height < BOTTOM + 20) continuedHeader();
     const top = y;
     if (line.date) p.text(shortDate(line.date, l), COLS.date + 6, top, { size: 8.5 });
@@ -304,13 +333,31 @@ export async function renderInvoicePdf(inv: Invoice, tz: string, draftTaxes: Inv
     p.text(qtyOf(line), COLS.qtyR, top, { size: 9.5, align: "right" });
     p.text(rateOf(line), COLS.rateR, top, { size: 9.5, align: "right" });
     p.text(money(line.amountCents), COLS.amountR - 6, top, { size: 9.5, align: "right" });
+    if (box.length) {
+      const bTop = top - label.length * 12.5 - detail.length * 11 - 4;
+      const bH = boxHeight(box) - 6;
+      p.page.drawRectangle({ x: boxX, y: bTop - bH, width: boxW, height: bH, color: CREAM });
+      p.page.drawRectangle({ x: boxX, y: bTop - bH, width: 1.2, height: bH, color: GOLD });
+      p.text(t.pieces.toUpperCase(), boxX + 10, bTop - 11, { font: "medium", size: 6.5, color: GREEN, spacing: 1 });
+      box.forEach((s, i) => p.text(s, boxX + 10, bTop - 23 - i * 10.5, {
+        size: 8, font: i === box.length - 1 && (line.pieces?.length ?? 0) > 1 ? "medium" : "body",
+      }));
+    }
     y = top - height + 4;
     p.rule(y + 4, M, RIGHT, 0.4, GOLD, 0.7);
     y -= 10;
   }
 
+  /* Plusieurs séances avec leurs pièces : le total de toutes les séances. */
+  const piecedLines = inv.lines.filter((x) => (x.pieces?.length ?? 0) > 0);
+  if (piecedLines.length > 1) {
+    if (y < BOTTOM + 80) { p.newPage(); y = H - 80; }
+    p.text(t.piecesAll(piecesTotalText(invoicePiecesTotal(inv.lines), l)), M, y, { font: "medium", size: 8.5, color: GREEN });
+    y -= 20;
+  }
+
   /* — Les totaux — */
-  const boxX = RIGHT - 230;
+  const totalsX = RIGHT - 230;
   const need = (taxes ? 48 : 0) + 70 + 40;
   if (y - need < BOTTOM + 60) { p.newPage(); y = H - 80; }
   y -= 4;
@@ -321,19 +368,19 @@ export async function renderInvoicePdf(inv: Invoice, tz: string, draftTaxes: Inv
       [t.qst(rateText(taxes.qst.rate, l)), totals.qst],
     ];
     for (const [k, v] of rows) {
-      p.text(k, boxX + 12, y, { size: 9.5 });
+      p.text(k, totalsX + 12, y, { size: 9.5 });
       p.text(money(v), RIGHT - 12, y, { size: 9.5, align: "right" });
       y -= 16;
     }
     y -= 2;
   }
-  p.page.drawRectangle({ x: boxX, y: y - 30, width: RIGHT - boxX, height: 40, color: CREAM });
-  p.page.drawRectangle({ x: boxX, y: y + 10, width: RIGHT - boxX, height: 1.2, color: GOLD });
-  p.text(t.total.toUpperCase(), boxX + 12, y - 13, { font: "medium", size: 9, color: GREEN, spacing: 1.6 });
+  p.page.drawRectangle({ x: totalsX, y: y - 30, width: RIGHT - totalsX, height: 40, color: CREAM });
+  p.page.drawRectangle({ x: totalsX, y: y + 10, width: RIGHT - totalsX, height: 1.2, color: GOLD });
+  p.text(t.total.toUpperCase(), totalsX + 12, y - 13, { font: "medium", size: 9, color: GREEN, spacing: 1.6 });
   p.text(money(totals.total), RIGHT - 12, y - 16, { font: "display", size: 19, color: GREEN, align: "right" });
   y -= 46;
   const under = taxes ? t.taxNumbers(taxes.gst.number, taxes.qst.number) : t.smallSupplier;
-  for (const s of wrap(f.body, clean.body(under), 8, RIGHT - boxX)) {
+  for (const s of wrap(f.body, clean.body(under), 8, RIGHT - totalsX)) {
     p.text(s, RIGHT, y, { size: 8, ...muted, align: "right" });
     y -= 11;
   }

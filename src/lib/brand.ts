@@ -158,6 +158,16 @@ export const EARLY_ARRIVAL_MINUTES = 15;
 export const PRO_TRAVEL_MINUTES = 60;
 
 /**
+ * La marge de trajet réglée dans l'onglet Entreprises (2 décembre 2026), lue
+ * en minutes entières de 0 à 4 h ; absente ou illisible, l'heure par défaut.
+ * Accepte aussi des réglages sans le champ (les tests, une ligne d'avant).
+ */
+export function proTravelOf(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.max(0, Math.min(240, Math.round(n))) : PRO_TRAVEL_MINUTES;
+}
+
+/**
  * Les tarifs de NIVEX Pro, ceux du texte de l'artisan (`lib/i18n/pro.ts`) :
  * besoin ponctuel et contrat, en cents de l'heure. Ils ne suivent pas le taux
  * des réglages. La fiche d'une entreprise part de l'un d'eux, ou d'un autre

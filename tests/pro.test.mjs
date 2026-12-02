@@ -16,7 +16,7 @@ const { weeklyKeys, sessionTimes, proChanges, proEmailKind, rateFor, ProSessionE
 const { proBehind, weeklyTotals, weekOf, amountCents, actualMinutes } = await import("../src/lib/pro-shared.ts");
 const { proSessionEmail, proSpan } = await import("../src/lib/email.ts");
 const { SMS } = await import("../src/lib/sms.ts");
-const { PRO_RATES, PRO_TRAVEL_MINUTES } = await import("../src/lib/brand.ts");
+const { PRO_RATES, PRO_TRAVEL_MINUTES, proTravelOf } = await import("../src/lib/brand.ts");
 const { fromWall } = await import("../src/lib/time.ts");
 
 const TZ = "America/Toronto";
@@ -94,10 +94,32 @@ test("une heure de route avant et après, pas plus : 12 h – 14 h laisse 9 h �
   assert.ok(slots.includes("15:00"), "15 h commence une heure après");
   assert.equal(PRO_TRAVEL_MINUTES, 60);
 });
+test("la marge de trajet se règle : 90 min ferment 1 h 30 avant et après", () => {
+  const b = proBlock({ start: 0, end: 1000 }, 30, 90);
+  assert.deepEqual(b, { start: -60 * 60_000, end: 1000 + 60 * 60_000 }, "1 h 30 en tout, le battement de 30 min s'y ajoute");
+  const none = proBlock({ start: 0, end: 1000 }, 30, 0);
+  assert.deepEqual(none, { start: 0, end: 1000 }, "sans marge, le battement ordinaire seul");
+  assert.equal(proTravelOf(undefined), 60);
+  assert.equal(proTravelOf("90"), 90);
+  assert.equal(proTravelOf(999), 240);
+  const s90 = { ...settings, proTravelMinutes: 90 };
+  const slots = computeSlots({ fromKey: THU, days: 1, durationMinutes: 120, settings: s90, busy: [proOccWith(THU, 12, 0, 14, 0, 90)], now: NOW })[0]
+    .slots.map((x) => x.time);
+  assert.ok(slots.includes("08:30"), "8 h 30 – 10 h 30 laisse 1 h 30");
+  assert.ok(!slots.includes("09:00"), "9 h – 11 h laisse une heure seulement");
+  assert.ok(!slots.includes("15:00"), "15 h ne laisse qu'une heure après");
+  assert.ok(slots.includes("15:30"), "15 h 30 laisse 1 h 30");
+  const near = slotVerdict(at(THU, 9, 0).getTime(), 120, [proOccWith(THU, 12, 0, 14, 0, 90)], s90, NOW, { checkLead: false });
+  assert.match(refusalText(near, { tz: TZ, bufferMinutes: 30, durationMinutes: 120, proTravelMinutes: 90 }), /il faut 1 h 30 avant et après/);
+});
 test("un battement de route réglé plus long que l'heure l'emporte", () => {
   const b = proBlock({ start: 0, end: 1000 }, 90);
   assert.deepEqual(b, { start: 0, end: 1000 });
 });
+function proOccWith(key, h1, m1, h2, m2, travel) {
+  const st = at(key, h1, m1).getTime(), e = at(key, h2, m2).getTime();
+  return { ...proBlock({ start: st, end: e }, settings.bufferMinutes, travel), who: { kind: "pro", id: "x", name: "Nettoyeur Test", startsAt: st, endsAt: e } };
+}
 test("le refus nomme la séance entreprise, et l'heure de route", () => {
   const occ = proOcc(THU, 12, 0, 14, 0);
   const near = slotVerdict(at(THU, 9, 30).getTime(), 120, [occ], settings, NOW, { checkLead: false });
@@ -252,6 +274,17 @@ test("le jour, les heures et le commerce, signé, sans tiret cadratin", () => {
   for (const s of [fr, en]) {
     assert.ok(!s.includes("—") && !s.includes("!"));
   }
+});
+
+console.log("\nLe texto d'annulation");
+test("une séance, puis une série : dates, commerce, signé, sans tiret cadratin", () => {
+  const one = SMS.proCancelled("fr", 1, "mardi 8 décembre", "mardi 8 décembre", "de 18 h 15 à 22 h 15", "Nettoyeur Test");
+  assert.match(one, /^NIVEX Pro - Votre séance du mardi 8 décembre, de 18 h 15 à 22 h 15, chez Nettoyeur Test est annulée\./);
+  const many = SMS.proCancelled("fr", 3, "mardi 8 décembre", "mardi 22 décembre", "de 18 h 15 à 22 h 15", "Nettoyeur Test");
+  assert.match(many, /Vos 3 séances chez Nettoyeur Test, du mardi 8 décembre au mardi 22 décembre, sont annulées\./);
+  const en = SMS.proCancelled("en", 1, "Tuesday, December 8", "Tuesday, December 8", "6:15 p.m. to 10:15 p.m.", "Test Cleaners");
+  assert.match(en, /^NIVEX Pro - Your session on Tuesday, December 8, 6:15 p\.m\. to 10:15 p\.m\., at Test Cleaners is cancelled\./);
+  for (const t of [one, many, en]) { assert.ok(!t.includes("—") && !t.includes("!")); assert.match(t, /Styve$/); }
 });
 
 console.log(`\n${n} tests NIVEX Pro réussis.`);

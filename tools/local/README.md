@@ -38,6 +38,11 @@ par « schéma posé » sans avertissement `[nivex]`.
 Pour un outil qui lance des commandes en arrière-plan, lancer le relais et
 `start.sh` chacun comme tâche de fond, avec un long délai.
 
+- **Un seul horaire, par le vrai code** :
+  `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-horaire.mjs'`
+  (relais lancé). Un client à domicile, une séance entreprise refusée
+  par-dessus, une autre qui ferme sa marge de trajet en ligne, les
+  annulations avec « Avertir le client ». Tout s'efface.
 - **Les factures, par le vrai code** :
   `FRESH=1 bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-factures.mjs'`
   (relais lancé). Un essai par type (entreprise, à domicile, abonné) avec

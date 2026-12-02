@@ -142,8 +142,8 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep }: {
   const [reminders, setReminders] = useState(b.reminders);
   const [remindersBusy, setRemindersBusy] = useState(false);
   const [remindersError, setRemindersError] = useState<string | null>(null);
-  /* « Avertir le client » à l'annulation : décochée par défaut. */
-  const [notifyCancel, setNotifyCancel] = useState(false);
+  /* « Avertir le client » à l'annulation : cochée par défaut (2 décembre 2026). */
+  const [notifyCancel, setNotifyCancel] = useState(true);
   const [confirmingClient, setConfirmingClient] = useState(false);
   const [clientSent, setClientSent] = useState<{ ok: boolean; error: string | null } | null>(null);
   const router = useRouter();

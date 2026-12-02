@@ -6,7 +6,7 @@ import type { AdminSubscription } from "@/app/api/admin/subscriptions/route";
 import { CYCLE_MAX_WEEKS } from "@/lib/brand";
 import { LoadFailure, loadErrorOf, type LoadError } from "./LoadFailure";
 import { CLIENT_EMAIL_KIND, LEGACY_EMAIL, notifyHint } from "./client-email";
-import { InvoiceAction, SavedAutoSwitch, invoiceError, invoicePost } from "./invoices";
+import { InvoiceAction, PiecesFields, SavedAutoSwitch, invoiceError, invoicePost, piecesFromDraft, type PiecesDraft } from "./invoices";
 import type { AdminInvoices } from "./types";
 
 type Client = { name: string; email: string; phone: string; address: string; city: string; postalCode: string; locale: "fr" | "en" };
@@ -599,9 +599,11 @@ function VisitRow({ v, perCycle, when, onChange }: {
   v: AdminSubscription["visits"][number]; perCycle: number;
   when: (iso: string, time?: boolean) => string; onChange: () => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"idle" | "move" | "cancel">("idle");
+  const [mode, setMode] = useState<"idle" | "move" | "cancel" | "done">("idle");
+  /* Les pièces repassées, inscrites avec « Visite effectuée » (2 décembre 2026). */
+  const [pieces, setPieces] = useState<PiecesDraft>({});
   const [to, setTo] = useState({ date: "", time: "" });
-  /* « Avertir le client » : décochée par défaut pour déplacer ou annuler. */
+  /* « Avertir le client » : décochée par défaut pour déplacer, cochée pour annuler (2 décembre 2026). */
   const [notify, setNotify] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -645,7 +647,7 @@ function VisitRow({ v, perCycle, when, onChange }: {
         {v.doneAt && <span className="text-[10px] uppercase tracking-[0.14em] text-gold-700">effectuée</span>}
         <span className="ml-auto flex gap-4">
           {!cancelled && !v.doneAt && startedish && (
-            <button type="button" disabled={busy} onClick={() => run({ action: "done", visitId: v.id, done: true })}
+            <button type="button" disabled={busy} onClick={() => setMode(mode === "done" ? "idle" : "done")}
               className="border border-gold-400/70 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-gold-700 disabled:opacity-40">
               Visite effectuée
             </button>
@@ -665,11 +667,23 @@ function VisitRow({ v, perCycle, when, onChange }: {
           {!cancelled && !v.doneAt && (
             <>
               <button type="button" onClick={() => { setMode(mode === "move" ? "idle" : "move"); setNotify(false); }} className={`${small} text-ink-500`}>Déplacer</button>
-              <button type="button" onClick={() => { setMode(mode === "cancel" ? "idle" : "cancel"); setNotify(false); }} className={`${small} text-ink-500 hover:text-[#8E332C]`}>Annuler</button>
+              <button type="button" onClick={() => { setMode(mode === "cancel" ? "idle" : "cancel"); setNotify(true); }} className={`${small} text-ink-500 hover:text-[#8E332C]`}>Annuler</button>
             </>
           )}
         </span>
       </div>
+      {mode === "done" && (
+        <div className="mt-2 space-y-2 border border-gold-300/60 bg-linen-100 p-3">
+          <PiecesFields idPrefix={`visit-${v.id}`} value={pieces} onChange={setPieces} />
+          <span className="flex gap-3">
+            <button type="button" disabled={busy} onClick={() => run({ action: "done", visitId: v.id, done: true, pieces: piecesFromDraft(pieces) })}
+              className="bg-ink-800 px-3 py-2 text-[10px] uppercase tracking-[0.14em] text-linen-50 hover:bg-ink-700 disabled:opacity-40">
+              Confirmer : visite effectuée
+            </button>
+            <button type="button" onClick={() => setMode("idle")} className="text-[10px] uppercase tracking-[0.14em] text-ink-400 hover:text-ink-700">Fermer</button>
+          </span>
+        </div>
+      )}
       {mode === "move" && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input type="date" aria-label="Nouvelle date" value={to.date} onChange={(e) => setTo({ ...to, date: e.target.value })} className="field !w-auto !py-1.5" />

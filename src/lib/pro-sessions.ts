@@ -4,10 +4,11 @@ import { getSettings, type Settings } from "./settings";
 import { deleteEvent, moveEvent, ownerAccessToken, sendGmail, withRetry } from "./google";
 import { proSessionEmail, type ProChange, type ProEmailData, type ProEmailKind } from "./email";
 import { sendSms, smsDay, smsTime, SMS } from "./sms";
-import { contactEmail, EARLY_ARRIVAL_MINUTES, PHONE, PRO_RATES, PRO_TRAVEL_MINUTES, REQUEST_INBOX } from "./brand";
+import { contactEmail, EARLY_ARRIVAL_MINUTES, PHONE, PRO_RATES, proTravelOf, REQUEST_INBOX } from "./brand";
 import { addDaysToKey, dateKey, fromWall, parseDateKey, parseHM, toWall } from "./time";
 import { overlaps, withSetup, type Interval } from "./availability";
-import { proBehind, type ProRateKind } from "./pro-shared";
+import { hoursText, proBehind, type ProRateKind } from "./pro-shared";
+import { cleanPieces, type Pieces } from "./invoice-shared";
 
 /**
  * NIVEX Pro en atelier (1er décembre 2026) : les fiches des nettoyeurs et les
@@ -175,6 +176,8 @@ export type ProSession = {
   clientEmailedEnd: Date | null;
   reminderSentAt: Date | null;
   smsRemindedAt: Date | null;
+  /** Les pièces repassées, par catégorie, inscrites avec les heures réelles. */
+  pieces: Pieces | null;
   createdAt: Date;
 };
 
@@ -189,6 +192,7 @@ function hydrateSession(r: Row): ProSession {
     clientEmailedAt: date(r.client_emailed_at), clientEmailKind: (r.client_email_kind as string) ?? null,
     clientEmailedFor: date(r.client_emailed_for), clientEmailedEnd: date(r.client_emailed_end),
     reminderSentAt: date(r.reminder_sent_at), smsRemindedAt: date(r.sms_reminded_at),
+    pieces: cleanPieces(r.pieces),
     createdAt: new Date(r.created_at as string),
   };
 }
@@ -263,11 +267,12 @@ function adminSpan(a: Date | number, b: Date | number, tz: string): string {
  * après coup, pour le suivi des heures.
  */
 export async function proConflicts(
-  slots: Interval[], tz: string, exclude: string[] = [], now = new Date(),
+  slots: Interval[], tz: string, exclude: string[] = [], now = new Date(), travelMinutes?: number,
 ): Promise<{ conflicts: string[]; warnings: string[] }> {
   const future = slots.filter((s) => s.end > now.getTime());
   if (future.length === 0) return { conflicts: [], warnings: [] };
-  const margin = PRO_TRAVEL_MINUTES * 60_000;
+  const travel = proTravelOf(travelMinutes);
+  const margin = travel * 60_000;
   const from = new Date(Math.min(...future.map((s) => s.start)) - margin - EARLY_ARRIVAL_MINUTES * 60_000).toISOString();
   const to = new Date(Math.max(...future.map((s) => s.end)) + margin + EARLY_ARRIVAL_MINUTES * 60_000).toISOString();
   const none = exclude.length > 0 ? exclude : ["00000000-0000-0000-0000-000000000000"];
@@ -296,7 +301,7 @@ export async function proConflicts(
       const what = `${r.subscription_id ? "la visite d'abonné" : "la séance"} de ${r.client_name} (${r.ref}), ${adminSpan(own.start, own.end, tz)}`;
       if (overlaps(slot, o)) conflicts.push(`${mine} : chevauche ${what}.`);
       else if (overlaps({ start: slot.start - margin, end: slot.end + margin }, o)) {
-        warnings.push(`${mine} : moins d'une heure de route avec ${what}.`);
+        warnings.push(`${mine} : moins ${travel === 60 ? "d'une heure" : `de ${hoursText(travel)}`} de route avec ${what}.`);
       }
     }
   }
@@ -493,8 +498,8 @@ async function context() {
 }
 
 /** Vérifie, puis lève l'erreur que la route rend telle quelle. */
-async function guard(slots: Interval[], tz: string, exclude: string[], force: boolean): Promise<string[]> {
-  const { conflicts, warnings } = await proConflicts(slots, tz, exclude);
+async function guard(slots: Interval[], tz: string, exclude: string[], force: boolean, travelMinutes?: number): Promise<string[]> {
+  const { conflicts, warnings } = await proConflicts(slots, tz, exclude, new Date(), travelMinutes);
   if (conflicts.length > 0) throw new ProSessionError("conflict", conflicts);
   if (warnings.length > 0 && !force) throw new ProSessionError("warning", warnings);
   return warnings;
@@ -521,7 +526,7 @@ export async function createProSessions(raw: z.infer<typeof SessionInput>): Prom
 
   const keys = weeklyKeys(input.date, input.repeatUntil);
   const times = keys.map((k) => sessionTimes(k, input.start, input.end, tz));
-  const warnings = await guard(times.map((t) => ({ start: t.startsAt.getTime(), end: t.endsAt.getTime() })), tz, [], input.force);
+  const warnings = await guard(times.map((t) => ({ start: t.startsAt.getTime(), end: t.endsAt.getTime() })), tz, [], input.force, settings.proTravelMinutes);
 
   const series = keys.length > 1 ? globalThis.crypto.randomUUID() : null;
   const notes = input.notes?.trim() || null;
@@ -601,6 +606,7 @@ export async function updateProSessions(raw: z.infer<typeof UpdateInput>): Promi
   });
   const warnings = await guard(
     planned.map((p) => ({ start: p.startsAt.getTime(), end: p.endsAt.getTime() })), tz, targets.map((t) => t.id), input.force,
+    settings.proTravelMinutes,
   );
 
   const notes = input.notes?.trim() || null;
@@ -665,6 +671,18 @@ export async function cancelProSessions(raw: z.infer<typeof CancelInput>): Promi
     const r = await sendProSchedule(client, fresh, at, settings);
     emailed = r.ok || r.error === "nothing" ? r.ok : false;
     emailError = r.error === "nothing" ? undefined : r.error;
+    /* Le texto double le courriel (2 décembre 2026) : seulement les séances
+       encore à venir, et seulement vers un numéro canadien (sendSms). */
+    const upcoming = fresh.filter((s) => s.startsAt.getTime() > Date.now()).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    if (upcoming.length > 0) {
+      const tz = settings.timezone, l = client.locale;
+      const first = upcoming[0], last = upcoming[upcoming.length - 1];
+      const span = l === "en"
+        ? `${smsTime(first.startsAt, tz, l)} to ${smsTime(first.endsAt, tz, l)}`
+        : `de ${smsTime(first.startsAt, tz, l)} à ${smsTime(first.endsAt, tz, l)}`;
+      await sendSms(client.phone, SMS.proCancelled(l, upcoming.length, smsDay(first.startsAt, tz, l), smsDay(last.startsAt, tz, l),
+        span, client.business), "pro").catch(() => false);
+    }
   }
   return { ok: true, ids, emailed, emailError, calendarFailed };
 }
@@ -700,6 +718,8 @@ export const ActualInput = z.object({
   id: z.string().uuid(),
   arrival: z.string().regex(HM).nullable(),
   departure: z.string().regex(HM).nullable(),
+  /** Les pièces repassées par catégorie ; absent, celles déjà inscrites restent. */
+  pieces: z.unknown().optional(),
 });
 
 /**
@@ -718,11 +738,26 @@ export async function setProActual(raw: z.infer<typeof ActualInput>): Promise<Pr
   let end = input.departure ? at(key, input.departure, tz) : null;
   if (start && end && end.getTime() <= start.getTime()) end = at(addDaysToKey(key, 1), input.departure!, tz);
   if (start && end && end.getTime() - start.getTime() > MAX_MINUTES * 60_000) throw new ProSessionError("too_long");
+  const pieces = input.pieces === undefined ? session.pieces : cleanPieces(input.pieces);
   const rows = (await sql()`
     UPDATE nivex_pro_sessions SET actual_start = ${start?.toISOString() ?? null}, actual_end = ${end?.toISOString() ?? null},
-      updated_at = now()
+      pieces = ${pieces ? JSON.stringify(pieces) : null}::jsonb, updated_at = now()
     WHERE id = ${session.id} RETURNING *`) as Row[];
   return hydrateSession(rows[0]);
+}
+
+/**
+ * La marge de trajet avant et après chaque séance entreprise (onglet
+ * Entreprises) : de 0 à 4 h, par quarts d'heure. Elle ferme la réservation
+ * en ligne autour de chaque séance, et l'admin avertit quand un rendez-vous
+ * à domicile y tombe. Elle vaut aussitôt, pour toutes les séances.
+ */
+export async function setProTravel(minutes: number): Promise<number> {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 240 || minutes % 15 !== 0) throw new ProSessionError("travel");
+  await ensureSchema();
+  await sql()`UPDATE nivex_settings SET pro_travel_minutes = ${minutes}, updated_at = now() WHERE id = 1`;
+  await logEvent("pro_travel_set", { minutes });
+  return minutes;
 }
 
 /* ============================ La tâche du matin ============================ */

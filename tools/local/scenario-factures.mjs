@@ -88,6 +88,9 @@ if (process.env.FRESH) {
   await sql()`UPDATE nivex_invoice_counters SET next = 2 WHERE year = 2026`;
 }
 mkdirSync(OUT, { recursive: true });
+/* Le compteur d'avant l'essai : il y revient à la fin, et les factures
+   d'essai s'effacent (sur le banc seulement). */
+const counterBefore = (await sql()`SELECT next FROM nivex_invoice_counters WHERE year = ${year}`)[0]?.next ?? null;
 const start = await inv.nextNumber(year);
 const expected = (k) => `NIV-${year}-${String(start.next + k).padStart(3, "0")}`;
 
@@ -134,10 +137,11 @@ try {
   });
 
   await step(`entreprise : les heures réelles inscrites (18 h 15 – 22 h 30), la facture ${expected(0)} part`, async () => {
-    await pro.setProActual({ id: proSession, arrival: "18:15", departure: "22:30" });
+    await pro.setProActual({ id: proSession, arrival: "18:15", departure: "22:30", pieces: { shirts: 24, pants: 10, jackets: 3 } });
     const r = await inv.autoForPro(proSession);
     const m = await checkSent(r, expected(0), [
       "Nettoyeur Test", "Marie Essai", "Repassage et pressage en atelier", "de 18 h 15 à 22 h 15", "4 h 15", "35,00 $/h", "148,75 $",
+      "PIÈCES REPASSÉES", "Chemises 24 · Pantalons 10 · Vestes 3 · Total : 37 pièces",
       "Virement Interac à contact@nivexrepassage.ca, en indiquant le numéro de facture.",
     ]);
     assert.match(m.text, /^Bonjour Marie,\n\nVous trouverez ci-joint votre facture pour la séance du \d+ \S+ \d{4}\.\n\nMerci de votre confiance\.\n\nStyve, NIVEX/);
@@ -147,16 +151,29 @@ try {
 
   await step("entreprise : une seconde inscription ne refait pas de facture", async () => {
     const before = g.mails.length;
-    await pro.setProActual({ id: proSession, arrival: "18:15", departure: "22:30" });
+    await pro.setProActual({ id: proSession, arrival: "18:15", departure: "22:30", pieces: { shirts: 24, pants: 10, jackets: 3 } });
     assert.equal(await inv.autoForPro(proSession), null);
     assert.equal(g.mails.length, before);
   });
 
-  await step("entreprise : « Marquer comme payée », par Interac", async () => {
+  await step("entreprise : « Marquer comme payée », par Interac, et la confirmation de paiement au contact", async () => {
     const i = (await inv.invoiceForSource({ kind: "pro", sessionIds: [proSession] }));
     const p = await inv.markPaid(i.id, "interac");
     assert.equal(p.status, "paid");
     assert.equal(p.paymentMethod, "interac");
+    const rc = await inv.sendPaymentReceipt(i.id);
+    assert.equal(rc.ok, true);
+    assert.ok(rc.invoice.receiptSentAt);
+    const m = lastMail();
+    assert.equal(m.to, EMAIL);
+    assert.ok(m.bcc.includes(CONTACT_EMAIL));
+    assert.equal(m.subject, `Paiement reçu · Facture NIVEX ${i.number}`);
+    const day = new Intl.DateTimeFormat("fr-CA", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }).format(new Date()).replace(/^1 /, "1er ");
+    for (const x of ["Bonjour Marie,", `J'ai bien reçu votre paiement pour la facture ${i.number}.`, "Montant reçu : 148,75 $",
+      "Moyen de paiement : Interac", `Date de réception : ${day}`]) assert.ok(m.text.replace(/[\u00a0\u202f]/g, " ").includes(x), x);
+    writeFileSync(`${OUT}/${i.number}-recu.pdf`, m.pdf);
+    assert.ok(pdfText(`${OUT}/${i.number}-recu.pdf`).includes(", par Interac."), "la facture acquittée jointe");
+    writeFileSync(`${OUT}/${i.number}-confirmation-paiement.txt`, `${m.subject}\n\n${m.text}`);
     const { pdf } = await inv.invoicePdf(i.id);
     writeFileSync(`${OUT}/${i.number}-payee.pdf`, pdf);
     assert.ok(pdfText(`${OUT}/${i.number}-payee.pdf`).includes(", par Interac."));
@@ -176,10 +193,14 @@ try {
     booking = rows[0].id;
   });
 
-  await step(`domicile : « Séance terminée » (16 pièces), la facture ${expected(1)} part : 110 $ − 55 $ = 55 $`, async () => {
-    const r = await inv.completeBooking({ bookingId: booking, pieces: 16, extraMinutes: null, method: null, auto: true });
+  await step(`domicile : « Séance terminée » (16 pièces par catégorie), la facture ${expected(1)} part : 110 $ − 55 $ = 55 $`, async () => {
+    const r = await inv.completeBooking({
+      bookingId: booking, pieces: { shirts: 9, pants: 3, dresses: 1, sheets: 2, other: 1, otherText: "1 jupe" },
+      extraMinutes: null, method: null, auto: true,
+    });
     const m = await checkSent(r, expected(1), [
-      "Julie Exemple", "Saint-Lambert J4P 1A1", "Séance de 2 heures", "16 pièces repassées", "2 h", "55,00 $/h", "110,00 $",
+      "Julie Exemple", "Saint-Lambert J4P 1A1", "Séance de 2 heures", "2 h", "55,00 $/h", "110,00 $",
+      "PIÈCES REPASSÉES", "Chemises 9 · Pantalons 3 · Robes 1 · Draps 2 · Autres 1 (1 jupe) · Total : 16 pièces",
       /* Le libellé passe sur deux lignes dans sa colonne. */
       "Première heure offerte (une seule fois, sur votre première", "réservation)", "-55,00 $", "55,00 $",
       "Sur place, à la fin de la séance : comptant, Interac ou carte.",
@@ -221,11 +242,13 @@ try {
     const full = await subs.findSubscription(sub);
     const firstVisit = full.visits.filter((v) => v.status === "confirmed").sort((a, b) => a.startsAt - b.startsAt)[0];
     await subs.markDone(firstVisit.id, true);
+    await inv.setVisitPieces(firstVisit.id, { shirts: 14, tablecloths: 2 });
     const r = await inv.autoForVisit(firstVisit.id);
     const dates = full.view.cycles.find((c) => c.cycle === 1).visitIds.map((id) => full.visits.find((v) => v.id === id).startsAt);
     const m = await checkSent(r, expected(2), [
       "Paul Exemple", "Abonnement VIP · cycle 1", "4 séances :", inv.datesList(dates, TZ, "fr").split(" et ")[1],
       "400,00 $", "Frais de déplacement", "Zone B · visite 1 sur 4", "Zone B · visite 4 sur 4", "15,00 $", "460,00 $",
+      "PIÈCES REPASSÉES", "Chemises 14 · Nappes 2 · Total : 16 pièces",
       "À la première séance du cycle : comptant, Interac ou carte.",
     ]);
     assert.match(m.text, /pour le cycle 1 de votre abonnement VIP\./);
@@ -304,7 +327,12 @@ try {
     assert.ok(csv.includes(`${expected(3)};Annulée;Entreprise`));
   });
 } finally {
-  if (!process.env.KEEP) await cleanTestData();
+  if (!process.env.KEEP) {
+    await cleanTestData();
+    await sql()`DELETE FROM nivex_invoices WHERE bill_to->>'email' = ${EMAIL}`;
+    if (counterBefore !== null) await sql()`UPDATE nivex_invoice_counters SET next = ${counterBefore} WHERE year = ${year}`;
+    console.log(`\nDonnées et factures d'essai effacées ; prochain numéro remis à ${counterBefore}.`);
+  }
 }
 
 console.log(`\n${n} étapes réussies. PDF reçus : ${received.join(", ")}`);

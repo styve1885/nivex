@@ -27,7 +27,7 @@ export function BusinessPanel({ pro, timezone, invoices }: { pro: AdminPro; time
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-xl text-[0.88rem] font-light leading-relaxed text-ink-500">
-          Les nettoyeurs pour qui vous pressez en atelier. Leurs séances bloquent votre horaire en ligne, une heure de route comprise avant et après.
+          Les nettoyeurs pour qui vous pressez en atelier. Leurs séances bloquent votre horaire en ligne, la marge de trajet comprise avant et après.
         </p>
         {!creating && (
           <button type="button" onClick={() => setCreating(true)}
@@ -36,6 +36,8 @@ export function BusinessPanel({ pro, timezone, invoices }: { pro: AdminPro; time
           </button>
         )}
       </div>
+
+      <TravelSetting minutes={pro.travelMinutes} />
 
       {creating && <div className="mt-6"><ClientForm onClose={() => setCreating(false)} /></div>}
 
@@ -170,6 +172,46 @@ function ClientCard({ c, pro, tz, invoices }: { c: AdminProClient; pro: AdminPro
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * La marge de trajet avant et après chaque séance entreprise (2 décembre
+ * 2026) : elle ferme la réservation en ligne autour de la séance, et l'admin
+ * avertit quand un rendez-vous à domicile y tombe.
+ */
+function TravelSetting({ minutes }: { minutes: number }) {
+  const [value, setValue] = useState(minutes);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const router = useRouter();
+  const choices = Array.from({ length: 17 }, (_, i) => i * 15);
+  const label = (m: number) => (m === 0 ? "aucune" : hoursText(m));
+  async function save() {
+    setBusy(true); setMsg(null);
+    const r = await post({ action: "settings.travel", minutes: value });
+    setBusy(false);
+    if (r.status === 200 && r.d?.ok) { setMsg({ ok: true, text: "Marge enregistrée : elle vaut aussitôt pour toutes les séances." }); router.refresh(); }
+    else setMsg({ ok: false, text: errorText(r) });
+  }
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-3 border border-ink-800/15 bg-linen-50 px-5 py-4 text-[0.85rem] text-ink-700">
+      <label className="flex flex-wrap items-center gap-2">
+        Marge de trajet avant et après chaque séance
+        <select value={value} onChange={(e) => setValue(Number(e.target.value))}
+          className="border border-gold-300 bg-linen-50 px-2 py-1 text-[0.85rem]">
+          {choices.map((m) => <option key={m} value={m}>{label(m)}</option>)}
+        </select>
+      </label>
+      <button type="button" onClick={save} disabled={busy || value === minutes}
+        className="border border-gold-300/70 px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] text-ink-600 hover:border-gold-500 hover:text-gold-700 disabled:opacity-40">
+        {busy ? "…" : "Enregistrer"}
+      </button>
+      <span className="basis-full text-[0.76rem] text-ink-400">
+        Ce temps, avant et après chaque séance entreprise, n&apos;est plus proposé aux clients en ligne. Un rendez-vous à domicile qui chevauche une séance la fait toujours refuser ; dans la marge, l&apos;admin vous avertit.
+      </span>
+      {msg && <span role={msg.ok ? "status" : "alert"} className={`basis-full text-[0.8rem] ${msg.ok ? "text-gold-700" : "text-[#8E332C]"}`}>{msg.text}</span>}
+    </div>
   );
 }
 
