@@ -13,8 +13,9 @@ import { SubscribersPanel } from "./SubscribersPanel";
 import { ZonesPanel } from "./ZonesPanel";
 import { BusinessPanel } from "./BusinessPanel";
 import { InvoicesPanel } from "./InvoicesPanel";
+import { PartnersPanel } from "./PartnersPanel";
 import { PLANS } from "@/lib/pricing";
-import type { AdminBooking, AdminInvoices, AdminPro, AdminStats, GoogleLink } from "./types";
+import type { AdminBooking, AdminInvoices, AdminPartners, AdminPro, AdminStats, GoogleLink } from "./types";
 import type { Settings } from "@/lib/settings";
 
 const TABS = [
@@ -22,6 +23,7 @@ const TABS = [
   { key: "subscribers", label: "Abonnés" },
   { key: "pro", label: "Entreprises" },
   { key: "invoices", label: "Factures" },
+  { key: "partners", label: "Partenaires" },
   { key: "messages", label: "Messages" },
   { key: "visits", label: "Visites" },
   { key: "settings", label: "Réglages" },
@@ -32,7 +34,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"];
 
 export function Dashboard({
-  session, settings, upcoming, past, stats, env, link, flash, greeting, zoneText, pro, invoices,
+  session, settings, upcoming, past, stats, env, link, flash, greeting, zoneText, pro, invoices, partners,
 }: {
   session: { email: string; name: string | null; picture: string | null };
   settings: Settings;
@@ -52,6 +54,8 @@ export function Dashboard({
   pro: AdminPro;
   /** Les factures, leurs réglages et ce que les cartes des séances en montrent. */
   invoices: AdminInvoices;
+  /** Les partenaires, leurs clients recommandés et leurs primes. */
+  partners: AdminPartners;
 }) {
   /* Le lien est rompu quand le compte est bien enregistré mais que Google
      refuse le jeton : c'est le cas silencieux, celui qu'il faut montrer
@@ -212,12 +216,13 @@ export function Dashboard({
       <div className="mt-10">
         {tab === "bookings" && (
           <BookingsPanel upcoming={upcoming} past={past} stats={stats} timezone={settings.timezone} pro={pro}
-            invoices={invoices} slotStep={settings.slotStep} />
+            invoices={invoices} slotStep={settings.slotStep} partners={partners} />
         )}
         {tab === "pro" && <BusinessPanel pro={pro} timezone={settings.timezone} invoices={invoices} />}
         {tab === "invoices" && <InvoicesPanel invoices={invoices} />}
+        {tab === "partners" && <PartnersPanel data={partners} timezone={settings.timezone} />}
         {tab === "subscribers" && (
-          <SubscribersPanel timezone={settings.timezone} invoices={invoices}
+          <SubscribersPanel timezone={settings.timezone} invoices={invoices} partners={partners}
             plans={PLANS.map((p) => ({ key: p.key, name: `${p.fr.name} — ${p.fr.short}`, visits: p.visits }))} />
         )}
         {tab === "messages" && <MessagesPanel timezone={settings.timezone} />}

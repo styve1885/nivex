@@ -56,7 +56,9 @@ export function erasedEmail(email: string): string {
 type Row = Record<string, unknown>;
 
 /** Ce que la purge a fait, pour le journal. */
-export type Purged = { events: number; messages: number; visits: number; subscriptions: number; bookings: number; invoices: number };
+export type Purged = {
+  events: number; messages: number; visits: number; subscriptions: number; bookings: number; invoices: number; partnerClients: number;
+};
 
 export async function purgeExpired(): Promise<Purged> {
   await ensureSchema();
@@ -132,7 +134,26 @@ export async function purgeExpired(): Promise<Purged> {
       RETURNING 1
     ) SELECT count(*)::int AS n FROM d`.catch(() => [{ n: 0 }]));
 
-  return { events, messages, visits, subscriptions: subs.length, bookings: rows.length, invoices };
+  /* Le lien avec un partenaire suit le sort des rendez-vous du client : quand
+     plus aucun rendez-vous ni abonnement ne porte son courriel en clair (tous
+     anonymisés), et le lien a plus de trois ans, il perd le nom et le
+     courriel ; restent le partenaire, le service et la prime. */
+  const links = (await q`
+    SELECT l.id, l.client_email FROM nivex_partner_clients l
+    WHERE l.client_email NOT LIKE ${`${ERASED}%`}
+      AND l.created_at < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS})
+      AND NOT EXISTS (SELECT 1 FROM nivex_bookings b WHERE lower(b.client_email) = lower(l.client_email))
+      AND NOT EXISTS (SELECT 1 FROM nivex_subscriptions s WHERE lower(s.client_email) = lower(l.client_email))
+    LIMIT 2000`.catch(() => [])) as Row[];
+  if (links.length > 0) {
+    const list = links.map((r) => ({ id: r.id as string, erased: erasedEmail(String(r.client_email)) }));
+    await q`
+      UPDATE nivex_partner_clients x SET client_name = ${ERASED_NAME}, client_email = r.erased || ':' || x.id::text
+      FROM jsonb_to_recordset(${JSON.stringify(list)}::jsonb) AS r(id uuid, erased text)
+      WHERE x.id = r.id`;
+  }
+
+  return { events, messages, visits, subscriptions: subs.length, bookings: rows.length, invoices, partnerClients: links.length };
 }
 
 /**

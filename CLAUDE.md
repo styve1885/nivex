@@ -240,12 +240,16 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/invoices.ts` | Les factures : lignes de chaque source, numérotation, émission, envoi, paiement, envoi automatique à la fin d'une séance, totaux de l'année, export CSV |
 | `lib/invoice-shared.ts` | Ce que l'admin partage avec le serveur pour les factures, sans dépendance : totaux et taxes, numéro, libellés des statuts |
 | `lib/invoice-pdf.ts` | Le PDF d'une facture (pdf-lib), polices embarquées depuis `lib/invoice-fonts.ts` |
+| `lib/partners.ts` | Les partenaires : fiches et codes, lien client ↔ partenaire, primes, bilan mensuel |
+| `lib/partners-shared.ts` | Ce que le tunnel et l'admin partagent pour les partenaires, sans dépendance : code, barème, prime d'un client (`bonusOf`), prénom et initiale |
+| `lib/partner-pdf.ts` | Le bilan mensuel d'un partenaire, en PDF, au style des factures |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_subscriptions`, `nivex_messages`, `nivex_visits`, `nivex_video_plays`,
 `nivex_events`, `nivex_zone_history`, `nivex_migrations`, `nivex_indexnow`,
 `nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`, `nivex_invoices`,
-`nivex_invoice_counters`, `nivex_invoice_settings`. Le schéma se pose tout
+`nivex_invoice_counters`, `nivex_invoice_settings`, `nivex_partners`,
+`nivex_partner_clients`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -371,8 +375,8 @@ description, dictés par l'artisan, échappent aux règles des autres pages
 
 ### L'espace artisan
 
-`/admin`, derrière une session Google. Neuf onglets : Rendez-vous,
-Abonnés, Entreprises, Factures, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
+`/admin`, derrière une session Google. Dix onglets : Rendez-vous,
+Abonnés, Entreprises, Factures, Partenaires, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
 tout ce qui est commercial s'y règle — tarifs, horaire, prestations,
 secteurs, zones et frais. L'onglet Messages porte en haut les textos
 échangés avec les clients (plus bas, « Les textos »), puis les messages du
@@ -606,6 +610,51 @@ séances se facturent depuis l'admin, en PDF envoyé par courriel
   Québec et l'ARC), puis effacée par la tâche du matin
   (`INVOICES_RETENTION_YEARS`) ; un brouillon, trois ans. La politique de
   confidentialité le dit (1er décembre 2026).
+
+**Les partenaires** (5 décembre 2026, demande de l'artisan). Des
+partenaires (une boutique, Diamo Uomo, code DIAMO) recommandent des clients
+sous un code ; chaque client recommandé vaut une prime, une seule fois
+(`lib/partners.ts`, `/api/admin/partners`).
+- **Onglet Partenaires** (`PartnersPanel`) : une fiche par partenaire — nom,
+  code (lettres, chiffres, tirets, unique sans tenir compte des majuscules,
+  `normalizeCode`), contact, téléphone, courriel, actif oui/non (inactif, le
+  code n'est plus reconnu), barème modifiable (Forfait Cortège 50 $,
+  Essentiel, Premium ou Premium Plus 100 $, VIP 200 $, Prestige 300 $ par
+  défaut). Le **lien partenaire** (`/fr/reserver?code=DIAMO`, et `/en/`), un
+  bouton « Copier » et son code QR en PNG (`/api/admin/partners/qr`, paquet
+  `qrcode`). Un partenaire qui a des clients ne se supprime pas : il se
+  désactive.
+- **Le champ « Code partenaire » / « Partner code »**, facultatif, dans les
+  deux tunnels (séance et abonnement, `PartnerCodeField`), prérempli par le
+  lien (gardé pour la visite dans `sessionStorage`, de `/reserver` à
+  `/abonnement`). Il se vérifie à la saisie (`/api/partner-code`, qui ne dit
+  que oui ou non, jamais le nom) : « Ce code n'est pas reconnu. » sans rien
+  bloquer. Le serveur le relit après la création (`linkFromCode`, qui ne lève
+  jamais) : **aucun prix ne change**, la première heure offerte suit sa
+  règle. Le code valide se note sur la ligne (`partner_code`).
+- **Un client** (son courriel, `nivex_partner_clients`, unique) **reste lié
+  au premier partenaire** qui l'a recommandé. La ligne « Code partenaire » de
+  chaque rendez-vous (onglet Rendez-vous) et de chaque abonné (onglet Abonnés)
+  le montre, et l'artisan l'ajoute ou le corrige (`setClientPartner`, refusé
+  une fois la prime versée) ; « Ajouter un client recommandé » pour un client
+  venu par téléphone ou un Forfait Cortège.
+- **La prime** (`bonusOf`), une seule fois par client : un abonnement la rend
+  due à son **deuxième cycle payé** (`paid_cycles`, « Paiement reçu » ou
+  facture payée) ; un **Forfait Cortège**, que l'artisan inscrit sur la fiche
+  du client (date) et ne se vend pas sur le site, quand sa séance est marquée
+  faite ; une **séance d'essai** n'en vaut pas, et le client reste lié (s'il
+  s'abonne, la prime de l'abonnement). Statuts : Sans prime, En attente
+  (« 1 paiement sur 2 »), À verser, Versée (date ; montant et service figés).
+- **Le bilan mensuel** d'un partenaire, en PDF (`/api/admin/partners/report`,
+  `partner-pdf.ts`), **remis au partenaire** : clients recommandés du mois,
+  primes à verser, primes versées du mois. De chaque client, **le prénom et
+  l'initiale du nom seulement** (`firstNameInitial`), jamais l'adresse, le
+  courriel ni le téléphone ; la politique de confidentialité le dit (« Code
+  partenaire — … », 5 décembre 2026).
+- **Conservation** : le lien suit le sort des rendez-vous du client ; quand
+  aucun ne porte plus son courriel en clair et qu'il a plus de trois ans, il
+  perd le nom et le courriel, et garde le partenaire, le service et la prime
+  (`purgeExpired`).
 
 ### Les adresses courriel
 
@@ -1434,7 +1483,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Huit fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
+Neuf fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1462,7 +1511,9 @@ trajet réglée, le texto d'annulation), `invoice` (les
 factures : numéro, totaux et taxes, lignes d'une séance à domicile et en
 atelier, dates en clair, courriel, PDF relu par `pdftotext`, totaux de
 l'année, filtres, CSV, les pièces repassées et leur encadré, la
-confirmation de paiement). Plus un
+confirmation de paiement), `partner` (le code, le prénom et l'initiale, le
+barème par clé de formule, la prime d'un client, le lien partenaire, le
+bilan PDF sans nom complet ni coordonnées, la politique). Plus un
 contrôle de contraste en Python, qui doit rester à 27/27.
 
 Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
@@ -1522,6 +1573,14 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   courriel et texto et libèrent le créneau
   (`tools/local/scenario-horaire.mjs`, relais lancé ; tout s'efface, la
   marge revient à sa valeur).
+- **Les partenaires, par le vrai code** : un partenaire TEST ; la
+  vérification publique du code, une séance réservée avec « test », une avec
+  un code inconnu (elle passe, sans lien), un second code pour le même client
+  (le premier reste), la correction par l'artisan, un partenaire désactivé,
+  un abonné VIP recommandé (en attente, à verser au 2ᵉ paiement, versée), un
+  Forfait Cortège, le bilan PDF du mois (prénom et initiale seulement)
+  (`tools/local/scenario-partenaires.mjs`, relais lancé ; tout s'efface,
+  `KEEP=1` garde tout).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

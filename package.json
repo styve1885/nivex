@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx tests/availability.test.mjs && tsx tests/booking.test.mjs && tsx tests/provenance.test.mjs && tsx tests/travel.test.mjs && tsx tests/subscription.test.mjs && tsx tests/sms.test.mjs && tsx tests/pro.test.mjs && tsx tests/invoice.test.mjs && python3 tests/tools/contrast-check.py",
+    "test": "tsx tests/availability.test.mjs && tsx tests/booking.test.mjs && tsx tests/provenance.test.mjs && tsx tests/travel.test.mjs && tsx tests/subscription.test.mjs && tsx tests/sms.test.mjs && tsx tests/pro.test.mjs && tsx tests/invoice.test.mjs && tsx tests/partner.test.mjs && python3 tests/tools/contrast-check.py",
     "typecheck": "tsc --noEmit",
     "test:a11y": "python3 tests/tools/a11y-check.py http://localhost:3000/fr && python3 tests/tools/a11y-check.py http://localhost:3000/en"
   },
@@ -22,6 +22,7 @@
     "nanoid": "^6.0.1",
     "next": "16.3.2",
     "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "^4.4.3"
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

@@ -38,6 +38,11 @@ par « schéma posé » sans avertissement `[nivex]`.
 Pour un outil qui lance des commandes en arrière-plan, lancer le relais et
 `start.sh` chacun comme tâche de fond, avec un long délai.
 
+- **Les partenaires, par le vrai code** :
+  `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-partenaires.mjs'`
+  (relais lancé). Un partenaire TEST : codes reconnu et inconnu, client lié
+  au premier partenaire, primes, Forfait Cortège, bilan PDF (dans `OUT`).
+  Tout s'efface ; `KEEP=1` garde tout pour regarder l'onglet Partenaires.
 - **Un seul horaire, par le vrai code** :
   `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-horaire.mjs'`
   (relais lancé). Un client à domicile, une séance entreprise refusée
