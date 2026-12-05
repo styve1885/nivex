@@ -136,3 +136,19 @@ export type AdminInvoices = {
   /** Les séances en atelier déjà sur une facture en cours, et laquelle. */
   proInvoiced: Record<string, string>;
 };
+
+/** Les partenaires, leurs clients recommandés et leurs primes (5 décembre 2026). */
+export type AdminPartners = {
+  failed: boolean;
+  /** L'adresse du site, pour écrire les liens partenaires. */
+  origin: string;
+  partners: {
+    id: string; name: string; code: string; contactName: string | null; phone: string | null; email: string | null;
+    active: boolean; rates: import("@/lib/partners-shared").PartnerRates;
+  }[];
+  clients: {
+    id: string; partnerId: string; email: string; name: string; source: string; createdAt: string;
+    cortegeDate: string | null; cortegeDone: boolean; bonusPaidAt: string | null;
+    bonus: import("@/lib/partners-shared").Bonus;
+  }[];
+};

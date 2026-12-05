@@ -56,6 +56,7 @@ const privacy: LegalDoc = {
         "Journal des visites — pour chaque page affichée\u00a0: la date et l'heure, la page et sa langue, le site ou la campagne d'où vous êtes arrivé au début de votre visite, avec l'adresse de provenance telle que votre navigateur la transmet, le prénom inscrit dans le lien de recommandation si vous en avez suivi un, le type d'appareil, et la ville approximative, avec sa région et son pays, que notre hébergeur déduit du réseau. Votre adresse IP n'y est jamais inscrite\u00a0: elle sert à deviner la ville, puis elle est oubliée avec la requête. Pour écarter les robots, le serveur regarde aussi le nom que se donne votre navigateur, s'il est piloté par un programme et le fuseau de son horloge\u202f; il n'en garde rien, sinon la mention «\u00a0robot\u00a0» quand c'en est un. Aucun identifiant ne relie deux lignes entre elles — deux de vos visites y figurent comme deux inconnus. Les pages de l'espace réservé à l'artisan ne sont jamais comptées, ni les liens personnels «\u00a0Gérer ma réservation\u00a0» et «\u00a0Gérer mes visites\u00a0», ni les visites de l'artisan lui-même. Quand vous lancez la vidéo de présentation, le journal le note aussi\u00a0: la date et l'heure, la page et le type d'appareil, sans rien d'autre, avec les mêmes exclusions.",
         "Provenance d'une réservation — à votre première visite, votre navigateur retient pour lui seul l'étiquette de campagne du lien suivi, le prénom inscrit dans un lien de recommandation, le site d'où vous veniez, la page d'arrivée, la date de cette première visite et le nombre de fois que vous êtes revenu. Ces informations restent dans votre navigateur et n'en sortent que si vous réservez\u00a0: elles accompagnent alors votre réservation, pour que nous sachions quel moyen vous a fait connaître la maison. Si vous ne réservez pas, nous n'en savons rien, et vider les données de votre navigateur les efface.",
         "Comment vous nous avez connus — la réponse que vous donnez, si vous le souhaitez, à la question facultative du formulaire de réservation, et le nom de la personne qui vous a recommandé si vous choisissez de l'écrire. Une visite à votre porte ou une carte remise en main propre ne laissent aucune trace technique\u00a0: cette réponse est le seul moyen de le savoir. Elle est proposée d'avance quand vous arrivez par un lien de recommandation ou par le code d'une carte, et vous restez libre de la changer ou de l'effacer.",
+        "Code partenaire — le code d'un partenaire de la maison (une boutique, par exemple), si vous le saisissez au formulaire de réservation ou si vous arrivez par son lien. Il relie votre dossier à ce partenaire, sans rien changer au prix. Le partenaire apprend votre prénom et l'initiale de votre nom, et le service réservé, pour le calcul de sa prime\u00a0; jamais votre adresse, votre courriel ni votre téléphone.",
       ],
     },
     {
@@ -108,6 +109,7 @@ const privacy: LegalDoc = {
       list: [
         "Un rendez-vous et ce qui l'accompagne\u00a0: trois ans après la séance. C'est le délai de prescription civile au Québec — celui pendant lequel une séance peut encore être contestée de part et d'autre. Il est ensuite anonymisé\u00a0: votre nom, votre téléphone, votre adresse et vos précisions sont effacés\u202f; restent la date, la durée, les prestations, le montant et la zone, pour la comptabilité. De votre courriel ne reste qu'une empreinte chiffrée, qui ne se relit pas et sert seulement à ne pas offrir deux fois la première heure.",
         "Un abonnement\u00a0: trois ans après sa dernière visite, pour la même raison, puis il est anonymisé de la même façon.",
+        "Le lien avec un partenaire\u00a0: il suit le sort de vos rendez-vous. Anonymisé avec eux, il ne garde que le partenaire, le service et le montant de sa prime.",
         "Une facture\u00a0: six ans après la fin de l'année où elle a été émise, comme l'exigent Revenu Québec et l'Agence du revenu du Canada. Elle garde pendant ce temps le nom, l'adresse et les coordonnées qu'elle porte, même après l'anonymisation du rendez-vous\u202f; elle est ensuite supprimée.",
         "Un message du formulaire de contact\u00a0: deux ans, après quoi il est supprimé de lui-même, ou plus tôt si vous en demandez la suppression.",
         "Les copies\u00a0: l'événement d'un rendez-vous dans l'agenda de la maison s'efface quand le rendez-vous est anonymisé. Les courriels échangés avec vous — confirmations, rappels, copie de vos messages — restent dans la boîte de courriel de la maison\u202f; nous les supprimons selon les mêmes durées, ou plus tôt si vous le demandez.",
@@ -636,6 +638,9 @@ export const fr = {
         "autre": "Autre",
       },
       referredBy: "Qui vous a recommandé\u202f? (facultatif)",
+      partnerCode: "Code partenaire (facultatif)",
+      partnerCodeUnknown: "Ce code n'est pas reconnu.",
+      partnerCodeOk: "Code reconnu.",
       /* La planche à repasser (14 novembre 2026), mots de l'artisan. Une
          réponse obligatoire ; « Non » et « Je ne suis pas sûr » laissent
          réserver, et l'artisan appelle avant la séance. */

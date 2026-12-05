@@ -34,6 +34,7 @@ import {
   contactEmail, EARLY_ARRIVAL_MINUTES, MAKEUP_SEARCH_STEPS, PHONE, proTravelOf, REQUEST_INBOX, SERIES_CYCLES, TERM_SERIES,
 } from "./brand";
 import { runProDaily } from "./pro-sessions";
+import { linkFromCode } from "./partners";
 import { hoursText } from "./pro-shared";
 import { purgeCalendarCopies, purgeExpired } from "./retention";
 import {
@@ -153,6 +154,8 @@ export const SubscriptionInput = z.object({
   heardFrom: z.unknown().optional(),
   referredBy: z.unknown().optional(),
   attribution: z.unknown().optional(),
+  /* Le code partenaire (5 décembre 2026), facultatif ; voir BookingInput. */
+  partnerCode: z.unknown().optional(),
 });
 export type SubscriptionInputType = z.infer<typeof SubscriptionInput>;
 
@@ -373,11 +376,16 @@ export async function createSubscription(input: SubscriptionInputType, host?: st
     throw new SubscriptionError("conflicts", preview.conflicts, preview.alternatives);
   }
 
-  return insertSubscription({
+  const full = await insertSubscription({
     settings, plan, input, starts: preview.starts, series: 1,
     startCycle: 1, startDone: 0, paidCurrent: false, createdBy: "client",
     provenance: cleanOrigin(input), host, notify: true,
   });
+  /* Le code partenaire, s'il y en a un (lib/partners.ts) : ne lève jamais. */
+  if (input.partnerCode !== undefined) {
+    await linkFromCode({ code: input.partnerCode, email: full.sub.clientEmail, name: full.sub.clientName, subscriptionId: full.sub.id });
+  }
+  return full;
 }
 
 /** L'abonnement qu'entre l'artisan, pour un client existant. */

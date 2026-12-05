@@ -792,6 +792,71 @@ async function bootstrap() {
   await q`ALTER TABLE nivex_pro_sessions ADD COLUMN IF NOT EXISTS pieces jsonb`;
   /* La confirmation de paiement envoyée au client. */
   await q`ALTER TABLE nivex_invoices ADD COLUMN IF NOT EXISTS receipt_sent_at timestamptz`;
+
+  /*
+   * Les partenaires (5 décembre 2026, lib/partners.ts) : un code par
+   * partenaire, unique sans tenir compte des majuscules, et son barème de
+   * primes. Un client (son courriel) reste lié au premier partenaire qui l'a
+   * recommandé ; sa prime se note sur ce lien, une seule fois. Un partenaire
+   * qui a des clients ne s'efface pas : il se désactive.
+   */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_partners (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        name         text        NOT NULL,
+        code         text        NOT NULL,
+        contact_name text,
+        phone        text,
+        email        text,
+        active       boolean     NOT NULL DEFAULT true,
+        rates        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+        created_at   timestamptz NOT NULL DEFAULT now(),
+        updated_at   timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_partners_code_uq ON nivex_partners (upper(code));
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_partner_clients (
+        id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        client_email    text        NOT NULL,
+        client_name     text        NOT NULL,
+        partner_id      uuid        NOT NULL REFERENCES nivex_partners(id) ON DELETE RESTRICT,
+        source          text        NOT NULL DEFAULT 'booking',
+        booking_id      uuid,
+        subscription_id uuid,
+        cortege_date    date,
+        cortege_done_at timestamptz,
+        bonus_paid_at   timestamptz,
+        bonus_cents     integer,
+        bonus_service   text,
+        created_at      timestamptz NOT NULL DEFAULT now(),
+        updated_at      timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_partner_clients_email_uq ON nivex_partner_clients (lower(client_email));
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  /* Le code partenaire saisi au tunnel, gardé sur la réservation qui l'a porté. */
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS partner_code text`;
+  await q`ALTER TABLE nivex_subscriptions ADD COLUMN IF NOT EXISTS partner_code text`;
   await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS invoice_auto boolean`;
   await q`ALTER TABLE nivex_subscriptions ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;
   await q`ALTER TABLE nivex_pro_clients ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;

@@ -11,6 +11,7 @@ import type { ZoneStatus } from "@/lib/travel";
 import { arrivalHint, readAttribution } from "../SiteMeasurement";
 import { Stepper } from "./Stepper";
 import { HeardFromField } from "./HeardFromField";
+import { PartnerCodeField, partnerHint } from "./PartnerCodeField";
 import { BOARD_ANSWERS, boardNeedsContact, type BoardAnswer } from "@/lib/board";
 import {
   EMAIL_RE, POSTAL_RE, formatPhone, groupSlots, isPhoneValid, normalisePostal, pastHorizon, rejectedContactFields,
@@ -86,6 +87,8 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
   const [hint] = useState(arrivalHint);
   const [heardFrom, setHeardFrom] = useState<HeardFrom | "">(hint.heardFrom);
   const [referredBy, setReferredBy] = useState(hint.referredBy);
+  /* Le code partenaire : celui du lien partenaire (`?code=`), ou rien. */
+  const [partnerCode, setPartnerCode] = useState(partnerHint);
 
   /* Le verdict de déplacement vient du serveur : lui seul connaît l'adresse
      de départ et peut interroger les horaires. Le navigateur ne fait que
@@ -307,6 +310,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
           heardFrom: heardFrom || undefined,
           referredBy: heardFrom === "recommandation" ? referredBy.trim() || undefined : undefined,
           board: board || undefined,
+          partnerCode: partnerCode.trim() || undefined,
           attribution: readAttribution(),
         }),
       });
@@ -630,6 +634,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
 
             <HeardFromField t={t} id="heard" value={heardFrom} onChange={setHeardFrom}
               referredBy={referredBy} onReferredBy={setReferredBy} />
+            <PartnerCodeField t={t} id="partner-code" value={partnerCode} onChange={setPartnerCode} />
 
             {/* pot de miel. Son nom ne doit rien évoquer au remplissage automatique
                 des navigateurs (« company » leur fait penser à l'entreprise du client) :

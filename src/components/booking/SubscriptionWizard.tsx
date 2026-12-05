@@ -7,6 +7,7 @@ import type { HeardFrom } from "@/lib/attribution";
 import type { ZoneStatus } from "@/lib/travel";
 import { arrivalHint, readAttribution } from "../SiteMeasurement";
 import { HeardFromField } from "./HeardFromField";
+import { PartnerCodeField, partnerHint } from "./PartnerCodeField";
 import { Stepper } from "./Stepper";
 import { Field, LegalAccept, Row, SlotPicker } from "./BookingWizard";
 import { EMAIL_RE, POSTAL_RE, formatPhone, isPhoneValid, normalisePostal, rejectedContactFields } from "./Stepper.helpers";
@@ -92,6 +93,8 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
   const [hint] = useState(arrivalHint);
   const [heardFrom, setHeardFrom] = useState<HeardFrom | "">(hint.heardFrom);
   const [referredBy, setReferredBy] = useState(hint.referredBy);
+  /* Le code partenaire : celui du lien partenaire, gardé depuis /reserver. */
+  const [partnerCode, setPartnerCode] = useState(partnerHint);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [heldTravel, setHeldTravel] = useState<{ key: string; data: TravelAnswer | null } | null>(null);
   /* Comme dans le tunnel de réservation : un refus « hors zone » à la
@@ -251,6 +254,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
           consent: true, hp,
           heardFrom: heardFrom || undefined,
           referredBy: heardFrom === "recommandation" ? referredBy.trim() || undefined : undefined,
+          partnerCode: partnerCode.trim() || undefined,
           attribution: readAttribution(),
         }),
       });
@@ -454,6 +458,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
 
             <HeardFromField t={t} id="sub-heard" value={heardFrom} onChange={setHeardFrom}
               referredBy={referredBy} onReferredBy={setReferredBy} />
+            <PartnerCodeField t={t} id="sub-partner-code" value={partnerCode} onChange={setPartnerCode} />
 
             {/* pot de miel. Son nom ne doit rien évoquer au remplissage automatique
                 des navigateurs (« company » leur fait penser à l'entreprise du client) :

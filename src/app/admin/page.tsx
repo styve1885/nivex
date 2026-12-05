@@ -10,7 +10,8 @@ import { ownerSmsNumber, smsConfigured, smsWhen } from "@/lib/sms";
 import { getDict } from "@/lib/i18n";
 import { listProClients, listProSessions } from "@/lib/pro-sessions";
 import { proBehind, weeklyTotals } from "@/lib/pro-shared";
-import type { AdminInvoices, AdminPro } from "@/components/admin/types";
+import type { AdminInvoices, AdminPartners, AdminPro } from "@/components/admin/types";
+import { listPartnerClients, listPartners } from "@/lib/partners";
 import { getInvoiceSettings, invoiceMonth, listInvoices, nextNumber, summarize } from "@/lib/invoices";
 import { sql } from "@/lib/db";
 import { dateKey } from "@/lib/time";
@@ -46,13 +47,14 @@ export default async function AdminPage({
      c'est le résultat de l'essai que le tableau de bord affiche. */
   const link = await probeGoogle(settings.connected);
 
-  const [upcoming, past, counts, soonQueued, pro, invoices] = await Promise.all([
+  const [upcoming, past, counts, soonQueued, pro, invoices, partners] = await Promise.all([
     listBookings({ scope: "upcoming" }).catch(() => []),
     listBookings({ scope: "past", limit: 60 }).catch(() => []),
     stats().catch(() => ({ upcoming: 0, thisMonth: 0, cancelled: 0, total: 0, monthCents: 0, clients: 0 })),
     queuedSoonTexts().catch(() => null),
     loadPro(settings.timezone, settings.proTravelMinutes),
     loadInvoices(settings.timezone),
+    loadPartners(),
   ]);
 
   const serialise = (list: Awaited<ReturnType<typeof listBookings>>) =>
@@ -115,6 +117,7 @@ export default async function AdminPage({
       zoneText={getDict("fr").zoneText}
       pro={pro}
       invoices={invoices}
+      partners={partners}
     />
   );
 }
@@ -225,6 +228,32 @@ async function loadInvoices(tz: string): Promise<AdminInvoices> {
       summary: { year, paidYearCents: 0, outsideCents: 0, paid12Cents: 0, billed12Cents: 0, unpaidCents: 0, unpaidCount: 0 },
       bookings: {}, subscriptions: {}, proClients: {}, proInvoiced: {},
     };
+  }
+}
+
+/**
+ * Les partenaires (5 décembre 2026) : les fiches, les clients recommandés et
+ * leurs primes, décidées ici. Une base muette laisse l'onglet le dire.
+ */
+async function loadPartners(): Promise<AdminPartners> {
+  const origin = siteOrigin();
+  try {
+    const [partners, clients] = await Promise.all([listPartners(), listPartnerClients()]);
+    return {
+      failed: false, origin,
+      partners: partners.map((p) => ({
+        id: p.id, name: p.name, code: p.code, contactName: p.contactName, phone: p.phone, email: p.email,
+        active: p.active, rates: p.rates,
+      })),
+      clients: clients.map((c) => ({
+        id: c.id, partnerId: c.partnerId, email: c.email, name: c.name, source: c.source, createdAt: c.createdAt.toISOString(),
+        cortegeDate: c.cortegeDate, cortegeDone: Boolean(c.cortegeDoneAt), bonusPaidAt: c.bonusPaidAt?.toISOString() ?? null,
+        bonus: c.bonus,
+      })),
+    };
+  } catch (e) {
+    console.error("[nivex] partenaires illisibles :", e);
+    return { failed: true, origin, partners: [], clients: [] };
   }
 }
 

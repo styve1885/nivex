@@ -7,7 +7,8 @@ import { CYCLE_MAX_WEEKS } from "@/lib/brand";
 import { LoadFailure, loadErrorOf, type LoadError } from "./LoadFailure";
 import { CLIENT_EMAIL_KIND, LEGACY_EMAIL, notifyHint } from "./client-email";
 import { InvoiceAction, PiecesFields, SavedAutoSwitch, invoiceError, invoicePost, piecesFromDraft, type PiecesDraft } from "./invoices";
-import type { AdminInvoices } from "./types";
+import type { AdminInvoices, AdminPartners } from "./types";
+import { PartnerLine } from "./PartnersPanel";
 
 type Client = { name: string; email: string; phone: string; address: string; city: string; postalCode: string; locale: "fr" | "en" };
 type Conflict = { startsAt: string; reason: string };
@@ -68,7 +69,9 @@ const money = (cents: number, currency = "CAD") =>
  * rang de chaque visite, la fin des douze mois. Les boutons ne font que
  * demander ; la liste se relit après chaque geste.
  */
-export function SubscribersPanel({ timezone, plans, invoices }: { timezone: string; plans: Plan[]; invoices: AdminInvoices }) {
+export function SubscribersPanel({ timezone, plans, invoices, partners }: {
+  timezone: string; plans: Plan[]; invoices: AdminInvoices; partners: AdminPartners;
+}) {
   const router = useRouter();
   const [subs, setSubs] = useState<AdminSubscription[] | null>(null);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
@@ -170,7 +173,7 @@ export function SubscribersPanel({ timezone, plans, invoices }: { timezone: stri
       )}
 
       <ul className="mt-8 space-y-3">
-        {subs.map((s) => <SubscriptionCard key={s.id} s={s} when={when} onChange={reload} invoices={invoices} />)}
+        {subs.map((s) => <SubscriptionCard key={s.id} s={s} when={when} onChange={reload} invoices={invoices} partners={partners} />)}
       </ul>
     </div>
   );
@@ -226,8 +229,9 @@ function errorText(d: Pick<ActResult, "error" | "detail" | "fields" | "reason">)
 
 /* ============================ Une fiche ============================ */
 
-function SubscriptionCard({ s, when, onChange, invoices }: {
+function SubscriptionCard({ s, when, onChange, invoices, partners }: {
   s: AdminSubscription; when: (iso: string, time?: boolean) => string; onChange: () => Promise<void>; invoices: AdminInvoices;
+  partners: AdminPartners;
 }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
@@ -441,6 +445,7 @@ function SubscriptionCard({ s, when, onChange, invoices }: {
             <Line label="Adresse">{s.address}, {s.city} {s.postalCode}</Line>
             {s.notes && <Line label="Précisions"><span className="italic">{s.notes}</span></Line>}
             <Line label="Référence"><code className="font-mono text-xs tracking-wider">{s.ref}</code></Line>
+            <Line label="Code partenaire"><PartnerLine email={s.clientEmail} name={s.clientName} data={partners} /></Line>
           </div>
 
           <CycleInvoice s={s} invoices={invoices} />

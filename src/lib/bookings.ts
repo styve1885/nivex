@@ -16,6 +16,7 @@ import { cancelScheduledSms, ownerSmsNumber, sendSms, SMS, smsDay, smsTime, smsW
 import { sessionLength, unitByKey } from "./pricing";
 import { SESSION_KEY, UNIT_PREFIX, estimateRange, itemText, moneyRange, type BookedItem } from "./items";
 import { isBoardAnswer, type BoardAnswer } from "./board";
+import { linkFromCode } from "./partners";
 import {
   contactEmail, CANCEL_WINDOW_HOURS, FIRST_FREE_MIN_MINUTES, PHONE, REQUEST_INBOX,
 } from "./brand";
@@ -53,6 +54,10 @@ export const BookingInput = z.object({
   /* « Qui vous a recommandé ? » — gardé seulement avec la réponse
      « La recommandation d'un proche ». */
   referredBy: z.unknown().optional(),
+  /* Le code partenaire (5 décembre 2026), facultatif : accepté tel quel et
+     relu contre les partenaires actifs après la création. Un code inconnu ne
+     refuse rien (lib/partners.ts). */
+  partnerCode: z.unknown().optional(),
 
   /* « Avez-vous une planche à repasser en bon état ? » (14 novembre 2026).
      Obligatoire dans le tunnel ; ici tolérée absente ou mal formée, comme la
@@ -342,6 +347,11 @@ export async function createBooking(input: BookingInputType, host?: string | nul
   }
 
   const booking = hydrate(rows[0]);
+  /* Le code partenaire, s'il y en a un : le client lié au premier partenaire
+     qui l'a recommandé. Ne lève jamais (lib/partners.ts). */
+  if (input.partnerCode !== undefined) {
+    await linkFromCode({ code: input.partnerCode, email: booking.clientEmail, name: booking.clientName, bookingId: booking.id });
+  }
   const origin = siteOrigin(host);
 
   /* — Agenda Google : l'invitation part vers le client — */
