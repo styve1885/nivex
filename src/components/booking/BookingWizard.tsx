@@ -640,7 +640,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
                 des navigateurs (« company » leur fait penser à l'entreprise du client) :
                 un champ rempli à son insu lui vaudrait une fausse confirmation. */}
             <input type="text" name="nivex_hp" value={hp} onChange={(e) => setHp(e.target.value)}
-              tabIndex={-1} autoComplete="off" aria-hidden="true"
+              tabIndex={-1} readOnly autoComplete="off" aria-hidden="true"
               className="absolute h-0 w-0 overflow-hidden opacity-0" />
           </section>
         )}

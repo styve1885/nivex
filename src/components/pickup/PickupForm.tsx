@@ -400,9 +400,11 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
           </div>
         </fieldset>
 
-        {/* pot de miel, sous un nom que le remplissage automatique ignore */}
+        {/* pot de miel. En lecture seule : dans une vraie balise <form>, Edge remplissait
+            ce champ avec le reste, et un vrai client recevait « Trop de demandes ».
+            Le remplissage automatique de Chromium saute les champs en lecture seule. */}
         <input type="text" name="nivex_hp" value={hp} onChange={(e) => setHp(e.target.value)}
-          tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute h-0 w-0 overflow-hidden opacity-0" />
+          tabIndex={-1} readOnly autoComplete="off" aria-hidden="true" className="absolute h-0 w-0 overflow-hidden opacity-0" />
       </div>
 
       {/* — L'estimation, puis l'envoi — */}

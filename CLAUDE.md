@@ -857,7 +857,10 @@ Les gardes posées là, et pourquoi :
   refuse au lieu de les croire aux valeurs du code.
 - **Le pot de miel** des formulaires s'appelle `nivex_hp`. Ne lui donnez
   jamais un nom que le remplissage automatique des navigateurs connaît
-  (`company`, `website`…) : un vrai client le remplirait sans le voir. Un
+  (`company`, `website`…) : un vrai client le remplirait sans le voir. Il est aussi en **lecture seule** (`readOnly`) : le 6 décembre 2026, Edge
+  l'a rempli dans le formulaire de collecte, une vraie balise `<form>`, et
+  l'artisan lui-même recevait « Trop de demandes » ; le remplissage
+  automatique de Chromium saute les champs en lecture seule. Un
   champ rempli reçoit le refus « appelez-nous », jamais une fausse
   confirmation, et s'inscrit au journal (`honeypot`, sans aucune donnée).
 
