@@ -38,6 +38,7 @@ const Patch = z.object({
   horizonDays: z.number().int().min(1).max(180).optional(),
   slotStep: z.union([z.literal(15), z.literal(20), z.literal(30), z.literal(60)]).optional(),
   firstHourFree: z.boolean().optional(),
+  firstSessionCents: z.number().int().min(0).max(100_000).optional(),
   paused: z.boolean().optional(),
   /* Le lien d'avis de la fiche Google, ou une chaîne vide pour l'effacer. Il
      part dans un courriel aux clients : une adresse https, rien d'autre. */

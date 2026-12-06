@@ -242,6 +242,7 @@ const W = {
     proSpan: (a: string, b: string) => `de ${a} à ${b}`,
     planned: "heures prévues, arrivée et départ non inscrits",
     free: "Première heure offerte (une seule fois, sur votre première réservation)",
+    firstSession: "Prix de la première séance (une seule fois, sur votre première réservation)",
     extra: "Temps supplémentaire, décidé sur place",
     pieces: (n: number) => `${n} pièce${n > 1 ? "s" : ""} repassée${n > 1 ? "s" : ""}`,
     home: "Repassage à domicile",
@@ -260,6 +261,7 @@ const W = {
     proSpan: (a: string, b: string) => `${a} to ${b}`,
     planned: "scheduled hours, arrival and departure not entered",
     free: "First hour free (once only, on your first booking)",
+    firstSession: "First-session price (once only, on your first booking)",
     extra: "Additional time, agreed on site",
     pieces: (n: number) => `${n} piece${n > 1 ? "s" : ""} ironed`,
     home: "In-home ironing",
@@ -365,9 +367,12 @@ export function homeLines(b: Booking, tz: string, meta: InvoiceMeta, fallbackRat
   const unitsLow = units.reduce((s, i) => s + (i.cents ?? 0) * i.qty, 0);
   const sessionCents = Math.max(0, b.estimateCents - unitsLow);
   const D = b.durationMinutes;
-  const full = b.firstHourFree && D > 60 ? Math.round((sessionCents * D) / (D - 60)) : sessionCents;
-  const rate = D > 0 && full > 0 ? Math.round((full * 60) / D) : fallbackRate;
   const session = b.items.find((i) => i.key === SESSION_KEY);
+  /* Le prix plein : gardé sur la ligne de séance depuis le prix de la
+     première séance (6 décembre 2026) ; avant, retrouvé de l'heure offerte. */
+  const full = b.firstHourFree && typeof session?.fullCents === "number" ? Math.max(sessionCents, session.fullCents)
+    : b.firstHourFree && D > 60 ? Math.round((sessionCents * D) / (D - 60)) : sessionCents;
+  const rate = D > 0 && full > 0 ? Math.round((full * 60) / D) : fallbackRate;
   /* Un rendez-vous d'avant le 23 octobre 2026 porte l'ancien panier : ses
      lignes se lisent dans le détail, comme sur sa fiche. */
   const old = b.items.filter((i) => i.key !== SESSION_KEY && !isUnit(i)).map((i) => `${i.label} × ${i.qty}`);
@@ -380,7 +385,7 @@ export function homeLines(b: Booking, tz: string, meta: InvoiceMeta, fallbackRat
     pieces: pieces ? [{ date, pieces }] : null,
   }];
   if (b.firstHourFree && full > sessionCents) {
-    out.push({ date: null, label: w.free, detail: null, qty: null, unit: null, unitCents: null, amountCents: sessionCents - full });
+    out.push({ date: null, label: typeof session?.fullCents === "number" ? w.firstSession : w.free, detail: null, qty: null, unit: null, unitCents: null, amountCents: sessionCents - full });
   }
   if (meta.extraMinutes && meta.extraMinutes > 0) {
     out.push({

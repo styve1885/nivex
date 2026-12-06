@@ -6,14 +6,14 @@ import { formatMoney, minutesToText } from "../time";
 
 /* Ce qu'un abonné paie de moins par heure, depuis la constante. */
 const HOURLY_DISCOUNT = formatMoney(SUBSCRIBER_HOURLY_DISCOUNT_CENTS, "CAD", "fr");
-/* La durée qui ouvre droit à la première heure offerte, depuis la constante
-   que le moteur applique. */
+/* La durée qui ouvre droit au prix de la première séance, depuis la
+   constante que le moteur applique. */
 const FIRST_FREE_MIN = minutesToText(FIRST_FREE_MIN_MINUTES, "fr");
 
 /**
  * Un document légal : des sections de prose, chacune pouvant se clore sur une liste.
- * `offer` marque une section qui ne vaut que tant que la première heure est
- * offerte : elle disparaît avec l'offre.
+ * `offer` marque une section qui ne vaut que tant que la première séance a
+ * son prix d'accueil : elle disparaît avec l'offre.
  */
 export type LegalSection = { title: string; body: string[]; list?: string[]; offer?: boolean };
 export type LegalDoc = { eyebrow: string; title: string; lede: string; sections: LegalSection[] };
@@ -108,7 +108,7 @@ const privacy: LegalDoc = {
       title: "Combien de temps nous les gardons",
       body: [],
       list: [
-        "Un rendez-vous et ce qui l'accompagne\u00a0: trois ans après la séance. C'est le délai de prescription civile au Québec — celui pendant lequel une séance peut encore être contestée de part et d'autre. Il est ensuite anonymisé\u00a0: votre nom, votre téléphone, votre adresse et vos précisions sont effacés\u202f; restent la date, la durée, les prestations, le montant et la zone, pour la comptabilité. De votre courriel ne reste qu'une empreinte chiffrée, qui ne se relit pas et sert seulement à ne pas offrir deux fois la première heure.",
+        "Un rendez-vous et ce qui l'accompagne\u00a0: trois ans après la séance. C'est le délai de prescription civile au Québec — celui pendant lequel une séance peut encore être contestée de part et d'autre. Il est ensuite anonymisé\u00a0: votre nom, votre téléphone, votre adresse et vos précisions sont effacés\u202f; restent la date, la durée, les prestations, le montant et la zone, pour la comptabilité. De votre courriel ne reste qu'une empreinte chiffrée, qui ne se relit pas et sert seulement à ne pas accorder deux fois le prix de la première séance.",
         "Un abonnement\u00a0: trois ans après sa dernière visite, pour la même raison, puis il est anonymisé de la même façon.",
         "Une collecte\u00a0: trois ans après la livraison, puis elle est anonymisée de la même façon que le rendez-vous. Les photos des défauts sont supprimées 90\u00a0jours après la livraison.",
         "Le lien avec un partenaire\u00a0: il suit le sort de vos rendez-vous. Anonymisé avec eux, il ne garde que le partenaire, le service et le montant de sa prime.",
@@ -215,10 +215,10 @@ const terms: LegalDoc = {
       ],
     },
     {
-      title: "La première heure offerte",
+      title: "Le prix de la première séance",
       offer: true,
       body: [
-        `Pour une première réservation de ${FIRST_FREE_MIN} ou plus, la première heure de repassage est offerte et déduite automatiquement de l'estimation. Une seule fois par adresse courriel. Elle ne s'échange pas contre de l'argent et ne se cumule avec aucune autre offre.`,
+        `Pour une première réservation d'une séance de ${FIRST_FREE_MIN} ou plus, la séance coûte {first} au lieu de {entry}, appliqués automatiquement à l'estimation. Une seule fois par adresse courriel. Les pièces à l'unité et les frais de déplacement s'ajoutent comme d'habitude. Le prix ne s'échange pas contre de l'argent et ne se cumule avec aucune autre offre.`,
       ],
     },
     {
@@ -359,7 +359,8 @@ export const fr = {
     ctaSecondary: "Nous repassons aussi chez vous",
     /* Les autres boutons de séance (page de la présentation). */
     ctaSession: "Réserver une séance",
-    offer: "Votre première heure est offerte, une seule fois, sur votre première réservation.",
+    /* {first} : le prix de la première séance, depuis les réglages. */
+    offer: "Votre première séance est à {first}, une seule fois, sur votre première réservation.",
     scroll: "Faites défiler",
   },
   /* La vidéo de présentation : sa section de l'accueil, sa page et le lien du
@@ -455,10 +456,13 @@ export const fr = {
     subscribe: "S'abonner",
     /* {min} et {price} : la séance d'essai, depuis les réglages. */
     trial: "Pour essayer une fois\u00a0: la séance de {min}, {price}.",
+    /* La même, tant que la première séance a son prix ({first}). */
+    trialFirst: "Pour essayer une fois\u00a0: la séance de {min}, {first} la première fois, puis {price}.",
     seeAll: "Voir les prix à la pièce",
-    firstFree: "Première heure offerte",
+    /* {first} et {price} : la première séance et le prix plein, depuis les réglages. */
+    firstFree: "Première séance à {first}",
     firstFreeConditions:
-      `Sur toute première réservation de ${FIRST_FREE_MIN} ou plus. Une seule utilisation par client. Non applicable aux abonnements ni aux pièces à l'unité.`,
+      `Sur toute première réservation d'une séance de ${FIRST_FREE_MIN} ou plus, au lieu de {price}. Une seule utilisation par client. Non applicable aux abonnements ni aux pièces à l'unité.`,
   },
   /* La capacité d'une séance, le seul chiffre de quantité du site. {n}, {a},
      {b} : des pièces, tirées de `capacityPieces` ; {da}, {db} : des durées.
@@ -516,7 +520,8 @@ export const fr = {
     ],
   },
   cta: {
-    title: "Votre première heure est offerte.",
+    /* {first} : le prix de la première séance. */
+    title: "Votre première séance à {first}.",
     /* Le même bandeau, quand l'artisan ne propose pas l'offre. */
     titlePlain: "Réservez votre séance.",
     body: "Choisissez un créneau. La confirmation part par courriel, avec l'invitation pour votre agenda.",
@@ -574,9 +579,9 @@ export const fr = {
     travel: "Frais de déplacement",
     travelNote: "Par visite, en plus du prix de la séance.",
     /* Ajoutée seulement quand l'artisan propose l'offre. */
-    travelNoteOffer: "L'offre «\u00a0première heure offerte\u00a0» ne les couvre pas et ne les réduit pas.",
+    travelNoteOffer: "Le prix de la première séance ne les couvre pas et ne les réduit pas.",
     /* {offer} de la réponse sur les frais, même condition. */
-    feesOffer: "La première heure offerte ne les couvre jamais.",
+    feesOffer: "Le prix de la première séance ne les couvre jamais.",
     /* La réponse sur les frais ({fees}), quand aucun quartier desservi n'en a. */
     feesFree: "Aucuns frais de déplacement à Montréal, quelle que soit la durée de la séance, abonnements compris.",
     faqTitle: "Questions sur Montréal",
@@ -636,10 +641,10 @@ export const fr = {
       price: "Montant estimé",
       hours: "h",
       minutes: "min",
-      firstFreeApplied: "Première heure offerte appliquée",
+      firstFreeApplied: "Prix de la première séance appliqué",
       /* Le navigateur ne sait pas si le client a déjà réservé : seul le
          serveur le lit. Le montant offert reste donc une éventualité. */
-      firstFreeIfFirst: "Première réservation\u00a0: {amount}, première heure offerte",
+      firstFreeIfFirst: "Première réservation\u00a0: {amount}, prix de la première séance",
       notes: "Précisions (optionnel)",
       notesPlaceholder: "Pièces fragiles, accès à l'immeuble, animal à la maison, stationnement…",
     },
@@ -660,7 +665,7 @@ export const fr = {
       inZone: "Parfait, vous êtes dans la zone desservie.",
       travelFee: "Frais de déplacement",
       travelNote: "Ces frais s'ajoutent au prix de la séance.",
-      travelNoteOffer: "L'offre «\u00a0première heure offerte\u00a0» ne les couvre pas et ne les réduit pas.",
+      travelNoteOffer: "Le prix de la première séance ne les couvre pas et ne les réduit pas.",
       heardFrom: "Comment avez-vous connu NIVEX\u202f? (facultatif)",
       heardFromEmpty: "Je préfère ne pas le dire",
       heardFromOptions: {
@@ -717,7 +722,7 @@ export const fr = {
       who: "Coordonnées",
       total: "Estimation",
       travelFee: "Frais de déplacement",
-      travelHint: "Non couverts par la première heure offerte",
+      travelHint: "Non couverts par le prix de la première séance",
       grandTotal: "Total estimé",
       consent:
         "Je comprends que l'estimation est indicative et que le montant final sera confirmé sur place avant le début de la séance.",
@@ -802,7 +807,7 @@ export const fr = {
       /* Lu seulement par les lecteurs d'écran, devant le prix barré. */
       insteadOf: "au lieu de",
       visits: "{n} × {duration}",
-      noFirstHour: "L'offre «\u00a0première heure offerte\u00a0» ne s'applique pas aux abonnements.",
+      noFirstHour: "Le prix de la première séance ne s'applique pas aux abonnements.",
     },
     address: {
       title: "Où vous rejoignons-nous\u202f?",
@@ -954,7 +959,7 @@ export const fr = {
     summary: "Sommaire",
     readAlso: "À lire aussi",
     /* {suboffer} des conditions : seulement quand l'artisan propose l'offre. */
-    subOffer: "L'offre «\u00a0première heure offerte\u00a0» ne s'applique pas aux abonnements.",
+    subOffer: "Le prix de la première séance ne s'applique pas aux abonnements.",
     privacy,
     terms,
   },
@@ -963,6 +968,8 @@ export const fr = {
     title: "Tarifs du repassage à domicile.",
     /* La séance d'essai, en une ligne : {min} et {price} viennent des réglages. */
     trial: "Pour un premier essai\u00a0: la séance de {min}, {price}.",
+    /* La même, tant que la première séance a son prix ({first}). */
+    trialFirst: "Pour un premier essai\u00a0: la séance de {min}, {first} la première fois ({price} ensuite).",
     trialCta: "Réserver la séance",
     /* Cinq points au plus. Le premier dit le taux horaire ({rate}) ;
        viennent ensuite ceux-ci. La phrase du contenu d'une séance, qui
@@ -1008,7 +1015,7 @@ export const fr = {
       travelShort: "{fee} pour une séance de moins de {hours}",
       travelLong: "{fee} pour une séance de {hours} ou plus",
       travelNote: "Les frais dépendent de la zone et de la durée de la séance. Ils s'ajoutent au prix et s'appliquent à chaque visite, abonnés compris\u202f; un abonné les règle avec son cycle.",
-      travelNoteOffer: "L'offre «\u00a0première heure offerte\u00a0» ne les couvre pas et ne les réduit jamais.",
+      travelNoteOffer: "Le prix de la première séance ne les couvre pas et ne les réduit jamais.",
       /* Le coût d'un cycle d'abonnement dans une zone qui facture le
          déplacement : {zone}, puis une ligne par formule, frais de chaque
          visite selon sa durée. {visits} est `visitOne` ou `visitMany`. */

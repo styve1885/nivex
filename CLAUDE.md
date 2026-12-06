@@ -160,8 +160,17 @@ ramènerait au prochain chargement ; elles se désactivent.
   fer, pattemouilles, cintres). Le tunnel demande s'il en a une en bon état,
   et la confirmation comme le rappel de la veille le rappellent (plus bas,
   « La planche à repasser »).
-- La première heure est offerte à partir de deux heures réservées, une
-  fois par client, jamais sur les abonnements.
+- **La première séance est à 50 $** (6 décembre 2026, décision de
+  l'artisan : elle remplace la première heure offerte). Une séance de deux
+  heures ou plus, une fois par client (empreinte du courriel), jamais sur les
+  abonnements ; les pièces à l'unité et les frais de zone s'ajoutent comme
+  d'habitude, et les séances suivantes reprennent le prix plein. Le montant
+  vit dans les réglages (`firstSessionCents`, colonne `first_session_cents`,
+  5 000 par défaut, `FIRST_SESSION_CENTS`), réglable dans l'onglet Réglages
+  sous la case de l'offre (`firstHourFree`, nom gardé, qui veut dire
+  désormais « l'offre de la première séance est active »). Les textes le
+  disent par `{first}` (`fillFirst`, `firstSessionPriceCents`,
+  lib/pricing.ts) ; `estimateCents` rend min(prix plein, montant réglé).
 - **Le site vend quatre choses** (depuis le 6 décembre 2026) : la collecte
   et livraison, puis, à domicile, les abonnements (cinq depuis le 1er
   novembre 2026), la séance d'essai de deux heures et les pièces à
@@ -299,7 +308,7 @@ de la galerie sans légende), avant/après (la chemise blanche et le pantalon
 de complet), les secteurs desservis (depuis le 13 novembre 2026, plus bas),
 tarifs (les cinq abonnements, en cinq cartes qui se rangent
 sur une, deux, trois ou cinq colonnes, et la séance d'essai en une ligne), l'histoire en version courte, sept
-questions, puis Nous écrire et le bandeau de la première heure. Le menu suit
+questions, puis Nous écrire et le bandeau de la première séance. Le menu suit
 les sections de la page, « Tarifs » compris (`#tarifs`) ; la grille complète
 reste à un clic, et au pied de chaque page.
 
@@ -341,7 +350,7 @@ l'unité, frais de déplacement par zone (avec la liste des quartiers et la
 vérification du code postal, puis le tableau de toutes les zones et de leurs
 secteurs, puis, pour chaque zone payante, le coût d'un cycle de chaque
 abonnement : « VIP : 400 $ + 60 $ de déplacement, soit 4 visites ×
-15 $ », `cycleTravel`), première heure offerte, cinq conditions au plus.
+15 $ », `cycleTravel`), prix de la première séance, cinq conditions au plus.
 
 **NIVEX Pro** (30 novembre 2026, demande de l'artisan) : `/fr/pro` et
 `/en/pro`, le pressage en atelier pour les nettoyeurs. Un autre service,
@@ -546,10 +555,12 @@ séances se facturent depuis l'admin, en PDF envoyé par courriel
   autre), Annulée.
 - **Les lignes, depuis la source**, recopiées dans la facture avec le
   destinataire (une réservation anonymisée ne réécrit pas une facture) :
-  - à domicile : la séance au prix figé à la réservation (prix plein
-    retrouvé de `estimate_cents` quand l'heure offerte a joué), la ligne
-    « Première heure offerte (une seule fois, sur votre première
-    réservation) » si `first_hour_free`, le temps de plus décidé sur place au
+  - à domicile : la séance au prix plein, puis la remise de la première
+    séance : « Prix de la première séance (une seule fois, sur votre
+    première réservation) », depuis le prix plein que la réservation garde
+    sur sa ligne `session` (`fullCents`) ; une réservation d'avant le
+    6 décembre 2026 garde l'ancienne ligne « Première heure offerte… »
+    (prix plein retrouvé de `estimate_cents`, si `first_hour_free`) ; le temps de plus décidé sur place au
     même taux, les pièces à l'unité, les frais de la zone ; le nombre de
     pièces repassées dans le détail. Paiement sur place ;
   - abonné : une facture par **cycle** (4 visites pour VIP et Prestige, 2
@@ -647,7 +658,7 @@ sous un code ; chaque client recommandé vaut une prime, une seule fois
   `/abonnement`). Il se vérifie à la saisie (`/api/partner-code`, qui ne dit
   que oui ou non, jamais le nom) : « Ce code n'est pas reconnu. » sans rien
   bloquer. Le serveur le relit après la création (`linkFromCode`, qui ne lève
-  jamais) : **aucun prix ne change**, la première heure offerte suit sa
+  jamais) : **aucun prix ne change**, le prix de la première séance suit sa
   règle. Le code valide se note sur la ligne (`partner_code`).
 - **Un client** (son courriel, `nivex_partner_clients`, unique) **reste lié
   au premier partenaire** qui l'a recommandé. La ligne « Code partenaire » de
@@ -774,7 +785,7 @@ trafiqué.
 
 Une réservation garde ses lignes dans `items` : `session`, puis
 `unit:<clé>` avec le prix figé. `estimate_cents` garde le bas de la
-fourchette (heure offerte déduite de la séance seulement) ; le haut se
+fourchette (prix de la première séance appliqué à la séance seulement) ; le haut se
 déduit des pièces au prix variable (`estimateRange`). Les rendez-vous d'avant
 gardent les lignes de l'ancien panier (« Chemises × 13 ») et s'affichent
 comme avant. Les prestations de Réglages ne servent plus au tunnel ; elles
@@ -931,7 +942,7 @@ nom.
   Premium Plus, VIP), 10 $ par visite de 3 h (Premium, Prestige). Jusqu'au
   23 octobre 2026, un abonné payait 5 $ de moins par visite ; ceux d'avant
   gardent leurs frais figés. Le tout se paie à la première visite du cycle.
-  Une visite d'abonné vaut `estimate_cents = 0` ; jamais de première heure
+  Une visite d'abonné vaut `estimate_cents = 0` ; jamais de prix de première séance
   offerte. L'artisan peut changer à la main les frais par visite d'un abonné
   (0 $, un autre montant, ou retour aux frais de sa zone) depuis l'onglet
   Abonnés : `setTravelFee`.
@@ -1001,7 +1012,7 @@ nom.
   effacé à douze mois, messages à deux ans, rendez-vous et abonnements
   anonymisés trois ans après la dernière séance, journal des visites à
   douze mois. Du courriel ne reste qu'une empreinte salée, qui tient la
-  première heure offerte à une fois par client. L'événement d'agenda d'un
+  prix de la première séance à une fois par client. L'événement d'agenda d'un
   rendez-vous anonymisé s'efface ensuite (`purgeCalendarCopies`), sans avis
   à personne ; sans Google, il attend le passage suivant. Les copies dans la
   boîte de courriel, elles, se suppriment à la main (la politique le dit).
@@ -1284,10 +1295,11 @@ les porte au même rang.
 Deux règles tiennent ensemble dans une seule décision — les frais vivent
 dans **leur propre colonne**, jamais fondus dans l'estimation :
 
-- L'offre « première heure offerte » escompte des heures de travail. Elle
-  n'a aucune prise sur la route, ni pour l'effacer ni pour la réduire.
+- Le prix de la première séance (autrefois la première heure offerte)
+  escompte des heures de travail. Il n'a aucune prise sur la route, ni pour
+  l'effacer ni pour la réduire.
 - Les frais se calculent sur la **durée réservée**, jamais sur le temps
-  facturé. Sans cela, une heure offerte ferait repasser une séance de
+  facturé. Sans cela, une remise ferait repasser une séance de
   trois heures du côté du tarif plein.
 
 Le seuil du tarif réduit est **atteint, non dépassé** : trois heures tout

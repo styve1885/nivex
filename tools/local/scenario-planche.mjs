@@ -116,7 +116,7 @@ try {
       assert.ok(!has(mine[0], "À contacter"), "la réponse ne paraît pas chez le client");
       const sms = to(s.texts, c.e164);
       assert.equal(sms.length, 1);
-      assert.match(sms[0].body, /\. Pensez à préparer votre planche à repasser\. Répondez STOP pour ne plus recevoir de textos\. Styve$/);
+      assert.match(sms[0].body, /\. Pensez à préparer votre planche à repasser\. Répondez STOP pour ne plus recevoir de textos\. L'équipe NIVEX$/);
       assert.equal(s.texts.filter((t) => t.scheduled).length, 0, "aucun texto programmé");
     });
   }
@@ -141,7 +141,7 @@ try {
     for (const c of CLIENTS) {
       const sms = to(s.texts, c.e164);
       assert.equal(sms.length, 1, c.name);
-      assert.match(sms[0].body, /^NIVEX - Rappel : aujourd'hui jeudi .*, j'arrive à .*\. Pensez à préparer votre planche à repasser\. À tout à l'heure\. Styve$/);
+      assert.match(sms[0].body, /^NIVEX - Rappel : aujourd'hui jeudi .*, nous arrivons à .*\. Pensez à préparer votre planche à repasser\. À tout à l'heure\. L'équipe NIVEX$/);
       const mail = to(s.mails, c.email);
       assert.equal(mail.length, 1, c.name);
       assert.ok(has(mail[0], "Pensez à préparer votre planche à repasser."));

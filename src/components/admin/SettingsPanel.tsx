@@ -45,7 +45,7 @@ const DEFAULT_KEYS = new Set(DEFAULT_SERVICES.map((d) => d.key));
 const sent = (x: Settings) => ({
   hourlyRate: x.hourlyRate, currency: x.currency, minMinutes: x.minMinutes,
   bufferMinutes: x.bufferMinutes, leadHours: x.leadHours, horizonDays: x.horizonDays,
-  slotStep: x.slotStep, firstHourFree: x.firstHourFree, paused: x.paused,
+  slotStep: x.slotStep, firstHourFree: x.firstHourFree, firstSessionCents: x.firstSessionCents, paused: x.paused,
   hours: x.hours, services: x.services,
   businessName: x.businessName, timezone: x.timezone,
   reviewUrl: (x.reviewUrl ?? "").trim(),
@@ -236,11 +236,18 @@ export function SettingsPanel({ initial, origin, onDirty }: {
         </div>
         <label className="mt-6 flex cursor-pointer items-center justify-between gap-6 border-t border-gold-300/30 pt-5">
           <span className="text-[0.92rem] text-ink-700">
-            Offrir la première heure aux nouveaux clients
-            <span className="mt-0.5 block text-[11px] text-ink-400">Appliqué automatiquement à la première réservation d&apos;une adresse courriel.</span>
+            Prix d&apos;accueil sur la première séance des nouveaux clients
+            <span className="mt-0.5 block text-[11px] text-ink-400">Appliqué automatiquement à la première réservation d&apos;une adresse courriel. Les pages l&apos;annoncent tant qu&apos;il est actif.</span>
           </span>
           <Toggle checked={s.firstHourFree} onChange={(v) => patch("firstHourFree", v)} />
         </label>
+        {s.firstHourFree && (
+          <div className="mt-5 grid gap-6 sm:grid-cols-2">
+            <NumberField label="Prix de la première séance" suffix={s.currency}
+              value={s.firstSessionCents / 100} step={1} min={0} max={1000}
+              onChange={(v) => patch("firstSessionCents", Math.round(v) * 100)} />
+          </div>
+        )}
       </Card>
 
       {/* — Agenda — */}

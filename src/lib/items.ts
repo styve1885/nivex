@@ -21,6 +21,12 @@ export type BookedItem = {
   cents?: number;
   /** Haut de la fourchette, pour une pièce au prix variable. */
   toCents?: number;
+  /**
+   * Le prix plein de la séance, sur la ligne `session` d'une première séance
+   * au prix d'accueil (depuis le 6 décembre 2026) : la facture en déduit la
+   * remise. Absent ailleurs.
+   */
+  fullCents?: number;
 };
 
 /** Une ligne à afficher : la clé peut manquer dans une donnée plus ancienne. */

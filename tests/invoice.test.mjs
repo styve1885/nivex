@@ -81,6 +81,20 @@ test("première réservation : la séance au prix plein, puis l'heure offerte en
   assert.equal(invoiceTotals(l, null).total, 5500);
 });
 
+test("première séance à 50 $ (depuis le 6 décembre 2026) : le prix plein, puis la remise", () => {
+  const l = homeLines(booking({
+    estimateCents: 5000 + 1200,
+    items: [{ key: "session", label: "Séance de 2 heures", qty: 1, fullCents: 11000 },
+            { key: "unit:nappe", label: "Nappe de réception", qty: 1, cents: 1200 }],
+  }), TZ, {}, 5500);
+  assert.equal(l[0].amountCents, 11000);
+  assert.equal(l[0].unitCents, 5500);
+  assert.equal(l[1].label, "Prix de la première séance (une seule fois, sur votre première réservation)");
+  assert.equal(l[1].amountCents, -6000);
+  assert.equal(l[2].amountCents, 1200, "les pièces à l'unité gardent leur prix");
+  assert.equal(invoiceTotals(l, null).total, 6200);
+});
+
 test("une réservation suivante : pas d'heure offerte", () => {
   const l = homeLines(booking({ firstHourFree: false, estimateCents: 11000 }), TZ, {}, 5500);
   assert.equal(l.length, 1);

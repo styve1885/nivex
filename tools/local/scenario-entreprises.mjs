@@ -222,7 +222,7 @@ try {
     assert.equal(mine[0].subject, "Rappel : votre séance NIVEX Pro demain");
     const sms = s.texts.filter((t) => t.to === CONTACT.e164);
     assert.equal(sms.length, 1);
-    assert.match(sms[0].body, /^NIVEX Pro - Rappel : demain mardi .*, de 18 h 15 à 22 h 15 chez Nettoyeur Test\. À demain\. Répondez STOP pour ne plus recevoir de textos\. Styve$/);
+    assert.match(sms[0].body, /^NIVEX Pro - Rappel : demain mardi .*, de 18 h 15 à 22 h 15 chez Nettoyeur Test\. À demain\. Répondez STOP pour ne plus recevoir de textos\. L'équipe NIVEX$/);
     await runDaily(HOST, at(addDaysToKey(T1, -1), 10));
     assert.equal(sent().mails.filter((m) => m.to === CONTACT.email).length, 0, "un second passage ne renvoie rien");
   });

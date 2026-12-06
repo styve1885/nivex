@@ -62,6 +62,7 @@ export default async function BookPage({ params }: { params: Promise<{ locale: s
     hourlyRate: s.hourlyRate,
     currency: s.currency,
     firstHourFree: s.firstHourFree,
+    firstSessionCents: s.firstSessionCents,
     timezone: s.timezone,
     areaText: servedText(s.zonePolicy, locale, t.zoneText),
     legalUpdated: LEGAL_UPDATED,

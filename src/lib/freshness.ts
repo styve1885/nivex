@@ -45,6 +45,8 @@ export function publicSettings(s: Settings) {
     leadHours: s.leadHours,
     horizonDays: s.horizonDays,
     firstHourFree: s.firstHourFree,
+    /* Le prix de la première séance paraît sur l'accueil, Tarifs et les conditions. */
+    ...(s.firstHourFree ? { firstSessionCents: s.firstSessionCents } : {}),
     hours: s.hours.filter((h) => h.enabled).map((h) => [h.day, h.open, h.close]),
     /* Un changement d'horaire daté s'annonce sur les pages dès qu'il est posé
        (lib/hours.ts). Absent de l'empreinte quand il n'y en a pas : elle reste

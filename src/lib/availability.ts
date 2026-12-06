@@ -525,10 +525,15 @@ export function sessionMinutes(ironing: number, s: Pick<Settings, "slotStep" | "
   return Math.max(s.minMinutes, rounded);
 }
 
-/** Montant estimé, en cents, première heure éventuellement offerte. */
-export function estimateCents(minutes: number, s: Settings, firstFree: boolean): number {
-  const billable = firstFree ? Math.max(0, minutes - 60) : minutes;
-  return Math.round((billable / 60) * s.hourlyRate);
+/**
+ * Montant estimé de la séance, en cents. La première séance d'un nouveau
+ * client (`firstFree`) vaut le prix réglé (`firstSessionCents`, 50 $), sans
+ * jamais dépasser le prix plein ; jusqu'au 6 décembre 2026, c'était la
+ * première heure offerte. Les pièces à l'unité et les frais restent à part.
+ */
+export function estimateCents(minutes: number, s: Pick<Settings, "hourlyRate" | "firstSessionCents">, firstFree: boolean): number {
+  const full = Math.round((minutes / 60) * s.hourlyRate);
+  return firstFree ? Math.min(full, s.firstSessionCents) : full;
 }
 
 /**

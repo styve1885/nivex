@@ -6,7 +6,7 @@ import {
   type Sector, type Zone, type ZonePolicy,
 } from "./travel";
 import { DEFAULT_SERVICES, type DayHours, type ServiceItem } from "./services";
-import { MIN_SESSION_MINUTES, PRO_TRAVEL_MINUTES, proTravelOf } from "./brand";
+import { FIRST_SESSION_CENTS, MIN_SESSION_MINUTES, PRO_TRAVEL_MINUTES, firstSessionOf, proTravelOf } from "./brand";
 import { readHoursChange, shownHours, type HoursChange } from "./hours";
 
 /* Les prestations du code et la forme d'un horaire vivent dans `services.ts`,
@@ -29,7 +29,10 @@ export type Settings = {
   leadHours: number;
   horizonDays: number;
   slotStep: number;
+  /** L'offre de la première séance est-elle proposée ? (colonne `first_hour_free`, nom d'origine) */
   firstHourFree: boolean;
+  /** Le prix de la première séance d'un nouveau client, en cents (50 $ par défaut). */
+  firstSessionCents: number;
   paused: boolean;
   hours: DayHours[];
   /** Un changement d'horaire daté, pour les jours qu'il touche (lib/hours.ts). */
@@ -74,7 +77,7 @@ export const FALLBACK_SETTINGS: Settings = {
   ownerEmail: null, ownerName: null, ownerPicture: null, connected: false,
   calendarId: "primary", timezone: "America/Toronto", businessName: "NIVEX",
   hourlyRate: DEFAULT_HOURLY_RATE, currency: "CAD", minMinutes: 120, bufferMinutes: 30,
-  leadHours: 24, horizonDays: 90, slotStep: 30, firstHourFree: true, paused: false,
+  leadHours: 24, horizonDays: 90, slotStep: 30, firstHourFree: true, firstSessionCents: FIRST_SESSION_CENTS, paused: false,
   hours: DEFAULT_HOURS, hoursChange: null, zonePolicy: DEFAULT_ZONE_POLICY,
   services: DEFAULT_SERVICES,
   connectedAt: null,
@@ -102,6 +105,7 @@ function hydrate(row: Row | undefined): Settings {
     horizonDays: Number(row.horizon_days ?? 90),
     slotStep: Number(row.slot_step ?? 30),
     firstHourFree: row.first_hour_free !== false,
+    firstSessionCents: firstSessionOf(row.first_session_cents),
     paused: row.paused === true,
     hours: (row.hours as DayHours[]) ?? DEFAULT_HOURS,
     hoursChange: readHoursChange(row.hours_change),
@@ -404,7 +408,7 @@ export async function disconnect() {
 
 export type SettingsPatch = Partial<Pick<Settings,
   "calendarId" | "timezone" | "businessName" | "hourlyRate" | "currency" | "minMinutes" |
-  "bufferMinutes" | "leadHours" | "horizonDays" | "slotStep" | "firstHourFree" | "paused" |
+  "bufferMinutes" | "leadHours" | "horizonDays" | "slotStep" | "firstHourFree" | "firstSessionCents" | "paused" |
   "hours" | "services" | "reviewUrl">>;
 
 /**
@@ -433,6 +437,7 @@ export async function updateSettings(patch: SettingsPatch): Promise<Settings> {
       horizon_days    = COALESCE(${int(p.horizonDays)}::integer, horizon_days),
       slot_step       = COALESCE(${int(p.slotStep)}::integer, slot_step),
       first_hour_free = COALESCE(${p.firstHourFree ?? null}::boolean, first_hour_free),
+      first_session_cents = COALESCE(${p.firstSessionCents == null ? null : firstSessionOf(p.firstSessionCents)}::integer, first_session_cents),
       paused          = COALESCE(${p.paused ?? null}::boolean, paused),
       hours           = COALESCE(${p.hours ? JSON.stringify(p.hours) : null}::jsonb, hours),
       services        = COALESCE(${p.services ? JSON.stringify(p.services) : null}::jsonb, services),

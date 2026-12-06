@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Reveal } from "../Reveal";
 import { formatMoney } from "@/lib/time";
 import { shortDuration } from "@/lib/capacity";
-import { PLANS, planCents, planFullCents, planPieces, sessionLength, sessionPriceCents } from "@/lib/pricing";
+import { PLANS, fillFirst, planCents, planFullCents, planPieces, sessionLength } from "@/lib/pricing";
 import type { Dict } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
 
@@ -18,9 +18,9 @@ import type { Settings } from "@/lib/settings";
  */
 export function Pricing({ t, locale, settings }: { t: Dict; locale: "fr" | "en"; settings: Settings }) {
   const money = (cents: number) => formatMoney(cents, settings.currency, locale);
-  const trial = t.pricing.trial
-    .replace("{min}", shortDuration(sessionLength(settings), locale))
-    .replace("{price}", money(sessionPriceCents(settings)));
+  /* La première séance à son prix ({first}) tant que l'artisan le propose. */
+  const trial = fillFirst((settings.firstHourFree ? t.pricing.trialFirst : t.pricing.trial)
+    .replace("{min}", shortDuration(sessionLength(settings), locale)), settings, locale);
 
   return (
     <section id="tarifs" className="scroll-mt-24 bg-linen-50 py-28 sm:py-36">

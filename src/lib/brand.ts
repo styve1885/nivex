@@ -92,14 +92,27 @@ export const GOOGLE_MAPS_URL = "https://maps.google.com/?cid=5396462017230912861
 export const CANCEL_WINDOW_HOURS = 2;
 
 /**
- * Durée minimale, en minutes, pour que la première heure soit offerte.
- *
- * Sans ce plancher, une première séance d'une heure reviendrait à zéro
- * dollar : le moteur retranche soixante minutes de la durée facturable, et
- * il ne resterait rien. La condition est annoncée au client partout où
- * l'offre est mentionnée ; c'est ici qu'elle est appliquée.
+ * Durée minimale, en minutes, pour qu'une séance ouvre droit au prix de la
+ * première séance (jusqu'au 6 décembre 2026 : à la première heure offerte).
+ * Le tunnel ne vend que la séance de deux heures ; le plancher reste pour
+ * une séance plus courte que l'artisan rallumerait. C'est ici qu'il est
+ * appliqué.
  */
 export const FIRST_FREE_MIN_MINUTES = 120;
+
+/**
+ * Le prix de la première séance d'un nouveau client, par défaut (6 décembre
+ * 2026, décision de l'artisan : 50 $, à la place de la première heure
+ * offerte). Il se règle dans l'onglet Réglages (`first_session_cents`) ; un
+ * texte ne le cite jamais en dur.
+ */
+export const FIRST_SESSION_CENTS = 5000;
+
+/** Le prix de la première séance, ramené entre 0 et 1 000 $, au dollar près. */
+export function firstSessionOf(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.max(0, Math.min(100_000, Math.round(n / 100) * 100)) : FIRST_SESSION_CENTS;
+}
 
 /**
  * La séance la plus courte que la maison vend : deux heures. Il n'existe pas
