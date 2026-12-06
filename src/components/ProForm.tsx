@@ -96,7 +96,7 @@ export function ProForm({ t, locale }: { t: ProFormText; locale: "fr" | "en" }) 
 
       {/* pot de miel, sous un nom que le remplissage automatique ignore */}
       <input type="text" name="nivex_hp" value={hp} onChange={(e) => setHp(e.target.value)}
-        tabIndex={-1} autoComplete="off" aria-hidden="true"
+        tabIndex={-1} readOnly autoComplete="off" aria-hidden="true"
         className="absolute h-0 w-0 overflow-hidden opacity-0" />
 
       {error && (
