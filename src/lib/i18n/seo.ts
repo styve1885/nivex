@@ -24,11 +24,16 @@
  * NIVEX Pro (`pro`, 30 novembre 2026) n'en suit aucune : un autre service,
  * pour les nettoyeurs, dont le titre et la description sont ceux de
  * l'artisan, mot pour mot, ses propres tarifs compris.
+ *
+ * La collecte et livraison (`collecte`, `collecteReserver`, 6 décembre 2026)
+ * non plus : son titre est celui de l'artisan, « … | NIVEX », et sa
+ * description reprend le sous-titre de la page. Les délais ({hours},
+ * {days}) se remplissent depuis les réglages de l'onglet Collectes.
  */
 
 export type SeoPage =
   | "home" | "tarifs" | "montreal" | "presentation" | "reserver" | "abonnement" | "conditions" | "confidentialite"
-  | "reservation" | "subscription" | "notFound" | "optOut" | "pro";
+  | "reservation" | "subscription" | "notFound" | "optOut" | "pro" | "collecte" | "collecteReserver";
 
 type SeoText = {
   title: string;
@@ -40,10 +45,11 @@ type SeoText = {
 export const seoFr: Record<SeoPage, SeoText> = {
   home: {
     title: "NIVEX Repassage à domicile — Montréal et Rive-Sud",
-    /* Dictée par l'artisan, le 13 novembre 2026. */
-    description: "Repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).",
+    /* Dictée par l'artisan, le 13 novembre 2026 ; la collecte et livraison
+       en tête depuis le 6 décembre 2026, à sa demande. */
+    description: "Collecte et livraison ou repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).",
     /* {plan} : le plus bas montant par cycle. */
-    fallback: "NIVEX, repassage à domicile à Montréal et sur la Rive-Sud\u00a0: vos vêtements et votre literie repassés chez vous, sans collecte. Abonnements dès {plan} par cycle.",
+    fallback: "NIVEX, repassage à domicile à Montréal et sur la Rive-Sud, ou collecte et livraison de vos vêtements. Abonnements dès {plan} par cycle, réservation en ligne.",
   },
   tarifs: {
     title: "NIVEX Repassage — Tarifs et abonnements",
@@ -53,7 +59,7 @@ export const seoFr: Record<SeoPage, SeoText> = {
   },
   montreal: {
     title: "NIVEX Repassage à domicile à Montréal",
-    description: "Repassage à domicile à Montréal comme sur la Rive-Sud\u00a0: NIVEX repasse vos vêtements et votre literie chez vous, dans les quartiers de l'île, sans collecte.",
+    description: "Repassage à domicile à Montréal comme sur la Rive-Sud\u00a0: NIVEX repasse vos vêtements et votre literie chez vous, dans tous les quartiers de l'île, à votre heure.",
   },
   presentation: {
     title: "NIVEX Repassage — La présentation en vidéo",
@@ -95,13 +101,21 @@ export const seoFr: Record<SeoPage, SeoText> = {
     title: "Presseur en renfort pour nettoyeurs à Montréal | NIVEX Pro",
     description: "Presseur expérimenté en atelier, le soir et la fin de semaine. 35\u00a0$/h ponctuel, 32\u00a0$/h en contrat. Montréal et Rive-Sud.",
   },
+  collecte: {
+    title: "Collecte et livraison de repassage à Montréal et sur la Rive-Sud | NIVEX",
+    description: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec lavage. Collecte et livraison, Montréal et Rive-Sud.",
+  },
+  collecteReserver: {
+    title: "Réserver une collecte de repassage | NIVEX",
+    description: "Réservez la collecte de vos vêtements\u00a0: repassage professionnel, pliage sur carton, livrés en {hours}, ou en {days} avec lavage. Montréal et Rive-Sud.",
+  },
 };
 
 export const seoEn: Record<SeoPage, SeoText> = {
   home: {
     title: "NIVEX In-Home Ironing — Montreal and South Shore",
-    description: "In-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).",
-    fallback: "NIVEX, in-home ironing in Montreal and on the South Shore: your clothes and bed linen pressed in your home, with no pickup. Subscriptions from {plan} per cycle.",
+    description: "Pickup and delivery or in-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).",
+    fallback: "NIVEX, in-home ironing in Montreal and on the South Shore, or pickup and delivery of your clothes. Subscriptions from {plan} per cycle, all booked online.",
   },
   tarifs: {
     title: "NIVEX In-Home Ironing — Prices and subscriptions",
@@ -109,7 +123,7 @@ export const seoEn: Record<SeoPage, SeoText> = {
   },
   montreal: {
     title: "NIVEX In-Home Ironing in Montreal",
-    description: "In-home ironing in Montreal, just as on the South Shore: NIVEX presses your clothes and bed linen in your home, across the island's neighbourhoods. No pickup.",
+    description: "In-home ironing in Montreal, just as on the South Shore: NIVEX presses your clothes and bed linen in your home, in every one of the island's neighbourhoods.",
   },
   presentation: {
     title: "NIVEX In-Home Ironing — Video introduction",
@@ -150,6 +164,14 @@ export const seoEn: Record<SeoPage, SeoText> = {
   pro: {
     title: "Pressing staff for dry cleaners in Montreal | NIVEX Pro",
     description: "Experienced presser in your plant, evenings and weekends. $35/h on demand, $32/h on contract. Montreal and South Shore.",
+  },
+  collecte: {
+    title: "Ironing pickup and delivery in Montreal and the South Shore | NIVEX",
+    description: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with washing. Pickup and delivery in Montreal and the South Shore.",
+  },
+  collecteReserver: {
+    title: "Book an ironing pickup | NIVEX",
+    description: "Book a pickup for your clothes: professional pressing, folded on card and wrapped, delivered in {hours}, or {days} with washing. Montreal and the South Shore.",
   },
 };
 

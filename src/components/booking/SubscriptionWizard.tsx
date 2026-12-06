@@ -458,7 +458,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
 
             <HeardFromField t={t} id="sub-heard" value={heardFrom} onChange={setHeardFrom}
               referredBy={referredBy} onReferredBy={setReferredBy} />
-            <PartnerCodeField t={t} id="sub-partner-code" value={partnerCode} onChange={setPartnerCode} />
+            <PartnerCodeField t={t.booking.step2} id="sub-partner-code" value={partnerCode} onChange={setPartnerCode} />
 
             {/* pot de miel. Son nom ne doit rien évoquer au remplissage automatique
                 des navigateurs (« company » leur fait penser à l'entreprise du client) :

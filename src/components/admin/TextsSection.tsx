@@ -68,7 +68,7 @@ function writeSign(on: boolean) {
 /** Le texte qui partira : le message, et la signature sur sa propre ligne. */
 function outgoingText(draft: string, sign: boolean): string {
   const text = draft.trim();
-  return text && sign ? `${text}\n${SMS_SIGNATURE}` : text;
+  return text && sign ? `${text}\n${SMS_SIGNATURE.fr}` : text;
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -333,7 +333,7 @@ export function TextsSection({ timezone }: { timezone: string }) {
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[0.78rem] text-ink-500">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={sign} onChange={(e) => writeSign(e.target.checked)} className="h-4 w-4 accent-[#866836]" />
-                    Signer « {SMS_SIGNATURE} »
+                    Signer « {SMS_SIGNATURE.fr} »
                   </label>
                   <span aria-live="polite" className={tooLong ? "text-[#8E332C]" : ""}>
                     {outgoing.length > 0 && <>

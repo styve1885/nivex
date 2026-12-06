@@ -35,6 +35,12 @@ export const BOOKINGS_RETENTION_YEARS = 3;
  * suit la règle des rendez-vous : trois ans.
  */
 export const INVOICES_RETENTION_YEARS = 6;
+/**
+ * Les photos de défauts d'une collecte (6 décembre 2026) : 90 jours après la
+ * livraison, ou l'annulation, le temps d'une réclamation. La commande, elle,
+ * suit la règle des rendez-vous : anonymisée trois ans après la livraison.
+ */
+export const PICKUP_PHOTOS_RETENTION_DAYS = 90;
 
 /** Le début d'un courriel anonymisé. Aucune adresse réelle ne commence ainsi. */
 const ERASED = "efface:";
@@ -58,6 +64,7 @@ type Row = Record<string, unknown>;
 /** Ce que la purge a fait, pour le journal. */
 export type Purged = {
   events: number; messages: number; visits: number; subscriptions: number; bookings: number; invoices: number; partnerClients: number;
+  pickups: number; pickupPhotos: number;
 };
 
 export async function purgeExpired(): Promise<Purged> {
@@ -124,6 +131,31 @@ export async function purgeExpired(): Promise<Purged> {
       WHERE x.id = r.id`;
   }
 
+  /* Les collectes : les photos de défauts à 90 jours, la commande anonymisée
+     à trois ans, comme un rendez-vous. Restent les dates, la zone, les pièces
+     et les montants. */
+  const pickupPhotos = count(await q`
+    WITH d AS (
+      DELETE FROM nivex_pickup_photos f USING nivex_pickups p
+      WHERE f.pickup_id = p.id
+        AND coalesce(p.delivered_at, p.cancelled_at) < now() - make_interval(days => ${PICKUP_PHOTOS_RETENTION_DAYS})
+      RETURNING 1
+    ) SELECT count(*)::int AS n FROM d`.catch(() => [{ n: 0 }]));
+  const pickupRows = (await q`
+    SELECT id, client_email FROM nivex_pickups
+    WHERE client_email NOT LIKE ${`${ERASED}%`}
+      AND greatest(delivery_end, pickup_end) < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS})
+    LIMIT 2000`.catch(() => [])) as Row[];
+  if (pickupRows.length > 0) {
+    const list = pickupRows.map((r) => ({ id: r.id as string, erased: erasedEmail(String(r.client_email)) }));
+    await q`
+      UPDATE nivex_pickups x SET
+        client_name = ${ERASED_NAME}, client_email = r.erased, client_phone = '',
+        address = '', dropoff_note = NULL, comment = NULL, defects = NULL
+      FROM jsonb_to_recordset(${JSON.stringify(list)}::jsonb) AS r(id uuid, erased text)
+      WHERE x.id = r.id`;
+  }
+
   /* Les factures : une facture de 2026 se garde jusqu'au 31 décembre 2032. */
   const invoices = count(await q`
     WITH d AS (
@@ -144,6 +176,7 @@ export async function purgeExpired(): Promise<Purged> {
       AND l.created_at < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS})
       AND NOT EXISTS (SELECT 1 FROM nivex_bookings b WHERE lower(b.client_email) = lower(l.client_email))
       AND NOT EXISTS (SELECT 1 FROM nivex_subscriptions s WHERE lower(s.client_email) = lower(l.client_email))
+      AND NOT EXISTS (SELECT 1 FROM nivex_pickups c WHERE lower(c.client_email) = lower(l.client_email))
     LIMIT 2000`.catch(() => [])) as Row[];
   if (links.length > 0) {
     const list = links.map((r) => ({ id: r.id as string, erased: erasedEmail(String(r.client_email)) }));
@@ -153,7 +186,10 @@ export async function purgeExpired(): Promise<Purged> {
       WHERE x.id = r.id`;
   }
 
-  return { events, messages, visits, subscriptions: subs.length, bookings: rows.length, invoices, partnerClients: links.length };
+  return {
+    events, messages, visits, subscriptions: subs.length, bookings: rows.length, invoices, partnerClients: links.length,
+    pickups: pickupRows.length, pickupPhotos,
+  };
 }
 
 /**
@@ -172,12 +208,30 @@ export async function purgeCalendarCopies(): Promise<number> {
   if (!at) return 0;
   const { calendarId } = await getSettingsStrict();
   const q = sql();
+  /* Les tournées d'une collecte anonymisée. */
+  let removed = 0;
+  const legs = (await q`
+    SELECT id, google_pickup_event, google_delivery_event FROM nivex_pickups
+    WHERE client_email LIKE ${`${ERASED}%`} AND (google_pickup_event IS NOT NULL OR google_delivery_event IS NOT NULL)
+    LIMIT 200`.catch(() => [])) as Row[];
+  for (const r of legs) {
+    try {
+      for (const ev of [r.google_pickup_event, r.google_delivery_event]) {
+        if (ev) await deleteEvent(at, calendarId, String(ev), { notify: false });
+      }
+      await q`UPDATE nivex_pickups SET google_pickup_event = NULL, google_delivery_event = NULL WHERE id = ${r.id as string}`;
+      removed++;
+    } catch {
+      /* Le lendemain. */
+    }
+  }
+
   const rows = (await q`
     SELECT id, google_event_id, google_series_id FROM nivex_bookings
     WHERE client_email LIKE ${`${ERASED}%`}
       AND (google_event_id IS NOT NULL OR google_series_id IS NOT NULL)
     LIMIT 200`) as Row[];
-  if (rows.length === 0) return 0;
+  if (rows.length === 0) return removed;
 
   const master = (r: Row) => (r.google_series_id ? String(r.google_series_id) : null);
   const targets = [...new Set(rows.map((r) => master(r) ?? String(r.google_event_id)))];
@@ -195,5 +249,5 @@ export async function purgeCalendarCopies(): Promise<number> {
   if (cleared.length > 0) {
     await q`UPDATE nivex_bookings SET google_event_id = NULL, google_series_id = NULL WHERE id = ANY(${cleared}::uuid[])`;
   }
-  return gone.size;
+  return gone.size + removed;
 }

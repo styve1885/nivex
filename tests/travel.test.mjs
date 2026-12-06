@@ -23,7 +23,7 @@ const { openingLine, openDays } = await import("../src/components/home/opening-l
 const { readZonePolicy, FALLBACK_SETTINGS, UNREAD_SETTINGS, adminHours } = await import("../src/lib/settings.ts");
 const {
   phoneSchema, pageDescription, localBusinessJsonLd, websiteJsonLd, faqJsonLd, jsonLdHtml, BUSINESS_NAME,
-  presentationVideoJsonLd,
+  presentationVideoJsonLd, delayFill, pickupServiceJsonLd,
 } = await import("../src/lib/seo.ts");
 const { seoFr, seoEn, seoAdmin, getSeo } = await import("../src/lib/i18n/seo.ts");
 const { llmsText, llmsFullText } = await import("../src/lib/llms.ts");
@@ -54,6 +54,9 @@ const { ownerNotification, clientConfirmation } = await import("../src/lib/email
 const { fr } = await import("../src/lib/i18n/fr.ts");
 const { en } = await import("../src/lib/i18n/en.ts");
 const { proFr, proEn } = await import("../src/lib/i18n/pro.ts");
+const { DEFAULT_PICKUP_CONFIG } = await import("../src/lib/pickup-shared.ts");
+/* Les pages dont le titre est celui de l'artisan, hors des règles des autres. */
+const OWN_TITLES = ["pro", "collecte", "collecteReserver"];
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
@@ -566,8 +569,9 @@ test("chaque page a son titre, qui commence par le nom de la maison, dans chaque
   assert.equal(seoFr.home.title, "NIVEX Repassage à domicile — Montréal et Rive-Sud");
   assert.equal(seoEn.home.title, "NIVEX In-Home Ironing — Montreal and South Shore");
   assert.deepEqual(Object.keys(seoEn), Object.keys(seoFr), "le français a son anglais");
-  /* NIVEX Pro, pour les nettoyeurs, a le titre de l'artisan, mot pour mot. */
-  const home = (o) => Object.entries(o).filter(([k]) => k !== "pro").map(([, v]) => v);
+  /* NIVEX Pro, pour les nettoyeurs, et la collecte et livraison ont le titre
+     de l'artisan, mot pour mot. */
+  const home = (o) => Object.entries(o).filter(([k]) => !OWN_TITLES.includes(k)).map(([, v]) => v);
   for (const v of home(seoFr)) assert.ok(v.title.startsWith("NIVEX Repassage"), v.title);
   for (const v of home(seoEn)) assert.ok(v.title.startsWith("NIVEX In-Home Ironing"), v.title);
   for (const t of [seoAdmin.title, seoAdmin.login]) assert.ok(t.startsWith("NIVEX Repassage"), t);
@@ -587,7 +591,7 @@ const sansOutremont = (s) => {
 test("chaque description tient en 150 à 160 caractères et nomme le service, Montréal et la Rive-Sud", () => {
   const reglages = [FALLBACK_SETTINGS, { ...FALLBACK_SETTINGS, hourlyRate: 6000 }, { ...FALLBACK_SETTINGS, hourlyRate: 5000 }];
   for (const s of reglages) {
-    for (const page of Object.keys(seoFr).filter((k) => k !== "pro")) {
+    for (const page of Object.keys(seoFr).filter((k) => !OWN_TITLES.includes(k))) {
       /* L'accueil : la description dictée par l'artisan, plus courte, puis
          celle d'avant, qui la remplace si un quartier nommé est refusé et
          suit, elle, la règle. */
@@ -597,7 +601,8 @@ test("chaque description tient en 150 à 160 caractères et nomme le service, Mo
         const en_ = pageDescription(page, "en", r);
         const dictee = page === "home" && r === s;
         for (const d of [fr_, en_]) {
-          assert.ok(dictee ? d.length >= 120 && d.length <= 160 : d.length >= 150 && d.length <= 160,
+          /* La dictée gagne la collecte en tête le 6 décembre 2026. */
+          assert.ok(dictee ? d.length >= 120 && d.length <= 170 : d.length >= 150 && d.length <= 160,
             `${page} (${s.hourlyRate}) : ${d.length} caractères — ${d}`);
           assert.doesNotMatch(d, /[{}!]/, d);
         }
@@ -609,6 +614,25 @@ test("chaque description tient en 150 à 160 caractères et nomme le service, Mo
     }
   }
   assert.equal(pageDescription("home", "fr", FALLBACK_SETTINGS).length, flat(pageDescription("home", "fr", FALLBACK_SETTINGS)).length);
+});
+
+test("la collecte et livraison : les titres de l'artisan, la description reprend le sous-titre, délais remplis", () => {
+  assert.equal(seoFr.collecte.title, "Collecte et livraison de repassage à Montréal et sur la Rive-Sud | NIVEX");
+  assert.equal(seoEn.collecte.title, "Ironing pickup and delivery in Montreal and the South Shore | NIVEX");
+  for (const lang of ["fr", "en"]) {
+    for (const page of ["collecte", "collecteReserver"]) {
+      for (const c of [DEFAULT_PICKUP_CONFIG, { ...DEFAULT_PICKUP_CONFIG, readyHours: 48, washDays: 4 }]) {
+        const d = flat(pageDescription(page, lang, undefined, delayFill(c, lang)));
+        assert.ok(d.length >= 140 && d.length <= 165, `${page} ${lang} : ${d.length} — ${d}`);
+        assert.doesNotMatch(d, /[{}!]/, d);
+        assert.ok(d.includes(String(c.readyHours)) && d.includes(String(c.washDays)), d);
+      }
+    }
+  }
+  assert.ok(flat(pageDescription("collecte", "fr", undefined, delayFill(DEFAULT_PICKUP_CONFIG, "fr")))
+    .startsWith("Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en 24 heures, ou en 3 jours avec lavage."));
+  assert.ok(pageDescription("home", "fr").startsWith("Collecte et livraison"), "l'accueil nomme la collecte");
+  assert.ok(pageDescription("home", "en").startsWith("Pickup and delivery"));
 });
 
 test("NIVEX Pro : le titre et la description de l'artisan, mot pour mot, dans les deux langues", () => {
@@ -625,31 +649,31 @@ test("NIVEX Pro : le titre et la description de l'artisan, mot pour mot, dans le
 });
 
 /* Le texte de la page NIVEX Pro, tel que l'artisan l'a donné le 30 novembre
-   2026 : la page le rend mot pour mot (les tarifs en cartes : « libellé :
-   valeur »). */
+   2026, mis au « nous » de la maison le 6 décembre 2026 : la page le rend mot
+   pour mot (les tarifs en cartes : « libellé : valeur »). */
 const PRO_TEXT = {
   fr: `NIVEX Pro · Pressage en atelier pour les nettoyeurs
 Un presseur expérimenté, quand votre volume déborde.
-Je viens dans votre atelier le soir et la fin de semaine pour absorber vos surplus : fêtes, ouverture d'un comptoir, absence d'un employé. Vous payez seulement les heures dont vous avez besoin, sans embauche ni charges sociales.
-Pourquoi faire appel à moi
-Six ans d'expérience en nettoyage à sec : je connais vos machines, vos tissus et vos standards.
-Chemises, complets, pantalons, robes, linge de maison : je suis efficace dès la première heure.
+Nous venons dans votre atelier le soir et la fin de semaine pour absorber vos surplus : fêtes, ouverture d'un comptoir, absence d'un employé. Vous payez seulement les heures dont vous avez besoin, sans embauche ni charges sociales.
+Pourquoi faire appel à nous
+Six ans d'expérience en nettoyage à sec : nous connaissons vos machines, vos tissus et vos standards.
+Chemises, complets, pantalons, robes, linge de maison : nous sommes efficaces dès la première heure.
 Une facture NIVEX chaque semaine, simple à comptabiliser.
-Je travaille pour vous, jamais auprès de vos clients : je ne sollicite aucun client de votre commerce.
+Nous travaillons pour vous, jamais auprès de vos clients : nous ne sollicitons aucun client de votre commerce.
 Tarifs
 Besoin ponctuel : 35 $ de l'heure, visite de 4 heures minimum.
 Contrat : 32 $ de l'heure, à partir de 10 heures garanties par semaine.
 Disponibilités
 Le soir en semaine et la fin de semaine, selon vos besoins.
 Les horaires sont fixés avec chaque atelier, d'un commun accord.
-Idéalement 48 heures à l'avance ; je fais mon possible pour les urgences.
+Idéalement 48 heures à l'avance ; nous faisons notre possible pour les urgences.
 Comment ça marche
-Vous m'appelez ou m'écrivez avec votre besoin : volume, jours, type de pièces.
-Je viens visiter votre atelier une première fois, sans frais.
-On fixe les visites, et je vous facture chaque semaine.
+Vous nous appelez ou nous écrivez avec votre besoin : volume, jours, type de pièces.
+Nous venons visiter votre atelier une première fois, sans frais.
+Nous fixons les visites, et nous vous facturons chaque semaine.
 Questions fréquentes
 Utilisez-vous votre propre matériel ?
-En atelier, je travaille avec vos presses et vos tables, pour respecter vos standards de finition.
+En atelier, nous travaillons avec vos presses et vos tables, pour respecter vos standards de finition.
 Et si mon besoin baisse en janvier ?
 Le service est flexible : en ponctuel, vous ne réservez que les heures nécessaires.
 Où vous déplacez-vous ?
@@ -658,26 +682,26 @@ Parlons de votre besoin
 450-367-6231 · contact@nivexrepassage.ca`,
   en: `NIVEX Pro · In-plant pressing for dry cleaners
 An experienced presser, when your volume overflows.
-I come to your plant in the evening and on weekends to handle your overflow: the holidays, a new counter opening, a staff absence. You only pay for the hours you need, with no hiring and no payroll costs.
-Why work with me
-Six years of dry-cleaning experience: I know your equipment, your fabrics and your standards.
-Shirts, suits, trousers, dresses, household linen: I am efficient from the very first hour.
+We come to your plant in the evening and on weekends to handle your overflow: the holidays, a new counter opening, a staff absence. You only pay for the hours you need, with no hiring and no payroll costs.
+Why work with us
+Six years of dry-cleaning experience: we know your equipment, your fabrics and your standards.
+Shirts, suits, trousers, dresses, household linen: we are efficient from the very first hour.
 One NIVEX invoice per week, easy to process.
-I work for you, never with your customers: I never solicit any of your clients.
+We work for you, never with your customers: we never solicit any of your clients.
 Rates
 On-demand: $35 per hour, 4-hour minimum per visit.
 Contract: $32 per hour, with at least 10 guaranteed hours per week.
 Availability
 Weekday evenings and weekends, based on your needs.
 Schedules are set with each plant, by mutual agreement.
-Ideally 48 hours in advance; I do my best for urgent needs.
+Ideally 48 hours in advance; we do our best for urgent needs.
 How it works
-Call or write to me with your needs: volume, days, type of garments.
-I visit your plant once, free of charge.
-We set the visits, and I invoice you every week.
+Call or write to us with your needs: volume, days, type of garments.
+We visit your plant once, free of charge.
+We set the visits, and we invoice you every week.
 FAQ
 Do you use your own equipment?
-In your plant, I work with your presses and tables, to match your finishing standards.
+In your plant, we work with your presses and tables, to match your finishing standards.
 What if my needs drop in January?
 The service is flexible: on demand, you only book the hours you need.
 Where do you work?
@@ -701,8 +725,8 @@ test("NIVEX Pro : la page dit le texte de l'artisan, mot pour mot, en français 
     assert.deepEqual(lines.map(flat), PRO_TEXT[lang].split("\n"), lang);
     assert.equal(p.contact.phoneHref, "tel:+14503676231");
   }
-  assert.equal(flat(proFr.form.success), "Merci, je vous rappelle dans les 24 heures.");
-  assert.equal(proEn.form.success, "Thank you, I will call you back within 24 hours.");
+  assert.equal(flat(proFr.form.success), "Merci, nous vous rappelons dans les 24 heures.");
+  assert.equal(proEn.form.success, "Thank you, we will call you back within 24 hours.");
   assert.equal(fr.footer.pro, "Pour les nettoyeurs");
   assert.equal(en.footer.pro, "For dry cleaners");
   for (const p of [proFr, proEn]) assert.doesNotMatch(JSON.stringify(p), /!/);
@@ -710,9 +734,9 @@ test("NIVEX Pro : la page dit le texte de l'artisan, mot pour mot, en français 
 
 test("la description de l'accueil : celle de l'artisan, mot pour mot, tant que la réservation accepte ses quartiers", () => {
   assert.equal(flat(pageDescription("home", "fr", FALLBACK_SETTINGS)),
-    "Repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).");
+    "Collecte et livraison ou repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).");
   assert.equal(pageDescription("home", "en", FALLBACK_SETTINGS),
-    "In-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).");
+    "Pickup and delivery or in-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).");
   /* Chaque quartier qu'elle nomme est l'un de ceux de la liste, que la garde surveille. */
   assert.equal(DESCRIPTION_AREAS.length, 7);
   for (const key of DESCRIPTION_AREAS) {
@@ -725,14 +749,14 @@ test("la description de l'accueil : celle de l'artisan, mot pour mot, tant que l
   assert.equal(descriptionAreasServed(sansOutremont(FALLBACK_SETTINGS).zonePolicy), false);
   /* Un quartier refusé : l'ancienne, sans quartier, avec son prix. Sans
      réglages, le texte tel quel. */
-  assert.match(flat(pageDescription("home", "fr", sansOutremont(FALLBACK_SETTINGS))), /^NIVEX, repassage à domicile à Montréal et sur la Rive-Sud : /);
+  assert.match(flat(pageDescription("home", "fr", sansOutremont(FALLBACK_SETTINGS))), /^NIVEX, repassage à domicile à Montréal et sur la Rive-Sud, ou collecte et livraison/);
   assert.equal(pageDescription("home", "fr"), seoFr.home.description);
 });
 
 test("les descriptions disent les prix de la page, tirés des réglages", () => {
   /* L'accueil ne cite un prix que dans sa description de repli. */
-  assert.match(flat(pageDescription("home", "fr", sansOutremont(FALLBACK_SETTINGS))), /Abonnements dès 100 \$ par cycle\.$/);
-  assert.match(pageDescription("home", "en", sansOutremont(FALLBACK_SETTINGS)), /Subscriptions from \$100 per cycle\.$/);
+  assert.match(flat(pageDescription("home", "fr", sansOutremont(FALLBACK_SETTINGS))), /Abonnements dès 100 \$ par cycle, réservation en ligne\.$/);
+  assert.match(pageDescription("home", "en", sansOutremont(FALLBACK_SETTINGS)), /Subscriptions from \$100 per cycle, all booked online\.$/);
   assert.match(flat(pageDescription("tarifs", "fr", FALLBACK_SETTINGS)),
     /abonnements de 100 \$ à 600 \$ par cycle, séance de 2 heures à 110 \$, prix des pièces à l'unité\.$/);
   assert.match(pageDescription("tarifs", "en", FALLBACK_SETTINGS), /from \$100 to \$600 per cycle, a session of 2 hours for \$110, and single pieces\.$/);
@@ -832,8 +856,12 @@ test("la fiche : le catalogue des cinq abonnements et de la séance d'essai, cha
   assert.doesNotMatch(JSON.stringify(ld), /Product|AggregateOffer|Zone C|165/);
   assert.deepEqual(reste.slice(0, 5).map((x) => x.itemOffered.name),
     ["Chemises", "Complets et vestons", "Robes et pièces délicates", "Uniformes scolaires et de travail", "Draps et linge de maison"]);
-  const route = reste.slice(5);
+  const route = reste.slice(5, -1);
   assert.deepEqual(route.map((x) => x.name), ["Frais de déplacement · Zone A", "Frais de déplacement · Zone B"]);
+  /* La collecte et livraison, en dernier : sa page porte le détail. */
+  const collecte = reste[reste.length - 1];
+  assert.equal(collecte.itemOffered.name, "Collecte et livraison de repassage");
+  assert.equal(collecte.url, `${siteOrigin()}/fr/collecte`);
   assert.equal(route[0].price, 0, "la zone A ne facture rien");
   assert.equal(route[0].areaServed.length, 22);
   assert.ok(route[0].areaServed.some((x) => x.name === "Verdun" && x.address.addressLocality === "Montréal"), "Montréal en zone A");
@@ -1087,7 +1115,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   assert.equal(readFileSync(`public/${INDEXNOW_KEY}.txt`, "utf8"), INDEXNOW_KEY, "le fichier ne contient que la clé");
   const urls = currentStamps().map((x) => x.url);
   assert.equal(urls.length, PUBLIC_PAGES.length * 2);
-  assert.equal(urls.length, 14, "sept pages (NIVEX Pro comprise), deux langues");
+  assert.equal(urls.length, 16, "huit pages (NIVEX Pro et la collecte comprises), deux langues");
   assert.ok(urls.every((u) => u.startsWith("https://www.nivexrepassage.ca/")), "jamais d'adresse sans www");
   assert.ok(!urls.some((u) => /reserver|abonnement/.test(u)));
   assert.deepEqual(indexNowBody(urls.slice(0, 2)), {
@@ -1098,7 +1126,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   });
   assert.equal(keyLocation(), `https://www.nivexrepassage.ca/${INDEXNOW_KEY}.txt`);
   const now = currentStamps();
-  assert.equal(changedStamps(now, new Map()).length, 14, "tout part au premier envoi");
+  assert.equal(changedStamps(now, new Map()).length, 16, "tout part au premier envoi");
   const sent = new Map(now.map((x) => [x.url, x.updated]));
   assert.deepEqual(changedStamps(now, sent), [], "un déploiement qui n'avance aucune date n'envoie rien");
   sent.set(now[1].url, "2026-01-01");
@@ -1106,7 +1134,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   sent.set(now[1].url, now[1].updated);
   const apresAdmin = currentStamps(SITE_URL, PLUS_TARD);
   assert.ok(apresAdmin.every((x) => x.updated === PLUS_TARD), "un tarif changé depuis l'admin date toutes les pages");
-  assert.equal(changedStamps(apresAdmin, sent).length, 14, "et les renvoie toutes, une fois");
+  assert.equal(changedStamps(apresAdmin, sent).length, 16, "et les renvoie toutes, une fois");
   const wf = readFileSync(".github/workflows/indexnow.yml", "utf8");
   assert.match(wf, /deployment_status/);
   assert.match(wf, /startsWith\(github\.event\.deployment\.environment, 'Production'\)/);
@@ -1296,7 +1324,11 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
   const txt = flat(llmsText({ ...FALLBACK_SETTINGS, zonePolicy: P }));
   for (const bit of [
     "# NIVEX Repassage à domicile",
-    "> Repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).",
+    "> Collecte et livraison ou repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).",
+    /* La collecte et livraison, depuis les réglages de l'onglet Collectes. */
+    "## Collecte et livraison\n\nNous ramassons, nous repassons, nous vous rapportons. Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en 24 heures, ou en 3 jours avec lavage.",
+    "- Zone A : 8 $", "- Zone B : 20 $", "- Gratuites dès 100 $ de commande.", "/fr/collecte)",
+    "## Pickup and delivery\n\nWe pick up, we press, we bring it back.", "- Free from $100 per order.",
     "## Zones desservies\n\nÀ Montréal : centre-ville, Vieux-Montréal, Griffintown, L'Île-des-Sœurs, Westmount, Outremont, Ville de Mont-Royal et Verdun ; "
       + "sur la Rive-Sud : Saint-Lambert, Brossard et Longueuil (dont le Vieux-Longueuil). Votre secteur n'y est pas ? Écrivez-nous : nous vous répondons rapidement.\n\n"
       + "Secteurs desservis : Saint-Lambert",
@@ -1308,7 +1340,7 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
     "- Téléphone : +1 450 367 6231", "- Courriel : contact@nivexrepassage.ca",
     "/fr/tarifs)", "/fr/montreal)", "/fr/reserver)", "/fr/abonnement)", "/llms-full.txt)",
     "# NIVEX In-Home Ironing",
-    "> In-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).",
+    "> Pickup and delivery or in-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).",
     "## Areas served\n\nIn Montreal: Downtown, Old Montreal, Griffintown, Nuns' Island, Westmount, Outremont, Town of Mount Royal and Verdun; "
       + "on the South Shore: Saint-Lambert, Brossard and Longueuil (including Old Longueuil). Your area isn't listed? Write to us: we reply quickly.\n\n"
       + "Areas served: Saint-Lambert",
@@ -1316,9 +1348,9 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
     "For a first try: a session of 2 hours, $110.", "- Phone: +1 450 367 6231", "/en/tarifs)",
     "- Horaire : 7 h – 22 h, du lundi au samedi", "- Hours: 7 am – 10 pm, Monday to Saturday",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
-  /* Deux langues, l'horaire, la présentation en vidéo et la liste de
-     quartiers compris : moins de 5 Ko. */
-  assert.ok(txt.length < 5000, `la version courte reste courte : ${txt.length}`);
+  /* Deux langues, l'horaire, la présentation en vidéo, la liste de quartiers
+     et la collecte compris : moins de 6 Ko. */
+  assert.ok(txt.length < 6000, `la version courte reste courte : ${txt.length}`);
   assert.doesNotMatch(txt, /###|Zone C|\{|!|Découverte|velours|Corduroy/);
   assert.doesNotMatch(txt, /Confort|Comfort|Exécutif|Executive|Grande Famille|Large Family/, "plus aucun ancien nom");
 });
@@ -1353,7 +1385,12 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
     "### Do you come to my neighbourhood?\n\nIn Montreal: Downtown,",
     "No travel fees in Montreal.", "### Subscriptions in Zone B, per cycle", "- VIP: $400 + $60 travel, i.e. 4 visits × $15",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
-  assert.equal((txt.match(/^### /gm) ?? []).length, 16, "sept questions et une zone payante par langue");
+  /* Par langue : sept questions, une zone payante, et la collecte (prix, refus, conditions). */
+  assert.equal((txt.match(/^### /gm) ?? []).length, 22, "sept questions, une zone payante et trois rubriques de collecte par langue");
+  for (const bit of ["### Les prix\n\nÀ la pièce, sans taxe.", "- Chemise : 5 $ (lavage : + 1,50 $)", "### Ce que nous ne prenons pas",
+    "- En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.", "### Terms"]) {
+    assert.ok(txt.includes(bit), `« ${bit} » manquant`);
+  }
   assert.doesNotMatch(txt, /Zone C|réduits de|reduced by/);
   assert.doesNotMatch(txt, /\{|!|Découverte|Grand Foyer|Douce Nuit|Prolongation|velours|Corduroy/);
   assert.doesNotMatch(txt, /Confort|Comfort|Exécutif|Executive|Grande Famille|Large Family/, "plus aucun ancien nom");

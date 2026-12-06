@@ -1,5 +1,6 @@
 import { getSettingsStrict } from "@/lib/settings";
 import { llmsText } from "@/lib/llms";
+import { getPickupConfig } from "@/lib/pickups";
 
 /**
  * /llms.txt : la maison résumée pour les assistants qui le cherchent — le
@@ -15,8 +16,8 @@ import { llmsText } from "@/lib/llms";
 export const revalidate = 300;
 
 export async function GET() {
-  const s = await getSettingsStrict();
-  return new Response(llmsText(s), {
+  const [s, pickup] = await Promise.all([getSettingsStrict(), getPickupConfig()]);
+  return new Response(llmsText(s, pickup), {
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
 }

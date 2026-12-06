@@ -98,7 +98,7 @@ export type AdminInvoice = {
   id: string;
   number: string | null;
   status: "draft" | "issued" | "sent" | "paid" | "cancelled";
-  kind: "pro" | "home" | "subscription";
+  kind: "pro" | "home" | "subscription" | "pickup";
   name: string;
   email: string;
   issueDate: string | null;
@@ -115,6 +115,8 @@ export type AdminInvoice = {
   subCycle: number | null;
   proClientId: string | null;
   proSessionIds: string[];
+  /** La collecte facturée (6 décembre 2026). */
+  pickupId: string | null;
 };
 
 /** Les factures et leurs réglages (1er décembre 2026). */

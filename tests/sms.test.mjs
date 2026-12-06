@@ -217,11 +217,11 @@ await test("le jour et l'heure se disent comme à l'oral : « mardi 20 octobre �
   assert.equal(smsTime(fromWall({ year: 2026, month: 10, day: 20, hour: 9, minute: 30 }, TZ), TZ, "en"), "9:30 a.m.");
 });
 
-await test("les deux textos de la séance suivent les modèles de la maison, signés Styve", () => {
-  assert.equal(SMS_SIGNATURE, "Styve");
-  assert.equal(confirmed, "NIVEX - Votre séance est confirmée le mardi 20 octobre, de 14 h à 16 h. Pensez à préparer votre planche à repasser. Répondez STOP pour ne plus recevoir de textos. Styve");
-  assert.equal(SMS.reminder("fr", day, "14 h", false, null), "NIVEX - Rappel : demain mardi 20 octobre, j'arrive à 14 h. À demain. Styve");
-  assert.equal(confirmedEn, "NIVEX - Your session is confirmed for Tuesday, October 20, from 2 p.m. to 4 p.m. Please have your ironing board ready. Reply STOP to opt out. Styve");
+await test("les deux textos de la séance suivent les modèles de la maison, signés de l'équipe", () => {
+  assert.deepEqual(SMS_SIGNATURE, { fr: "L'équipe NIVEX", en: "The NIVEX team" });
+  assert.equal(confirmed, "NIVEX - Votre séance est confirmée le mardi 20 octobre, de 14 h à 16 h. Pensez à préparer votre planche à repasser. Répondez STOP pour ne plus recevoir de textos. L'équipe NIVEX");
+  assert.equal(SMS.reminder("fr", day, "14 h", false, null), "NIVEX - Rappel : demain mardi 20 octobre, nous arrivons à 14 h. À demain. L'équipe NIVEX");
+  assert.equal(confirmedEn, "NIVEX - Your session is confirmed for Tuesday, October 20, from 2 p.m. to 4 p.m. Please have your ironing board ready. Reply STOP to opt out. The NIVEX team");
   /* Aucun tiret cadratin : il ferait passer le texto en Unicode. */
   for (const m of [confirmed, confirmedEn, SMS.reminder("fr", day, "14 h", false, null)]) {
     assert.ok(!m.includes("—"), m);
@@ -247,8 +247,8 @@ await test("le texto de deux heures avant n'existe plus, et rien ne programme un
 });
 
 await test("les confirmations disent comment ne plus recevoir de textos, les autres non", () => {
-  assert.match(confirmed, /Répondez STOP pour ne plus recevoir de textos\. Styve$/);
-  assert.match(confirmedEn, /Reply STOP to opt out\. Styve$/);
+  assert.match(confirmed, /Répondez STOP pour ne plus recevoir de textos\. L'équipe NIVEX$/);
+  assert.match(confirmedEn, /Reply STOP to opt out\. The NIVEX team$/);
   assert.match(SMS.subscriptionConfirmed("fr", "VIP", when, "chaque semaine", "https://x"), /Répondez STOP/);
   assert.match(SMS.subscriptionConfirmed("en", "VIP", when, "every week", "https://x"), /Reply STOP/);
   assert.ok(!/STOP/.test(SMS.reminder("fr", day, "14 h", false, null)));
@@ -283,10 +283,10 @@ await test("les textos de l'artisan tiennent dans l'alphabet des textos, en une 
 
 await test("le rappel donne l'heure d'arrivée, et le paiement seulement quand il est dû", () => {
   const due = flat(SMS.reminder("fr", day, "13 h 45", false, "400 $"));
-  assert.equal(due, "NIVEX - Rappel : demain mardi 20 octobre, j'arrive à 13 h 45. Paiement du cycle à cette visite : 400 $. À demain. Styve");
+  assert.equal(due, "NIVEX - Rappel : demain mardi 20 octobre, nous arrivons à 13 h 45. Paiement du cycle à cette visite : 400 $. À demain. L'équipe NIVEX");
   assert.ok(!/Paiement/.test(SMS.reminder("fr", day, "14 h", false, null)));
-  assert.match(SMS.reminder("fr", day, "14 h", true, null), /aujourd'hui mardi 20 octobre, j'arrive à 14 h\. À tout à l'heure\. Styve$/);
-  assert.match(SMS.reminder("en", "Tuesday, October 20", "2 p.m.", true, null), /^NIVEX - Reminder: today, Tuesday, October 20, I arrive at 2 p\.m\. See you soon\. Styve$/);
+  assert.match(SMS.reminder("fr", day, "14 h", true, null), /aujourd'hui mardi 20 octobre, nous arrivons à 14 h\. À tout à l'heure\. L'équipe NIVEX$/);
+  assert.match(SMS.reminder("en", "Tuesday, October 20", "2 p.m.", true, null), /^NIVEX - Reminder: today, Tuesday, October 20, we arrive at 2 p\.m\. See you soon\. The NIVEX team$/);
 });
 
 await test("aucun point d'exclamation, et chaque texto signé NIVEX", () => {
@@ -354,11 +354,11 @@ await test("la planche à repasser : la ligne du client, et « à contacter » d
   assert.match(confirmedEn, / Please have your ironing board ready\. /);
   assert.ok(!/Vous n'avez que la planche/.test(confirmed), "une seule phrase sur la planche");
   assert.equal(SMS.reminder("fr", day, "14 h", false, null, true),
-    "NIVEX - Rappel : demain mardi 20 octobre, j'arrive à 14 h. Pensez à préparer votre planche à repasser. À demain. Styve");
+    "NIVEX - Rappel : demain mardi 20 octobre, nous arrivons à 14 h. Pensez à préparer votre planche à repasser. À demain. L'équipe NIVEX");
   assert.equal(SMS.reminder("en", "Tuesday, October 20", "2 p.m.", true, null, true),
-    "NIVEX - Reminder: today, Tuesday, October 20, I arrive at 2 p.m. Please have your ironing board ready. See you soon. Styve");
+    "NIVEX - Reminder: today, Tuesday, October 20, we arrive at 2 p.m. Please have your ironing board ready. See you soon. The NIVEX team");
   assert.equal(SMS.reminder("fr", day, "14 h", false, "400 $"),
-    "NIVEX - Rappel : demain mardi 20 octobre, j'arrive à 14 h. Paiement du cycle à cette visite : 400 $. À demain. Styve",
+    "NIVEX - Rappel : demain mardi 20 octobre, nous arrivons à 14 h. Paiement du cycle à cette visite : 400 $. À demain. L'équipe NIVEX",
     "le rappel d'un abonné ne change pas");
   /* L'avis de l'artisan dit la réponse, et « à contacter » pour Non et Pas sûr. */
   assert.match(SMS.owner.newBooking("Marie", "mardi 20 octobre à 14 h 00", "Brossard", "yes"), /Brossard\. Planche : oui\.$/);

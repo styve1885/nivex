@@ -38,6 +38,7 @@ const privacy: LegalDoc = {
         "Visit log — for each page displayed: the date and time, the page and its language, the site or campaign you arrived from at the start of your visit, with the referring address as your browser sends it, the first name in the referral link if you followed one, the device type, and the approximate city, with its region and country, that our host infers from the network. Your IP address is never written down: it serves to infer the city, then it is forgotten along with the request. To set robots aside, the server also looks at the name your browser gives itself, whether it is driven by a program, and the time zone of its clock; it keeps none of it, except the mention “robot” when it is one. No identifier ties two entries together — two of your visits appear there as two strangers. Pages in the craftsman's own area are never counted, nor are the personal “Manage my booking” and “Manage my visits” links, nor the craftsman's own visits. When you start the introduction video, the log notes that too: the date and time, the page and the device type, nothing more, with the same exclusions.",
         "Where a booking came from — on your first visit, your browser keeps to itself the campaign tag of the link you followed, the first name in a referral link, the site you came from, the page you landed on, the date of that first visit, and the number of times you came back. This stays in your browser and leaves it only if you book: it then travels with your booking, so that we know which means made the house known to you. If you do not book, we know none of it, and clearing your browser data erases it.",
         "How you heard about us — the answer you give, if you wish to, to the optional question in the booking form, and the name of the person who recommended us if you choose to write it. A visit at your door or a card handed to you in person leaves no technical trace: that answer is the only way to know. It is suggested in advance when you arrive through a referral link or a card's code, and you remain free to change or clear it.",
+        "Pickup and delivery — your name, email and phone number, the pickup and delivery address, where to leave your clothes and your notes, the pieces declared, the options chosen, the time windows booked, then, on receipt, the slip number, the pieces actually received, the defects noted and their photos, and the payment.",
         "Partner code — the code of one of our partners (a shop, for example), if you enter it in the booking form or arrive through their link. It links your file to that partner, without changing the price. The partner learns your first name and the initial of your last name, and the service booked, to calculate their commission; never your address, email or phone number.",
       ],
     },
@@ -72,7 +73,7 @@ const privacy: LegalDoc = {
       ],
       list: [
         "Vercel — hosts the site, serves it to your browser, and counts its traffic in aggregate.",
-        "Neon — the database where bookings and messages live.",
+        "Neon — the database where bookings, pickups, photos of their defects and messages live.",
         "Google — your artisan's calendar, where your appointment is written down with your name, your address and your contact details, and Gmail, from which your confirmation and invitation are sent.",
         "Twilio — carries the text messages you receive (confirmation, reminder, cancellation or change of appointment, messages the artisan writes to you from the NIVEX number) and the notices sent to the artisan, which carry your name, the date of the appointment and, depending on the case, the city or the plan. It also passes the text of your replies on to the artisan; any photos you attach stay with Twilio. Your exchanges, photos included, can be reread in the artisan's workspace, which reads them from Twilio without keeping a copy. Your calls to the NIVEX number also go through Twilio, which rings them through to the artisan's mobile phone, where your number is displayed; a voice announces it, with your name if you have booked before; after each call, answered or not, the artisan receives a text with the same details. The site keeps none of it. Twilio keeps a record of the calls and a copy of the messages it carries.",
         "ImprovMX — forwards the emails you write to our domain address to your artisan's inbox.",
@@ -91,6 +92,7 @@ const privacy: LegalDoc = {
       list: [
         "A booking and everything attached to it: three years after the session. That is the civil limitation period in Quebec — the window during which a session can still be disputed, either way. It is then anonymised: your name, phone number, address and notes are erased; the date, duration, services, amount and zone remain, for the accounts. Of your email only a scrambled fingerprint remains, which cannot be read back and serves only to avoid offering the first hour twice.",
         "A subscription: three years after its last visit, for the same reason, after which it is anonymised the same way.",
+        "A pickup: three years after delivery, then it is anonymised in the same way as an appointment. Photos of defects are deleted 90 days after delivery.",
         "The link with a partner: it follows the fate of your appointments. Anonymised with them, it keeps only the partner, the service and the amount of the commission.",
         "An invoice: six years after the end of the year in which it was issued, as Revenu Québec and the Canada Revenue Agency require. During that time it keeps the name, address and contact details it bears, even after the appointment is anonymised; it is then deleted.",
         "A message from the contact form: two years, after which it is deleted of its own accord, or sooner if you ask us to delete it.",
@@ -151,7 +153,7 @@ const terms: LegalDoc = {
   eyebrow: "Terms",
   title: "What we hold ourselves to.",
   lede:
-    "Booking a NIVEX session means accepting what follows. It is short, it is written in plain language, and it binds us as much as it binds you.",
+    "Booking a NIVEX session or pickup means accepting what follows. It is short, it is written in plain language, and it binds us as much as it binds you.",
   sections: [
     {
       title: "Who welcomes you",
@@ -165,7 +167,7 @@ const terms: LegalDoc = {
       body: [
         "An artisan comes to your home with his professional equipment: steam generator, iron, pressing cloths and hangers. You provide the ironing board. He irons the pieces you present to him on the spot, then returns them on hangers or folded.",
         "The artisan arrives at the start time of the session.",
-        "Your clothes never leave your home: everything happens on site, in front of you.",
+        "At home, your clothes never leave your house: everything happens on site, in front of you.",
       ],
     },
     {
@@ -227,12 +229,27 @@ const terms: LegalDoc = {
       ],
     },
     {
+      title: "Pickup and delivery",
+      body: [
+        "We pick up your clothes at the address and within the time window you choose, iron them, washed first if you ask, then bring them back, folded on card or on hangers. The delivery date is given when you book.",
+        "The estimate shown while booking comes from the pieces you declare. The final amount is based on the pieces actually received, and is paid on delivery, by Interac or in cash.",
+      ],
+      list: [
+        "We do not take damp clothes, leather, suede and fur, suits, evening and wedding dresses, or pieces marked \"dry clean only\". Without the washing option, dirty clothes are refused. A refused piece is returned to you and not charged.",
+        "Your clothes are handed to us clean and dry, in a closed bag, pockets emptied. NIVEX is not responsible for items left in pockets.",
+        "With the washing option, we follow the care label. A piece without a label is washed cold, at your own risk.",
+        "Existing defects (stains, snags, missing buttons) are noted and photographed at pickup. NIVEX is not responsible for them.",
+        "In case of loss or damage caused by our fault, we compensate you in full.",
+        "Clothes that cannot be delivered 30 days after the planned date are kept at your expense, after notice.",
+      ],
+    },
+    {
       title: "What we need at your place",
       body: [],
       list: [
         "Your ironing board, about two square metres of clear floor and one free electrical outlet.",
         "Agreed access: building code, parking, elevator, and the household animal mentioned in advance.",
-        "The pieces gathered, clean and dry. We iron; we do not wash.",
+        "The pieces gathered, clean and dry. At home, we iron; we do not wash.",
         "An adult present when the artisan arrives and when he leaves.",
       ],
     },
@@ -291,6 +308,7 @@ export const en: Dict = {
     ogAlt: "NIVEX — Prestige in-home ironing",
   },
   nav: {
+    pickup: "Pickup and delivery",
     home: "Home",
     story: "The story",
     services: "Services",
@@ -310,13 +328,13 @@ export const en: Dict = {
     emailHref: "mailto:contact@nivexrepassage.ca",
   },
   hero: {
-    eyebrow: "In-home ironing · Montreal · South Shore",
-    titleTop: "Give your wardrobe",
-    titleBottom: "the care it deserves.",
-    onSite:
-      "We iron your clothes and bed linen on site, in your home. No pickup, no delivery: nothing leaves your home.",
-    ctaPrimary: "Book a session",
-    ctaSecondary: "Read the story",
+    eyebrow: "Ironing · Pickup and delivery · Montreal · South Shore",
+    titleTop: "We pick up, we press,",
+    titleBottom: "we bring it back.",
+    onSite: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with washing.",
+    ctaPrimary: "Book a pickup",
+    ctaSecondary: "We also iron at your home",
+    ctaSession: "Book a session",
     offer: "Your first hour is on the house, once, on your first booking.",
     scroll: "Scroll",
   },
@@ -338,7 +356,7 @@ export const en: Dict = {
     eyebrow: "The story",
     title: "White, the way it was on day one.",
     body:
-      "People used to iron on Sunday evenings. The ritual didn't disappear because it was useless: time ran out. NIVEX, from the Latin word for “snow”, brings it back to your home, with six years of dry-cleaning experience. We come with the press, the steam and the hangers, we iron on site, and your clothes never leave your home.",
+      "People used to iron on Sunday evenings. The ritual didn't disappear because it was useless: time ran out. NIVEX, from the Latin word for “snow”, brings it back to your home, with six years of dry-cleaning experience. We come with the press, the steam and the hangers, we iron on site: at home, your clothes never leave your house.",
     signature: "Styve",
     signatureRole: "Master presser, founder of NIVEX",
     quote:
@@ -347,6 +365,18 @@ export const en: Dict = {
   services: {
     eyebrow: "Services",
     title: "Every fabric has its temperature.",
+    offers: {
+      pickup: {
+        name: "Pickup and delivery",
+        body: "We pick up your clothes, press them, fold them on card and bring them back, ready to put away.",
+        cta: "Discover pickup",
+      },
+      home: {
+        name: "In-home ironing",
+        body: "We iron at your home, with our professional equipment. At home, your clothes never leave your house.",
+        cta: "Book a session",
+      },
+    },
     items: [
       { icon: "shirt", name: "Shirts", body: "Collar, cuffs and placket crisp, returned on a hanger." },
       { icon: "suit", name: "Suits and jackets", body: "Sharp creases, shoulders and lapels intact." },
@@ -406,7 +436,7 @@ export const en: Dict = {
     items: [
       {
         q: "Do you pick up the clothes?",
-        a: "No. Everything is ironed on site, in your home, with our professional equipment.",
+        a: "Yes, with pickup and delivery: we collect your clothes, press them and bring them back. Would you rather they stay at home? We also iron at your home, with our professional equipment.",
       },
       {
         q: "Do I need to provide a board and iron?",
@@ -461,7 +491,7 @@ export const en: Dict = {
     eyebrow: "Montreal",
     title: "In-home ironing in Montreal",
     lede:
-      "NIVEX irons your clothes and bed linen on site, in your home, in Montreal. No pickup, no delivery: nothing leaves your home.",
+      "NIVEX irons your clothes and bed linen on site, in your home, in Montreal. At home, your clothes never leave your house.",
     areasTitle: "Neighbourhoods served",
     areasLede: "The craftsman travels to these neighbourhoods with his equipment. Enter your postal code to check your address and see the travel fee.",
     areasLedeFree: "The craftsman travels to these neighbourhoods with his equipment. Enter your postal code to check your address.",
@@ -574,9 +604,9 @@ export const en: Dict = {
       partnerCodeOk: "Code recognized.",
       board: {
         question: "Do you have an ironing board in good condition?",
-        help: "I bring a professional iron and all the equipment. You only provide a sturdy ironing board with its cover.",
+        help: "We bring a professional iron and all the equipment. You only provide a sturdy ironing board with its cover.",
         options: { yes: "Yes", no: "No", unsure: "Not sure" },
-        contact: "Thank you for letting us know. Styve will contact you before your session to find a solution.",
+        contact: "Thank you for letting us know. Our team will contact you before your session to find a solution.",
         required: "Please choose an answer.",
         summary: "Ironing board",
       },

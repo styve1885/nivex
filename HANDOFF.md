@@ -199,6 +199,11 @@ avec des étapes qu'on lui donne.
   entreprise ferme la réservation en ligne une heure avant et après ; elle
   se crée aussi depuis l'onglet Rendez-vous (« Nouvelle séance
   entreprise »), où elle paraît à l'encre à côté des séances à domicile.
+- **Collectes** (6 décembre 2026) : les commandes de collecte et
+  livraison, de Réservée à Payée (bordereau, pièces reçues, défauts et
+  photos, facture à la livraison) ; la tournée du jour au téléphone ; les
+  réglages : produits et prix (en ajouter), frais par zone, gratuité dès
+  100 $, débuts de code postal de chaque zone, créneaux par jour, délais.
 - **Partenaires** (5 décembre 2026) : les fiches (code, contact, barème),
   le lien partenaire à copier et son code QR, les clients recommandés et
   leurs primes (à verser, versée), le bilan mensuel en PDF à remettre au
@@ -345,6 +350,7 @@ fusion, au jour de Montréal.
 
 | PR | Date | Objet |
 |---|---|---|
+| #52 | 6 déc. 2026 | Collecte et livraison : nouveau héros de l'accueil (« Nous ramassons, nous repassons, nous vous rapportons. »), carte et menu en premier ; pages `/collecte` (prix, zone, conditions) et formulaire `/collecte/reserver` (estimation en direct, livraison 24 h ou 3 jours avec lavage) ; onglet Collectes (statuts, bordereau, pièces reçues, photos de défauts, tournée du jour, réglages) ; factures et messages signés « L'équipe NIVEX » ; créneaux partagés avec les séances à domicile. Textes du site en « nous ». Conditions et politique à jour |
 | #51 | 5 déc. 2026 | Codes partenaires : onglet Partenaires (fiches, barème, lien `/fr/reserver?code=…` avec code QR), champ « Code partenaire » facultatif dans les deux tunnels (aucun prix touché, un code inconnu ne bloque rien), client lié au premier partenaire, code corrigeable sur chaque rendez-vous et abonné ; primes (2ᵉ paiement d'un abonnement, séance d'un Forfait Cortège inscrit à la main, rien pour un essai) ; bilan mensuel PDF au partenaire, prénom et initiale seulement. Politique de confidentialité à jour |
 | #50 | 2 déc. 2026 | Un seul horaire, premier arrivé, premier servi : marge de trajet des séances entreprises réglable dans l'onglet Entreprises (1 h par défaut). Annulation par Styve : « Avertir le client » cochée par défaut (domicile, abonné, entreprise), courriel et texto. Pièces repassées par catégorie sur chaque séance, encadré « Pièces repassées » sur la facture (sans effet sur le prix). Confirmation de paiement au client : montant reçu, moyen, date, facture acquittée jointe |
 | #49 | 1er déc. 2026 | Factures depuis l'admin : PDF au style des factures de Styve (bande verte, Cormorant, total sur crème), numérotation NIV-AAAA-NNN à l'émission (NIV-2026-001 faite à la main, le site part de 002, jamais réutilisé, annulée gardée), trois sources (séance à domicile, cycle d'abonné, séances en atelier, à la séance ou à la semaine), « Séance terminée », envoi automatique à « oui », « Marquer comme payée » lié au paiement du cycle, onglet Factures (totaux, seuil de 30 000 $, CSV, taxes à activer plus tard). Politique de confidentialité : factures gardées six ans |

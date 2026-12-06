@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { ensureSchema, isDbConfigured, logEvent, sql } from "./db";
 import { getSettingsStrict, type Settings } from "./settings";
 import { sectorsByRegion } from "./travel";
+import { cleanPickupConfig, servedPlaces, type PickupConfig } from "./pickup-shared";
 
 /**
  * La date à laquelle les réglages qui paraissent sur les pages publiques ont
@@ -58,9 +59,37 @@ export function publicSettings(s: Settings) {
   };
 }
 
-/** L'empreinte de ce que les pages publiques montrent des réglages. */
-export function publicFingerprint(s: Settings): string {
-  return createHash("sha256").update(JSON.stringify(publicSettings(s))).digest("hex");
+/**
+ * Ce que les pages publiques montrent des réglages de la collecte (6 décembre
+ * 2026, onglet Collectes) : les produits actifs et leurs prix, les options,
+ * les frais, le seuil de gratuité, les délais et les lieux nommés. Ni les
+ * créneaux ni les codes postaux ne se lisent sur une page.
+ */
+export function publicPickup(c: PickupConfig) {
+  return {
+    products: c.products.filter((p) => p.active).map((p) => [p.key, p.fr, p.en, p.priceCents, p.washCents]),
+    hanger: [c.hangerCents, c.hangerMax],
+    fees: [c.feeACents, c.feeBCents, c.freeFromCents],
+    delays: [c.readyHours, c.washDays],
+    places: servedPlaces(c),
+  };
+}
+
+/**
+ * L'empreinte de ce que les pages publiques montrent des réglages. Les
+ * réglages de la collecte s'y ajoutent quand on les donne ; sans eux,
+ * l'empreinte reste celle d'avant le 6 décembre 2026.
+ */
+export function publicFingerprint(s: Settings, pickup?: PickupConfig): string {
+  const content = pickup ? { ...publicSettings(s), pickup: publicPickup(pickup) } : publicSettings(s);
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+/** Les réglages de la collecte, lus strictement : une base muette lève, comme `getSettingsStrict`. */
+export async function pickupConfigStrict(): Promise<PickupConfig> {
+  await ensureSchema();
+  const rows = (await sql()`SELECT config FROM nivex_pickup_settings WHERE id = 1`) as { config: unknown }[];
+  return cleanPickupConfig(rows[0]?.config ?? null);
 }
 
 /** Aujourd'hui, « AAAA-MM-JJ », à l'heure de Montréal : le serveur vit en UTC. */
@@ -74,12 +103,13 @@ export function todayInMontreal(now = new Date()): string {
  * n'avance aucune date (« » : aucun changement relevé depuis). Une seule
  * instruction : deux appels simultanés ne se marchent pas dessus.
  */
-export async function recordPublicContent(s: Settings): Promise<string> {
+export async function recordPublicContent(s: Settings, pickup?: PickupConfig): Promise<string> {
   if (!isDbConfigured()) return "";
   await ensureSchema();
+  const print = publicFingerprint(s, pickup ?? await pickupConfigStrict());
   const rows = (await sql()`
     INSERT INTO nivex_public_content (id, fingerprint, changed_on)
-    VALUES (1, ${publicFingerprint(s)}, '')
+    VALUES (1, ${print}, '')
     ON CONFLICT (id) DO UPDATE SET
       changed_on = CASE WHEN nivex_public_content.fingerprint <> EXCLUDED.fingerprint
                         THEN ${todayInMontreal()} ELSE nivex_public_content.changed_on END,

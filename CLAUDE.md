@@ -43,6 +43,14 @@ seule formulation qui empêche Chrome d'inverser les couleurs tout seul ;
 ## Le ton
 
 Calme, sobre, sans esbroufe. **Aucun émoji, aucun point d'exclamation.**
+**La maison parle en « nous »** (6 décembre 2026, décision de l'artisan) :
+jamais « je », « mon », « ma » dans un texte au client — pages, courriels,
+textos (signés « L'équipe NIVEX », « The NIVEX team »), NIVEX Pro compris.
+Seules restent dans la voix du client ce qu'il dit lui-même : une question de
+la foire aux questions, une case qu'il coche (« Mes vêtements sont propres et
+secs. »), un bouton (« Gérer ma réservation »), la transcription de la vidéo.
+On n'écrit jamais « à la main » : « repassage professionnel ». Le test de la
+collecte et son banc fouillent ces textes.
 On vend une cadence tenue, pas de l'enthousiasme.
 
 Tout est bilingue. Le français fait foi — `Dict = typeof fr` —, l'anglais
@@ -135,7 +143,11 @@ ramènerait au prochain chargement ; elles se désactivent.
 - Une séance traite **jusqu'à 18 pièces en 2 h, 27 en 3 h**, selon la
   taille, le type et la matière des vêtements. Aucune autre estimation de
   quantité ne s'écrit.
-- **Rien ne quitte le domicile** : pas de collecte, pas de livraison.
+- **À domicile, vos vêtements ne quittent pas votre maison.** C'est la
+  phrase de la séance à domicile depuis le 6 décembre 2026 : l'ancienne,
+  « rien ne quitte votre domicile », ne s'écrit plus, puisque la maison fait
+  aussi la collecte et livraison (plus bas, « La collecte et livraison »),
+  où les vêtements partent à l'atelier.
 - **Aucun jour férié n'est fermé** (décision de l'artisan, 9 novembre
   2026). Les Fêtes — 24, 25, 26 et 31 décembre, 1er janvier — et tous les
   jours fériés suivent l'horaire de la semaine, pour les séances comme pour
@@ -150,9 +162,10 @@ ramènerait au prochain chargement ; elles se désactivent.
   « La planche à repasser »).
 - La première heure est offerte à partir de deux heures réservées, une
   fois par client, jamais sur les abonnements.
-- **Le site ne vend que trois choses** (depuis le 23 octobre 2026) : les
-  abonnements (cinq depuis le 1er novembre 2026), la séance d'essai de deux
-  heures et les pièces à l'unité. Une heure de plus se décide sur place, au taux horaire. Les
+- **Le site vend quatre choses** (depuis le 6 décembre 2026) : la collecte
+  et livraison, puis, à domicile, les abonnements (cinq depuis le 1er
+  novembre 2026), la séance d'essai de deux heures et les pièces à
+  l'unité. Une heure de plus se décide sur place, au taux horaire. Les
   anciennes séances de trois et quatre heures, les forfaits et les ajouts
   ne paraissent plus nulle part.
 
@@ -243,13 +256,17 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/partners.ts` | Les partenaires : fiches et codes, lien client ↔ partenaire, primes, bilan mensuel |
 | `lib/partners-shared.ts` | Ce que le tunnel et l'admin partagent pour les partenaires, sans dépendance : code, barème, prime d'un client (`bonusOf`), prénom et initiale |
 | `lib/partner-pdf.ts` | Le bilan mensuel d'un partenaire, en PDF, au style des factures |
+| `lib/pickup-shared.ts` | La collecte, sans dépendance : produits et prix par défaut, zones, créneaux, date de livraison (`deliveryFor`), montant (`quotePickup`), statuts |
+| `lib/pickups.ts` | La collecte en base : réglages, commandes, créneaux libres, gestes de l'artisan, photos, messages, facture, rappel de la veille |
+| `lib/i18n/pickup.ts` | Les textes de `/collecte` et de son formulaire, hors des dictionnaires |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_subscriptions`, `nivex_messages`, `nivex_visits`, `nivex_video_plays`,
 `nivex_events`, `nivex_zone_history`, `nivex_migrations`, `nivex_indexnow`,
 `nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`, `nivex_invoices`,
 `nivex_invoice_counters`, `nivex_invoice_settings`, `nivex_partners`,
-`nivex_partner_clients`. Le schéma se pose tout
+`nivex_partner_clients`, `nivex_pickups`, `nivex_pickup_photos`,
+`nivex_pickup_settings`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -375,8 +392,8 @@ description, dictés par l'artisan, échappent aux règles des autres pages
 
 ### L'espace artisan
 
-`/admin`, derrière une session Google. Dix onglets : Rendez-vous,
-Abonnés, Entreprises, Factures, Partenaires, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
+`/admin`, derrière une session Google. Onze onglets : Rendez-vous,
+Collectes, Abonnés, Entreprises, Factures, Partenaires, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
 tout ce qui est commercial s'y règle — tarifs, horaire, prestations,
 secteurs, zones et frais. L'onglet Messages porte en haut les textos
 échangés avec les clients (plus bas, « Les textos »), puis les messages du
@@ -672,6 +689,73 @@ depuis le Gmail de l'artisan, à n'importe quelle adresse. Le nom d'un
 destinataire passe par `displayName`, qui l'encode : une virgule ou des
 chevrons ne peuvent plus ajouter d'adresse. Un message se supprime depuis
 l'onglet Messages, sur demande de son auteur.
+
+## La collecte et livraison
+
+Décidée le 6 décembre 2026 (demande de l'artisan) : NIVEX ramasse les
+vêtements, les repasse (lavage en option) et les rapporte, pliés sur carton
+ou sur cintre. Le service le plus mis en avant du site : le héros de
+l'accueil (« Nous ramassons, nous repassons, nous vous rapportons. »,
+« Réserver une collecte », puis « Nous repassons aussi chez vous »), la
+première carte des prestations, le premier lien du menu. L'ancien héros dort
+dans `lib/i18n/retired.ts` (`heroHome`).
+
+- **Pages** : `/fr/collecte` et `/en/collecte` (étapes, prix, zone avec la
+  vérification du code postal, ce qui est pris et refusé, conditions
+  `#conditions`), au plan du site ; `/collecte/reserver`, le formulaire, en
+  rendu à la visite, hors du plan du site comme les autres tunnels. Titres
+  dictés : « Collecte et livraison de repassage à Montréal et sur la
+  Rive-Sud | NIVEX » ; la description reprend le sous-titre. Un `Service`
+  schema.org sur `/collecte`, une offre dans la fiche LocalBusiness, une
+  section dans `/llms.txt`.
+- **Les réglages** (`nivex_pickup_settings`, onglet Collectes, Réglages) :
+  produits (prix, supplément de lavage, linge plat jamais sur cintre, actif ;
+  l'artisan en ajoute), cintre sous housse (1 $, 10 pièces au plus), frais
+  zone A 8 $, zone B 20 $, **offerts dès 100 $** de commande, aucune taxe,
+  zones par débuts de code postal (le plus long l'emporte : la Rive-Sud et le
+  centre de l'île en A, le reste de l'île en B, Laval dehors ; c'est une
+  autre grille que celle des séances), créneaux de collecte et de livraison
+  par jour (vendredi et dimanche toute la journée, en trois plages ; les
+  autres jours 17 h 30 – 21 h 30), délais. Rien de ces nombres ne s'écrit
+  dans un texte : `delayFill` remplit « 24 heures » et « 3 jours ».
+  L'adresse de l'artisan ne s'écrit nulle part.
+- **La livraison** se déduit de la collecte (`deliveryFor`) : sans lavage,
+  le premier créneau au moins 24 heures après le début de la collecte ; avec
+  lavage, le premier créneau à partir du troisième jour. Le client choisit la
+  collecte, la livraison s'affiche.
+- **Le formulaire** : pièces approximatives par catégorie, lavage, plié ou
+  cintre, parfum, col amidonné, « Mes vêtements sont propres et secs. »
+  (exigé sans lavage), adresse et lieu de dépôt, créneau, coordonnées, code
+  partenaire, commentaire, conditions. L'estimation se lit en direct ; le
+  serveur recalcule tout (`createPickup`). Hors zone : « Cette adresse est
+  hors de notre zone pour l'instant. Écrivez-nous ou appelez-nous au
+  450-367-6231. »
+- **Un seul horaire** : une commande tient son créneau de collecte tant
+  qu'elle n'est pas ramassée, et son créneau de livraison tant qu'elle n'est
+  pas livrée (`pickupLegs`, lu par `loadBusy`) ; une séance à domicile ne s'y
+  pose pas, et une séance, une séance entreprise ou un événement de l'agenda
+  retire le créneau de collecte qui le croise (battement compris). Les
+  commandes entre elles ne se ferment pas : une tournée en prend autant qu'il
+  en vient. Premier arrivé, premier servi.
+- **L'onglet Collectes** : Commandes (statuts Réservée, Ramassée, En
+  traitement, Prête, Livrée, Payée ; bordereau, pièces reçues, lavées et sur
+  cintre, options, défauts en texte et en photos, lieu de dépôt ; le montant
+  se recalcule sur les pièces reçues), Tournée du jour (au téléphone :
+  adresse vers Google Maps, appel, texto, Ramassée ou Livrée d'un geste),
+  Réglages. Une commande payée ou annulée se lit sans se modifier.
+- **Les messages**, signés « L'équipe NIVEX » : confirmation (courriel et
+  texto) et avis à l'artisan ; rappel de la veille (tâche du matin) ;
+  « Prête », case « Avertir le client » cochée ; livraison déplacée, case
+  décochée ; annulation, case cochée. « Livrée » envoie la facture quand la
+  commande le demande (oui par défaut) ; « Payée » la marque payée, Interac
+  ou comptant, avec la confirmation de paiement.
+- **La facture** passe par le même système (`pickupDraft`, source
+  `pickup`) : une ligne par produit, le lavage, le cintre, les frais, le
+  numéro de bordereau ; échéance à la livraison.
+- **Conservation** : les photos de défauts sont effacées 90 jours après la
+  livraison ; la commande est anonymisée trois ans après, comme un
+  rendez-vous. Les conditions et la politique de confidentialité le disent
+  (6 décembre 2026).
 
 ## Le tunnel de réservation
 
@@ -1483,7 +1567,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Neuf fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
+Dix fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1581,6 +1665,14 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   Forfait Cortège, le bilan PDF du mois (prénom et initiale seulement)
   (`tools/local/scenario-partenaires.mjs`, relais lancé ; tout s'efface,
   `KEEP=1` garde tout).
+- **La collecte, par le vrai code** : une commande sans lavage un lundi soir
+  (livrée le lendemain soir) et une avec lavage un vendredi matin (livrée le
+  lundi), chacune de Réservée à Payée, bordereau, pièces reçues, photo de
+  défaut, facture envoyée à la livraison et PDF relu ; un code hors zone,
+  « propres et secs » exigé, le blocage dans les deux sens avec les séances à
+  domicile, la tournée du lundi, une annulation, et les textes reçus en
+  « nous » (`tools/local/scenario-collectes.mjs`, relais lancé, PDF dans
+  `OUT` ; tout s'efface, compteur de factures compris, `KEEP=1` garde tout).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

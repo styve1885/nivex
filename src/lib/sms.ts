@@ -159,10 +159,11 @@ export function smsTime(d: Date, tz: string, locale: Locale): string {
  */
 const STOP_LINE = { fr: " Répondez STOP pour ne plus recevoir de textos.", en: " Reply STOP to opt out." } as const;
 
-/* La signature des textos de la séance, posée en dernier. Leur
+/* La signature des textos du client, posée en dernier : « L'équipe NIVEX »
+   (6 décembre 2026 ; « Styve » avant), « The NIVEX team » en anglais. Leur
    « NIVEX - » remplace le tiret cadratin des modèles : il ferait passer le
    texto en Unicode, payé deux tranches. */
-const SIGN = ` ${SMS_SIGNATURE}`;
+const sign = (l: Locale) => ` ${SMS_SIGNATURE[l]}`;
 
 /* Une phrase qui finit sur une heure anglaise (« 2:00 p.m. ») a déjà son
    point : on n'en ajoute pas un second. */
@@ -183,7 +184,7 @@ export const SMS = {
   /** Une séance ponctuelle vient d'être réservée : le jour, l'heure du début et celle de la fin. */
   bookingConfirmed: (l: Locale, day: string, start: string, end: string) => (l === "en"
     ? `NIVEX - Your session is confirmed for ${day}, from ${start} to ${period(end)}`
-    : `NIVEX - Votre séance est confirmée le ${day}, de ${start} à ${end}.`) + BOARD_READY[l] + STOP_LINE[l] + SIGN,
+    : `NIVEX - Votre séance est confirmée le ${day}, de ${start} à ${end}.`) + BOARD_READY[l] + STOP_LINE[l] + sign(l),
 
   /** Un abonnement vient d'être posé. */
   subscriptionConfirmed: (l: Locale, plan: string, when: string, rhythm: string, url: string) => (l === "en"
@@ -203,12 +204,12 @@ export const SMS = {
     const ready = board ? BOARD_READY[l] : "";
     if (l === "en") {
       return today
-        ? `NIVEX - Reminder: today, ${day}, I arrive at ${period(arrival)}${pay}${ready} See you soon.${SIGN}`
-        : `NIVEX - Reminder: tomorrow, ${day}, I arrive at ${period(arrival)}${pay}${ready} See you tomorrow.${SIGN}`;
+        ? `NIVEX - Reminder: today, ${day}, we arrive at ${period(arrival)}${pay}${ready} See you soon.${sign(l)}`
+        : `NIVEX - Reminder: tomorrow, ${day}, we arrive at ${period(arrival)}${pay}${ready} See you tomorrow.${sign(l)}`;
     }
     return today
-      ? `NIVEX - Rappel : aujourd'hui ${day}, j'arrive à ${arrival}.${pay}${ready} À tout à l'heure.${SIGN}`
-      : `NIVEX - Rappel : demain ${day}, j'arrive à ${arrival}.${pay}${ready} À demain.${SIGN}`;
+      ? `NIVEX - Rappel : aujourd'hui ${day}, nous arrivons à ${arrival}.${pay}${ready} À tout à l'heure.${sign(l)}`
+      : `NIVEX - Rappel : demain ${day}, nous arrivons à ${arrival}.${pay}${ready} À demain.${sign(l)}`;
   },
 
   /**
@@ -219,7 +220,7 @@ export const SMS = {
   proReminder: (l: Locale, day: string, start: string, end: string, business: string, today: boolean) => (l === "en"
     ? `NIVEX Pro - Reminder: ${today ? "today" : "tomorrow"}, ${day}, from ${start} to ${end} at ${business}.${today ? " See you soon." : " See you tomorrow."}`
     : `NIVEX Pro - Rappel : ${today ? "aujourd'hui" : "demain"} ${day}, de ${start} à ${end} chez ${business}.${today ? " À tout à l'heure." : " À demain."}`)
-    + STOP_LINE[l] + SIGN,
+    + STOP_LINE[l] + sign(l),
 
   /**
    * Une ou plusieurs séances NIVEX Pro annulées par l'artisan, « Avertir le
@@ -232,7 +233,7 @@ export const SMS = {
     : (l === "en"
       ? `NIVEX Pro - Your ${n} sessions at ${business}, from ${first} to ${last}, are cancelled.`
       : `NIVEX Pro - Vos ${n} séances chez ${business}, du ${first} au ${last}, sont annulées.`))
-    + STOP_LINE[l] + SIGN,
+    + STOP_LINE[l] + sign(l),
 
   /** Une séance ponctuelle annulée par l'artisan. */
   bookingCancelled: (l: Locale, when: string) => l === "en"
@@ -263,6 +264,30 @@ export const SMS = {
     ? `NIVEX: your subscription is ending. ${count === 1 ? "Your upcoming visit is cancelled." : `Your ${count} upcoming visits are cancelled.`}`
     : `NIVEX : votre abonnement prend fin. ${count === 1 ? "Votre visite à venir est annulée." : `Vos ${count} visites à venir sont annulées.`}`,
 
+  /*
+   * La collecte et livraison (6 décembre 2026). `when` est le créneau en
+   * clair : « vendredi 11 décembre, entre 17 h 30 et 21 h 30 ».
+   */
+  pickupConfirmed: (l: Locale, when: string) => (l === "en"
+    ? `NIVEX - Thank you. We will pick up your clothes on ${when}.`
+    : `NIVEX - Merci, nous passerons récupérer vos vêtements le ${when}.`) + STOP_LINE[l] + sign(l),
+
+  pickupReminder: (l: Locale, span: string, today: boolean) => (l === "en"
+    ? `NIVEX - Reminder: we pick up your clothes ${today ? "today" : "tomorrow"}, ${span}.`
+    : `NIVEX - Rappel : nous passons ${today ? "aujourd'hui" : "demain"} récupérer vos vêtements, ${span}.`) + sign(l),
+
+  pickupReady: (l: Locale, when: string) => (l === "en"
+    ? `NIVEX - Your clothes are ready. We will deliver them on ${when}.`
+    : `NIVEX - Vos vêtements sont prêts. Nous vous les livrons le ${when}.`) + sign(l),
+
+  pickupDeliveryMoved: (l: Locale, when: string) => (l === "en"
+    ? `NIVEX - New delivery time for your clothes: ${when}.`
+    : `NIVEX - Nouvelle livraison de vos vêtements : le ${when}.`) + sign(l),
+
+  pickupCancelled: (l: Locale, when: string) => (l === "en"
+    ? `NIVEX - Your pickup on ${when} is cancelled. Nothing will be charged.`
+    : `NIVEX - Votre collecte du ${when} est annulée. Aucun montant ne vous sera facturé.`) + sign(l),
+
   /** Pour l'artisan. Sans tiret cadratin, et ramenés à l'alphabet des
       textos (`toGsm7`) : un seul caractère hors de cet alphabet — le û
       d'« août », le ç de François — ferait passer tout le message en
@@ -275,6 +300,8 @@ export const SMS = {
     newSubscription: (name: string, plan: string, when: string) => toGsm7(`NIVEX : nouvel abonnement ${plan}, ${name}, première visite le ${when}.`),
     cancelled: (name: string, when: string) => toGsm7(`NIVEX : ${name} a annulé sa visite du ${when}.`),
     moved: (name: string, from: string, to: string) => toGsm7(`NIVEX : ${name} a déplacé sa visite du ${from} au ${to}.`),
+    newPickup: (name: string, when: string, postal: string, pieces: number, wash: boolean) =>
+      toGsm7(`NIVEX : nouvelle collecte, ${name}, ${when}, ${postal}, environ ${pieces} pièce${pieces > 1 ? "s" : ""}${wash ? ", avec lavage" : ""}.`),
   },
 };
 

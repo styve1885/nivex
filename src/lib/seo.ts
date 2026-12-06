@@ -15,6 +15,7 @@ import { descriptionAreasServed } from "./areas";
 import { WEEK } from "@/components/home/opening-line";
 import { PRESENTATION, isoDuration, uploadDateTime } from "./video";
 import { presentationTranscript, presentationVideoText } from "./i18n/video";
+import { servedPlaces, type PickupConfig } from "./pickup-shared";
 
 /**
  * Ce que les moteurs et les assistants lisent du commerce.
@@ -78,9 +79,11 @@ type PriceSettings = Pick<Settings, "hourlyRate" | "minMinutes" | "currency"> & 
  * qui n'en nomme aucun (`fallback`). Une description ne doit pas promettre
  * un quartier que le tunnel refuserait.
  */
-export function pageDescription(page: SeoPage, lang: Lang, s?: PriceSettings): string {
+export function pageDescription(page: SeoPage, lang: Lang, s?: PriceSettings, fill: Record<string, string> = {}): string {
   const seo = getSeo(lang)[page];
-  const text = seo.fallback && s?.zonePolicy && !descriptionAreasServed(s.zonePolicy) ? seo.fallback : seo.description;
+  let text = seo.fallback && s?.zonePolicy && !descriptionAreasServed(s.zonePolicy) ? seo.fallback : seo.description;
+  /* Ce que la page elle-même connaît : les délais de la collecte. */
+  for (const [k, v] of Object.entries(fill)) text = text.replace(`{${k}}`, v);
   if (!s) return text;
   const money = (c: number) => formatMoney(c, s.currency, lang);
   const cycles = PLANS.map((p) => planCents(p, s));
@@ -108,10 +111,10 @@ export function pageDescription(page: SeoPage, lang: Lang, s?: PriceSettings): s
  * survit que si personne ne le redéclare, et Next remplit le reste depuis
  * `openGraph`.
  */
-export function pageMeta(t: Dict, locale: string, path: string, page: SeoPage, s?: PriceSettings): Metadata {
+export function pageMeta(t: Dict, locale: string, path: string, page: SeoPage, s?: PriceSettings, fill?: Record<string, string>): Metadata {
   const lang: Lang = locale === "en" ? "en" : "fr";
   const title = getSeo(lang)[page].title;
-  const description = pageDescription(page, lang, s);
+  const description = pageDescription(page, lang, s, fill);
   const url = `/${lang}${path}`;
   return {
     title: { absolute: title },
@@ -388,7 +391,75 @@ export function localBusinessJsonLd(t: Dict, s: Settings, lang: Lang, now = new 
         "@type": "Offer", itemOffered: { "@type": "Service", name: x.name, description: x.body, provider },
       })),
       ...travelOffers(t, s, lang, provider),
+      /* La collecte et livraison (6 décembre 2026) : sa page porte le
+         détail, prix compris (`pickupServiceJsonLd`). */
+      {
+        "@type": "Offer",
+        url: `${origin}/${lang}/collecte`,
+        itemOffered: { "@type": "Service", name: pickupServiceName(lang), provider },
+      },
     ],
+  };
+}
+
+export function pickupServiceName(lang: Lang): string {
+  return lang === "en" ? "Ironing pickup and delivery" : "Collecte et livraison de repassage";
+}
+
+/**
+ * Le service de collecte et livraison, sur sa page (6 décembre 2026) : un
+ * Service relié à la fiche par son identifiant, les lieux desservis, le prix
+ * de chaque pièce active et les frais de chaque zone, avec le seuil de
+ * gratuité. Tout vient des réglages de l'onglet Collectes.
+ */
+export function pickupServiceJsonLd(c: PickupConfig, currency: string, lang: Lang) {
+  const origin = siteOrigin();
+  const provider = { "@id": `${origin}/#nivex` };
+  const url = `${origin}/${lang}/collecte`;
+  const { towns, montreal } = servedPlaces(c);
+  const money = (x: number) => formatMoney(x, currency, lang);
+  const city = (name: string) => ({
+    "@type": "City", name, address: { "@type": "PostalAddress", addressLocality: name, addressRegion: "QC", addressCountry: "CA" },
+  });
+  const fee = (zone: "A" | "B", cents: number) => ({
+    "@type": "Offer",
+    name: lang === "en" ? `Pickup and delivery, zone ${zone}` : `Collecte et livraison, zone ${zone}`,
+    price: cents / 100,
+    priceCurrency: currency,
+    description: lang === "en" ? `Free from ${money(c.freeFromCents)} per order.` : `Offertes dès ${money(c.freeFromCents)} de commande.`,
+    itemOffered: { "@type": "Service", name: pickupServiceName(lang), provider },
+  });
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "@id": `${url}#service`,
+    name: pickupServiceName(lang),
+    serviceType: lang === "en" ? "Ironing" : "Repassage",
+    url,
+    description: pageDescription("collecte", lang, undefined, delayFill(c, lang)),
+    provider,
+    areaServed: [...(montreal ? [city("Montréal")] : []), ...towns.map(city)],
+    hasOfferCatalog: {
+      "@type": "OfferCatalog",
+      name: lang === "en" ? "Prices per piece" : "Prix à la pièce",
+      itemListElement: c.products.filter((p) => p.active).map((p) => ({
+        "@type": "Offer",
+        price: p.priceCents / 100,
+        priceCurrency: currency,
+        itemOffered: { "@type": "Service", name: lang === "en" ? p.en : p.fr, provider },
+      })),
+    },
+    offers: [fee("A", c.feeACents), fee("B", c.feeBCents)],
+  };
+}
+
+/** Les délais de la collecte, en mots, pour les descriptions : « 24 heures », « 3 jours ». */
+export function delayFill(c: Pick<PickupConfig, "readyHours" | "washDays">, lang: Lang): { hours: string; days: string } {
+  const en = lang === "en";
+  const h = c.readyHours, d = c.washDays;
+  return {
+    hours: en ? `${h} hour${h > 1 ? "s" : ""}` : `${h}\u00a0heure${h > 1 ? "s" : ""}`,
+    days: en ? `${d} day${d > 1 ? "s" : ""}` : `${d}\u00a0jour${d > 1 ? "s" : ""}`,
   };
 }
 

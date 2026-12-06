@@ -657,7 +657,7 @@ test("l'essai du rappel de la veille : les vrais modèles, pour une séance fict
   const t = trialReminder(s, "https://www.nivexrepassage.ca", now);
   assert.equal(t.startsAt.toISOString(), fromWall({ year: 2026, month: 11, day: 15, hour: 7, minute: 0 }, tz).toISOString());
   /* Le texto est celui de la tâche du matin, mot pour mot. */
-  assert.equal(t.sms, "NIVEX - Rappel : demain dimanche 15 novembre, j'arrive à 7 h. Pensez à préparer votre planche à repasser. À demain. Styve");
+  assert.equal(t.sms, "NIVEX - Rappel : demain dimanche 15 novembre, nous arrivons à 7 h. Pensez à préparer votre planche à repasser. À demain. L'équipe NIVEX");
   /* Le courriel aussi : même gabarit, adressé à l'artisan, à une adresse d'exemple. */
   assert.equal(t.email.subject, "Rappel : votre séance NIVEX demain");
   const text = t.email.text.replace(/[\u00a0\u202f]/g, " ");
@@ -671,10 +671,10 @@ test("l'essai du rappel de la veille : les vrais modèles, pour une séance fict
   assert.doesNotMatch(t.email.subject + t.email.text + t.sms, /!/, "aucun point d'exclamation");
   /* Demain fermé : 18 h, pour que le rappel dise toujours « demain ». */
   const closed = hours.map((h) => (h.day === 0 ? { ...h, enabled: false } : h));
-  assert.match(trialReminder({ ...s, hours: closed }, "https://www.nivexrepassage.ca", now).sms, /demain dimanche 15 novembre, j'arrive à 18 h\./);
+  assert.match(trialReminder({ ...s, hours: closed }, "https://www.nivexrepassage.ca", now).sms, /demain dimanche 15 novembre, nous arrivons à 18 h\./);
   /* Envoyé à l'artisan seul : la boîte de la maison et son cellulaire, jamais une adresse lue ailleurs. */
   const src = readFileSync(new URL("../src/lib/reminder-trial.ts", import.meta.url), "utf8");
-  assert.match(src, /to: REQUEST_INBOX, toName: SMS_SIGNATURE/);
+  assert.match(src, /to: REQUEST_INBOX, toName: TRIAL_NAME/);
   assert.match(src, /const cell = ownerSmsNumber\(\)/);
   assert.equal((src.match(/sendGmail\(/g) ?? []).length, 1);
   assert.equal((src.match(/sendSms\(/g) ?? []).length, 1);
@@ -708,12 +708,12 @@ test("la planche à repasser : la question du tunnel, mot pour mot, en français
   const bf = fr.booking.step2.board, be = en.booking.step2.board;
   assert.equal(flat(bf.question), "Avez-vous une planche à repasser en bon état ?");
   assert.deepEqual(bf.options, { yes: "Oui", no: "Non", unsure: "Je ne suis pas sûr" });
-  assert.equal(bf.help, "J'apporte le fer professionnel et tout le matériel. Vous fournissez seulement une planche stable, avec sa housse.");
-  assert.equal(bf.contact, "Merci de nous l'indiquer. Styve vous contactera avant votre séance pour trouver une solution.");
+  assert.equal(bf.help, "Nous apportons le fer professionnel et tout le matériel. Vous fournissez seulement une planche stable, avec sa housse.");
+  assert.equal(bf.contact, "Merci de nous l'indiquer. Notre équipe vous contactera avant votre séance pour trouver une solution.");
   assert.equal(be.question, "Do you have an ironing board in good condition?");
   assert.deepEqual(be.options, { yes: "Yes", no: "No", unsure: "Not sure" });
-  assert.equal(be.help, "I bring a professional iron and all the equipment. You only provide a sturdy ironing board with its cover.");
-  assert.equal(be.contact, "Thank you for letting us know. Styve will contact you before your session to find a solution.");
+  assert.equal(be.help, "We bring a professional iron and all the equipment. You only provide a sturdy ironing board with its cover.");
+  assert.equal(be.contact, "Thank you for letting us know. Our team will contact you before your session to find a solution.");
   for (const t of [bf, be]) assert.doesNotMatch(Object.values(t).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v))).join(" "), /!/);
   /* Obligatoire au tunnel : l'étape des coordonnées ne passe pas sans réponse,
      et la réponse part avec la réservation. */

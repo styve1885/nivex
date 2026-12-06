@@ -134,6 +134,8 @@ export async function deletePartner(id: string): Promise<void> {
  */
 export async function linkFromCode(o: {
   code: unknown; email: string; name: string; bookingId?: string | null; subscriptionId?: string | null;
+  /** Une collecte (6 décembre 2026) : le client se lie, sans prime, comme une séance d'essai. */
+  pickupId?: string | null;
 }): Promise<{ linked: boolean; code: string | null }> {
   try {
     const partner = await activePartnerByCode(o.code);
@@ -143,10 +145,11 @@ export async function linkFromCode(o: {
     }
     if (o.bookingId) await sql()`UPDATE nivex_bookings SET partner_code = ${partner.code} WHERE id = ${o.bookingId}`;
     if (o.subscriptionId) await sql()`UPDATE nivex_subscriptions SET partner_code = ${partner.code} WHERE id = ${o.subscriptionId}`;
+    if (o.pickupId) await sql()`UPDATE nivex_pickups SET partner_code = ${partner.code} WHERE id = ${o.pickupId}`;
     const rows = (await sql()`
       INSERT INTO nivex_partner_clients (client_email, client_name, partner_id, source, booking_id, subscription_id)
       VALUES (${o.email.trim().toLowerCase()}, ${o.name.trim()}, ${partner.id},
-        ${o.subscriptionId ? "subscription" : "booking"}, ${o.bookingId ?? null}, ${o.subscriptionId ?? null})
+        ${o.subscriptionId ? "subscription" : o.pickupId ? "pickup" : "booking"}, ${o.bookingId ?? null}, ${o.subscriptionId ?? null})
       ON CONFLICT ((lower(client_email))) DO NOTHING
       RETURNING id`) as Row[];
     await logEvent("partner_code_used", { code: partner.code, linked: rows.length > 0 });

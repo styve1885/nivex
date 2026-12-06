@@ -70,6 +70,7 @@ export function SiteHeader({ t, locale }: { t: Pick<Dict, "nav" | "brand">; loca
      gardent. */
   const onHome = pathname === home;
   const links = [
+    { href: `${home}/collecte`, label: t.nav.pickup },
     { href: `${home}#deroulement`, label: t.nav.how },
     { href: `${home}#prestations`, label: t.nav.services },
     { href: `${home}#tarifs`, label: t.nav.pricing },

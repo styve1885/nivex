@@ -1,5 +1,6 @@
 import { getSettingsStrict } from "@/lib/settings";
 import { llmsFullText } from "@/lib/llms";
+import { getPickupConfig } from "@/lib/pickups";
 
 /**
  * /llms-full.txt : le détail que /llms.txt résume — pièces à l'unité, frais
@@ -10,8 +11,8 @@ import { llmsFullText } from "@/lib/llms";
 export const revalidate = 300;
 
 export async function GET() {
-  const s = await getSettingsStrict();
-  return new Response(llmsFullText(s), {
+  const [s, pickup] = await Promise.all([getSettingsStrict(), getPickupConfig()]);
+  return new Response(llmsFullText(s, pickup), {
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
 }

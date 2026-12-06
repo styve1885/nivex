@@ -1396,9 +1396,9 @@ function clock(d: Date, tz: string, locale: "fr" | "en"): string {
   }).formatToParts(d).map((x) => [x.type, x.value]));
   const h = Number(p.hour), m = Number(p.minute);
   const mm = String(m).padStart(2, "0");
-  if (locale === "fr") return m ? `${h} h ${mm}` : `${h} h`;
+  if (locale === "fr") return m ? `${h}\u00a0h\u00a0${mm}` : `${h}\u00a0h`;
   const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${mm} ${h < 12 ? "a.m." : "p.m."}`;
+  return `${h12}:${mm}\u00a0${h < 12 ? "a.m." : "p.m."}`;
 }
 
 /** « mardi 8 décembre » / « Tuesday, December 8 ». */
@@ -1464,7 +1464,7 @@ export function proSessionEmail(d: ProEmailData, kind: ProEmailKind, today = fal
     : c.kind === "cancelled" ? `  · ${t.cancelled} : ${span(c.from, c.fromEnd)}` : `  · ${t.added} : ${span(c.to, c.toEnd)}`)
     .map((l) => (d.locale === "en" ? l.replace(" : ", ": ") : l));
   const label = d.sessions.length > 1 ? t.sessions : t.session;
-  const colon = d.locale === "en" ? ":" : " :";
+  const colon = d.locale === "en" ? ":" : "\u00a0:";
   const contact = t.contact(d.businessPhone);
 
   const inner = `
@@ -1509,13 +1509,13 @@ const INV = {
     subject: (n: string) => `Facture NIVEX ${n}`,
     body: (about: string) => `Vous trouverez ci-joint votre facture pour ${about}.`,
     thanks: "Merci de votre confiance.",
-    sign: "Styve, NIVEX",
+    sign: "L'équipe NIVEX",
   },
   en: {
     subject: (n: string) => `NIVEX Invoice ${n}`,
     body: (about: string) => `Please find attached your invoice for ${about}.`,
     thanks: "Thank you for your trust.",
-    sign: "Styve, NIVEX",
+    sign: "The NIVEX team",
   },
 } as const;
 
@@ -1540,12 +1540,12 @@ export function invoiceEmail(d: { locale: "fr" | "en"; number: string; firstName
 const PAID = {
   fr: {
     subject: (n: string) => `Paiement reçu · Facture NIVEX ${n}`,
-    body: (n: string) => `J'ai bien reçu votre paiement pour la facture ${n}. Vous trouverez ci-joint la facture acquittée.`,
+    body: (n: string) => `Nous avons bien reçu votre paiement pour la facture ${n}. Vous trouverez ci-joint la facture acquittée.`,
     amount: "Montant reçu", method: "Moyen de paiement", date: "Date de réception", invoice: "Facture",
   },
   en: {
     subject: (n: string) => `Payment received · NIVEX Invoice ${n}`,
-    body: (n: string) => `I have received your payment for invoice ${n}. Please find attached the paid invoice.`,
+    body: (n: string) => `We have received your payment for invoice ${n}. Please find attached the paid invoice.`,
     amount: "Amount received", method: "Payment method", date: "Date received", invoice: "Invoice",
   },
 } as const;
@@ -1585,4 +1585,213 @@ export function paymentReceiptEmail(d: {
     "", th.thanks, "", th.sign,
   ].join("\n");
   return { subject: t.subject(d.number), html: shell(inner, body, CONTACT_EMAIL, d.locale), text };
+}
+
+/* ============================ Collecte et livraison ============================ */
+
+/*
+ * La collecte et livraison (6 décembre 2026). Tous ses courriels parlent au
+ * nom de la maison, « nous », et sont signés « L'équipe NIVEX ». Les dates
+ * arrivent déjà écrites (`slotText`, lib/pickup-shared.ts) : ce module ne
+ * dépend pas du calendrier des collectes.
+ */
+
+export type PickupEmailKind = "confirmed" | "reminder" | "ready" | "delivery_moved" | "cancelled";
+
+export type PickupEmailData = {
+  locale: "fr" | "en";
+  name: string;
+  ref: string;
+  /** « vendredi 11 décembre, entre 17 h 30 et 21 h 30 ». */
+  pickupText: string;
+  deliveryText: string;
+  /** L'ancienne livraison, pour un changement. */
+  previousDeliveryText?: string | null;
+  address: string;
+  dropoff: string;
+  wash: boolean;
+  hanger: boolean;
+  perfume: boolean;
+  starch: boolean;
+  /** Les lignes de l'estimation (pièces, options, frais), déjà écrites. */
+  lines: { label: string; qty: number; amount: string }[];
+  total: string;
+  today?: boolean;
+};
+
+const PK = {
+  fr: {
+    subject: {
+      confirmed: (ref: string) => `Votre collecte NIVEX est confirmée · ${ref}`,
+      reminder: (today: boolean) => (today ? "Nous passons aujourd'hui récupérer vos vêtements" : "Nous passons demain récupérer vos vêtements"),
+      ready: "Vos vêtements sont prêts",
+      delivery_moved: "Nouvelle date de livraison de vos vêtements",
+      cancelled: "Votre collecte NIVEX est annulée",
+    },
+    intro: {
+      confirmed: (p: string) => `Merci, nous passerons récupérer vos vêtements le ${p}.`,
+      reminder: (p: string, today: boolean) => `Nous passons ${today ? "aujourd'hui" : "demain"} récupérer vos vêtements ${p.replace(/^.*?(entre|between)/, "$1")}.`,
+      ready: (d: string) => `Vos vêtements sont prêts. Nous vous les livrons le ${d}.`,
+      delivery_moved: (d: string) => `La livraison de vos vêtements est maintenant prévue le ${d}.`,
+      cancelled: (p: string) => `Votre collecte du ${p} est annulée. Aucun montant ne vous sera facturé.`,
+    },
+    pickup: "Collecte", delivery: "Livraison prévue", previous: "Livraison d'abord prévue", address: "Adresse",
+    dropoff: "Lieu de dépôt", options: "Options", ref: "Référence", estimate: "Estimation", total: "Total estimé",
+    wash: "Avec lavage", noWash: "Sans lavage", hanger: "Sur cintre, sous housse", folded: "Plié sur carton",
+    perfume: "Parfum", starch: "Col légèrement amidonné",
+    finalNote: "Le montant final est calculé sur les pièces réellement reçues. Il se règle à la livraison, par Interac ou en argent comptant.",
+    prepare: "Pour la collecte",
+    steps: [
+      "Mettez vos vêtements dans un sac fermé.",
+      "Videz les poches : nous ne répondons pas des objets qui y restent.",
+      "Nous ne prenons pas les vêtements humides, le cuir, le suède, la fourrure, les complets, les robes de soirée ou de mariée, ni les pièces marquées « nettoyage à sec seulement ».",
+    ],
+    clean: "Sans l'option lavage, vos vêtements doivent être propres et secs : nous ne repassons pas un vêtement sale.",
+    fold: "Vos vêtements sont pliés sur carton : une petite marque au pli est normale et disparaît une fois la pièce suspendue.",
+    contact: (phone: string) => `Une question, un changement ? Écrivez-nous ou appelez-nous au ${phone}.`,
+    sign: "L'équipe NIVEX",
+  },
+  en: {
+    subject: {
+      confirmed: (ref: string) => `Your NIVEX pickup is confirmed · ${ref}`,
+      reminder: (today: boolean) => (today ? "We pick up your clothes today" : "We pick up your clothes tomorrow"),
+      ready: "Your clothes are ready",
+      delivery_moved: "New delivery date for your clothes",
+      cancelled: "Your NIVEX pickup is cancelled",
+    },
+    intro: {
+      confirmed: (p: string) => `Thank you. We will pick up your clothes on ${p}.`,
+      reminder: (p: string, today: boolean) => `We pick up your clothes ${today ? "today" : "tomorrow"} ${p.replace(/^.*?(entre|between)/, "$1")}.`,
+      ready: (d: string) => `Your clothes are ready. We will deliver them on ${d}.`,
+      delivery_moved: (d: string) => `Your clothes will now be delivered on ${d}.`,
+      cancelled: (p: string) => `Your pickup on ${p} is cancelled. Nothing will be charged.`,
+    },
+    pickup: "Pickup", delivery: "Planned delivery", previous: "First planned delivery", address: "Address",
+    dropoff: "Drop-off place", options: "Options", ref: "Reference", estimate: "Estimate", total: "Estimated total",
+    wash: "With washing", noWash: "Without washing", hanger: "On hanger, under cover", folded: "Folded on card",
+    perfume: "Fragrance", starch: "Light collar starch",
+    finalNote: "The final amount is based on the pieces actually received. It is paid on delivery, by Interac or in cash.",
+    prepare: "For the pickup",
+    steps: [
+      "Put your clothes in a closed bag.",
+      "Empty the pockets: we are not responsible for items left in them.",
+      "We do not take damp clothes, leather, suede, fur, suits, evening or wedding dresses, or pieces marked \"dry clean only\".",
+    ],
+    clean: "Without the washing option, your clothes must be clean and dry: we do not press dirty clothes.",
+    fold: "Your clothes are folded on card: a light mark at the fold is normal and disappears once the piece is hung.",
+    contact: (phone: string) => `A question or a change? Write to us or call us at ${phone}.`,
+    sign: "The NIVEX team",
+  },
+} as const;
+
+export function pickupEmail(d: PickupEmailData, kind: PickupEmailKind) {
+  const t = PK[d.locale];
+  const today = Boolean(d.today);
+  const subject = kind === "confirmed" ? t.subject.confirmed(d.ref)
+    : kind === "reminder" ? t.subject.reminder(today) : t.subject[kind];
+  const intro = kind === "confirmed" ? t.intro.confirmed(d.pickupText)
+    : kind === "reminder" ? t.intro.reminder(d.pickupText, today)
+      : kind === "cancelled" ? t.intro.cancelled(d.pickupText)
+        : t.intro[kind](d.deliveryText);
+  const colon = d.locale === "en" ? ":" : " :";
+  const options = [
+    d.wash ? t.wash : t.noWash,
+    d.hanger ? t.hanger : t.folded,
+    ...(d.perfume ? [t.perfume] : []),
+    ...(d.starch ? [t.starch] : []),
+  ].join(" · ");
+  const withOrder = kind !== "cancelled";
+  const withPrep = kind === "confirmed" || kind === "reminder";
+  const steps = [...t.steps, ...(d.wash ? [] : [t.clean])];
+  const showFold = kind === "confirmed" || kind === "ready";
+
+  const inner = `
+  <tr><td style="padding:36px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    ${opening(d.name, intro, d.locale)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${kind !== "ready" && kind !== "delivery_moved" ? row(t.pickup, `<strong>${esc(d.pickupText)}</strong>`) : ""}
+      ${kind !== "cancelled" ? row(t.delivery, `<strong>${esc(d.deliveryText)}</strong>`) : ""}
+      ${kind === "delivery_moved" && d.previousDeliveryText
+        ? row(t.previous, `<span style="text-decoration:line-through;color:${MUTED};">${esc(d.previousDeliveryText)}</span>`) : ""}
+      ${row(t.address, esc(d.address))}
+      ${withOrder ? row(t.dropoff, esc(d.dropoff)) : ""}
+      ${withOrder ? row(t.options, esc(options)) : ""}
+      ${row(t.ref, esc(d.ref))}
+    </table>
+  </td></tr>
+  ${withOrder && d.lines.length > 0 ? `<tr><td style="padding:20px 40px 0;font-family:Helvetica,Arial,sans-serif;">
+    <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:4px;">${esc(t.estimate)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${d.lines.map((l) => row(`${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""}`, esc(l.amount))).join("")}
+      ${row(t.total, `<strong>${esc(d.total)}</strong>`)}
+    </table>
+  </td></tr>
+  ${note(t.finalNote)}` : ""}
+  ${withPrep ? `<tr><td style="padding:24px 40px 0;font-family:Helvetica,Arial,sans-serif;">
+    <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:10px;">${esc(t.prepare)}</div>
+    <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.8;color:${INK};">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
+  </td></tr>` : ""}
+  ${showFold ? note(t.fold) : ""}
+  ${note(t.contact(PHONE))}
+  <tr><td style="padding:22px 40px 30px;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:${INK};">${esc(t.sign)}</td></tr>`;
+
+  const text = [
+    T[d.locale].hi(d.name.split(" ")[0]), "", intro, "",
+    ...(kind !== "ready" && kind !== "delivery_moved" ? [`${t.pickup}${colon} ${d.pickupText}`] : []),
+    ...(kind !== "cancelled" ? [`${t.delivery}${colon} ${d.deliveryText}`] : []),
+    ...(kind === "delivery_moved" && d.previousDeliveryText ? [`${t.previous}${colon} ${d.previousDeliveryText}`] : []),
+    `${t.address}${colon} ${d.address}`,
+    ...(withOrder ? [`${t.dropoff}${colon} ${d.dropoff}`, `${t.options}${colon} ${options}`] : []),
+    `${t.ref}${colon} ${d.ref}`,
+    ...(withOrder && d.lines.length > 0
+      ? ["", `${t.estimate}${colon}`, ...d.lines.map((l) => `  · ${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""} : ${l.amount}`.replace(" : ", d.locale === "en" ? ": " : " : ")),
+        `${t.total}${colon} ${d.total}`, "", t.finalNote]
+      : []),
+    ...(withPrep ? ["", `${t.prepare}${colon}`, ...steps.map((s) => `  · ${s}`)] : []),
+    ...(showFold ? ["", t.fold] : []),
+    "", t.contact(PHONE), "", t.sign,
+  ].join("\n");
+
+  return { subject, html: shell(inner, intro, CONTACT_EMAIL, d.locale), text };
+}
+
+/** L'avis de l'artisan : une nouvelle collecte, en français. */
+export function pickupOwnerNotification(d: PickupEmailData & { phone: string; email: string; comment: string | null; partnerCode: string | null; pieces: number }) {
+  const tel = d.phone.replace(/[^\d+]/g, "");
+  const options = [d.wash ? "Avec lavage" : "Sans lavage", d.hanger ? "Sur cintre" : "Plié",
+    ...(d.perfume ? ["Parfum"] : []), ...(d.starch ? ["Col amidonné"] : [])].join(" · ");
+  const inner = `
+  <tr><td style="padding:34px 40px 10px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.7;color:${MUTED};">Nouvelle collecte réservée sur le site.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${row("Client", `<strong>${esc(d.name)}</strong>`)}
+      ${row("Collecte", `<strong>${esc(d.pickupText)}</strong>`)}
+      ${row("Livraison prévue", esc(d.deliveryText))}
+      ${row("Adresse", esc(d.address))}
+      ${row("Dépôt", esc(d.dropoff))}
+      ${row("Téléphone", `<a href="tel:${esc(tel)}" style="color:${GOLD};text-decoration:none;">${esc(d.phone)}</a>`)}
+      ${row("Courriel", `<a href="mailto:${esc(d.email)}" style="color:${GOLD};text-decoration:none;">${esc(d.email)}</a>`)}
+      ${row("Options", esc(options))}
+      ${row("Pièces annoncées", String(d.pieces))}
+      ${d.lines.map((l) => row(`${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""}`, esc(l.amount))).join("")}
+      ${row("Total estimé", `<strong>${esc(d.total)}</strong>`)}
+      ${d.partnerCode ? row("Code partenaire", esc(d.partnerCode)) : ""}
+      ${d.comment ? row("Commentaire", esc(d.comment)) : ""}
+      ${row("Référence", esc(d.ref))}
+      ${row("Langue", d.locale === "en" ? "Anglais" : "Français")}
+    </table>
+  </td></tr>
+  <tr><td style="padding:24px 40px 34px;"></td></tr>`;
+  const text = [
+    "Nouvelle collecte réservée sur le site.", "",
+    `Client : ${d.name}`, `Collecte : ${d.pickupText}`, `Livraison prévue : ${d.deliveryText}`,
+    `Adresse : ${d.address}`, `Dépôt : ${d.dropoff}`, `Téléphone : ${d.phone}`, `Courriel : ${d.email}`,
+    `Options : ${options}`, `Pièces annoncées : ${d.pieces}`,
+    ...d.lines.map((l) => `  · ${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""} : ${l.amount}`),
+    `Total estimé : ${d.total}`,
+    ...(d.partnerCode ? [`Code partenaire : ${d.partnerCode}`] : []),
+    ...(d.comment ? [`Commentaire : ${d.comment}`] : []),
+    `Référence : ${d.ref}`,
+  ].join("\n");
+  return { subject: `Nouvelle collecte · ${d.name} · ${d.pickupText}`, html: shell(inner, d.pickupText), text };
 }

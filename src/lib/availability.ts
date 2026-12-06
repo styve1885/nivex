@@ -18,7 +18,9 @@ export type Occupant =
     }
   | { kind: "calendar"; summary: string | null; allDay: boolean }
   /** Une séance NIVEX Pro chez un nettoyeur : l'heure de la séance elle-même, hors route. */
-  | { kind: "pro"; id: string; name: string; startsAt: number; endsAt: number };
+  | { kind: "pro"; id: string; name: string; startsAt: number; endsAt: number }
+  /** Une tournée de collecte ou de livraison : tout le créneau, réservé par une commande. */
+  | { kind: "pickup"; id: string; ref: string; name: string; leg: "pickup" | "delivery" };
 
 /**
  * Un temps occupé, et par qui quand on le sait. `sameHome` : une autre
@@ -98,6 +100,37 @@ async function proRows(timeMin: Date, timeMax: Date, travelMinutes?: number): Pr
         AND s.ends_at   > ${new Date(timeMin.getTime() - margin).toISOString()}
         AND s.starts_at < ${new Date(timeMax.getTime() + margin).toISOString()}`)
     .catch(() => [] as Record<string, unknown>[]) as Promise<Record<string, unknown>[]>;
+}
+
+/**
+ * Les créneaux de collecte et de livraison réservés (6 décembre 2026) :
+ * chaque commande non annulée tient son créneau de collecte tant qu'elle
+ * n'est pas ramassée, et son créneau de livraison tant qu'elle n'est pas
+ * livrée. Le créneau entier, pas seulement le passage : l'artisan fait sa
+ * tournée pendant ce temps. Premier arrivé, premier servi, comme une séance.
+ */
+export type PickupLeg = Interval & { id: string; ref: string; name: string; leg: "pickup" | "delivery" };
+
+export async function pickupLegs(timeMin: Date, timeMax: Date, excludeId?: string): Promise<PickupLeg[]> {
+  const none = excludeId ?? "00000000-0000-0000-0000-000000000000";
+  const rows = await ensureSchema()
+    .then(() => sql()`
+      SELECT id, ref, client_name, status, pickup_start, pickup_end, delivery_start, delivery_end FROM nivex_pickups
+      WHERE status <> 'cancelled' AND id <> ${none}
+        AND ((pickup_end > ${timeMin.toISOString()} AND pickup_start < ${timeMax.toISOString()})
+          OR (delivery_end > ${timeMin.toISOString()} AND delivery_start < ${timeMax.toISOString()}))`)
+    .catch(() => [] as Record<string, unknown>[]) as Record<string, unknown>[];
+  const out: PickupLeg[] = [];
+  for (const r of rows) {
+    const base = { id: String(r.id), ref: String(r.ref ?? ""), name: String(r.client_name ?? "") };
+    if (r.status === "booked") {
+      out.push({ ...base, leg: "pickup", start: Date.parse(String(r.pickup_start)), end: Date.parse(String(r.pickup_end)) });
+    }
+    if (r.status !== "delivered" && r.status !== "paid") {
+      out.push({ ...base, leg: "delivery", start: Date.parse(String(r.delivery_start)), end: Date.parse(String(r.delivery_end)) });
+    }
+  }
+  return out.filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end));
 }
 
 /**
@@ -214,11 +247,13 @@ export async function loadBusy(opts: {
   timeMax: Date;
   /** Une réservation à ne pas compter : celle qu'on est en train de déplacer. */
   excludeId?: string;
+  /** Sans les tournées de collecte : le formulaire de collecte les compte à part. */
+  withPickups?: boolean;
 }): Promise<Interval[]> {
   const { accessToken, settings, timeMin, timeMax } = opts;
   const excludeId = opts.excludeId ?? "00000000-0000-0000-0000-000000000000";
 
-  const [gcal, rows, pro] = await Promise.all([
+  const [gcal, rows, pro, legs] = await Promise.all([
     accessToken
       ? freeBusy(accessToken, settings.calendarId, timeMin.toISOString(), timeMax.toISOString(), settings.timezone)
           .catch(() => [] as Busy[])
@@ -232,6 +267,7 @@ export async function loadBusy(opts: {
           AND starts_at < ${new Date(timeMax.getTime() + EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}`)
       .catch(() => [] as Record<string, unknown>[]),
     proRows(timeMin, timeMax, settings.proTravelMinutes),
+    opts.withPickups === false ? Promise.resolve([] as PickupLeg[]) : pickupLegs(timeMin, timeMax),
   ]);
 
   const fromGoogle: Interval[] = gcal.map((b) => ({
@@ -249,7 +285,9 @@ export async function loadBusy(opts: {
     end: new Date(r.ends_at as string).getTime(),
   }, settings.bufferMinutes, settings.proTravelMinutes));
 
-  return merge([...fromGoogle, ...fromDb, ...fromPro].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end)));
+  const fromPickups: Interval[] = legs.map((l) => ({ start: l.start, end: l.end }));
+
+  return merge([...fromGoogle, ...fromDb, ...fromPro, ...fromPickups].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end)));
 }
 
 /**
@@ -306,7 +344,7 @@ export async function loadOccupations(opts: {
   const { accessToken, settings, timeMin, timeMax, home } = opts;
   const excludeId = opts.excludeId ?? "00000000-0000-0000-0000-000000000000";
 
-  const [items, rows, pro] = await Promise.all([
+  const [items, rows, pro, legs] = await Promise.all([
     accessToken
       ? listEvents(accessToken, settings.calendarId, timeMin.toISOString(), timeMax.toISOString())
           .catch(() => [] as CalendarItem[])
@@ -320,6 +358,7 @@ export async function loadOccupations(opts: {
           AND starts_at < ${new Date(timeMax.getTime() + EARLY_ARRIVAL_MINUTES * 60_000).toISOString()}`)
       .catch(() => [] as Record<string, unknown>[]),
     proRows(timeMin, timeMax, settings.proTravelMinutes),
+    pickupLegs(timeMin, timeMax),
   ]);
 
   const fromDb: Occupation[] = (rows as Record<string, unknown>[]).map((r) => {
@@ -345,7 +384,11 @@ export async function loadOccupations(opts: {
     };
   });
 
-  return [...fromDb, ...fromPro, ...fromGoogle].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end));
+  const fromPickups: Occupation[] = legs.map((l) => ({
+    start: l.start, end: l.end, who: { kind: "pickup", id: l.id, ref: l.ref, name: l.name, leg: l.leg },
+  }));
+
+  return [...fromDb, ...fromPro, ...fromPickups, ...fromGoogle].filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end));
 }
 
 /**
@@ -402,7 +445,7 @@ export function slotProblem(
 /* Le plus parlant d'abord : un vrai chevauchement avant un battement trop
    court, un rendez-vous de la base avant un événement de l'agenda, qui en
    est souvent la copie, puis le plus tôt. */
-const occupantRank = (o: Occupation) => (o.who?.kind === "booking" || o.who?.kind === "pro" ? 0 : o.who ? 1 : 2);
+const occupantRank = (o: Occupation) => (o.who?.kind === "booking" || o.who?.kind === "pro" || o.who?.kind === "pickup" ? 0 : o.who ? 1 : 2);
 
 /* Ce qui occupe vraiment, sans la route d'une séance NIVEX Pro : un
    « conflit » se dit sur la séance elle-même, un « trop près » sur sa route. */

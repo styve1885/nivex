@@ -1,0 +1,289 @@
+/*
+ * La collecte et livraison (6 décembre 2026) : les textes de la page
+ * `/collecte`, de son formulaire et de ses conditions, dans les deux
+ * langues. Hors des dictionnaires : seules ces pages les lisent, et le
+ * formulaire ne reçoit que ses propres libellés (`form`).
+ *
+ * Tout parle au nom de la maison, « nous ». Les délais ({hours}, {days}), les
+ * prix et les frais se remplissent depuis les réglages de l'onglet Collectes :
+ * aucun chiffre n'est écrit ici.
+ */
+
+export type PickupFormText = {
+  stepPieces: string; piecesHelp: string;
+  stepOptions: string;
+  wash: string; washHelp: string; noWash: string;
+  finish: string; folded: string; hanger: string; hangerHelp: string;
+  perfume: string; noPerfume: string; perfumeLabel: string;
+  starch: string;
+  cleanDry: string;
+  estimate: string; estimateEmpty: string; finalNote: string; fee: string; feeFree: string; feeUnknown: string;
+  total: string; freeFrom: string;
+  stepAddress: string; postal: string; postalHelp: string; outOfZone: string; inZone: string;
+  address: string; dropoff: string; dropoffNote: string; dropoffNotePlaceholder: string;
+  stepSlot: string; slotHelp: string; slotLoading: string; slotNone: string; slotError: string;
+  pickupOn: string; deliveryOn: string; chooseFirst: string; moreDates: string;
+  stepContact: string; name: string; phone: string; email: string; partnerCode: string; partnerCodeUnknown: string; partnerCodeOk: string;
+  comment: string; commentPlaceholder: string;
+  accept: string; terms: string;
+  submit: string; submitting: string;
+  doneTitle: string; doneBody: string; doneRef: string;
+  errors: {
+    pieces: string; postal: string; address: string; slot: string; name: string; phone: string; email: string;
+    cleanDry: string; accept: string; taken: string; rate: string; paused: string; generic: string;
+  };
+};
+
+export type PickupText = {
+  eyebrow: string;
+  title: string;
+  /** {hours}, {days} : les délais des réglages. */
+  lede: string;
+  cta: string;
+  home: string;
+  steps: { title: string; items: { title: string; body: string }[] };
+  prices: {
+    title: string; lede: string; piece: string; price: string; withWash: string;
+    options: string; hanger: string; washOption: string; perfume: string; starch: string; included: string;
+    fees: string; zoneA: string; zoneB: string; freeFrom: string; noTax: string;
+  };
+  zone: { title: string; served: string; check: string; montreal: string; southShore: string };
+  /** La liste vient des produits actifs de l'onglet Collectes. */
+  accepted: { title: string };
+  refused: { title: string; items: string[] };
+  conditions: { title: string; items: string[] };
+  closing: { title: string; home: string };
+  form: PickupFormText;
+};
+
+const fr: PickupText = {
+  eyebrow: "Collecte et livraison · Montréal · Rive-Sud",
+  title: "Nous ramassons, nous repassons, nous vous rapportons.",
+  lede: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec lavage.",
+  cta: "Réserver une collecte",
+  home: "Vous préférez que nous repassions chez vous\u202f?",
+  steps: {
+    title: "Trois étapes",
+    items: [
+      { title: "Nous ramassons", body: "Laissez votre sac à la porte ou chez le concierge." },
+      { title: "Nous repassons et plions", body: "Repassage professionnel, pliage sur carton, emballage, parfum au choix\u00a0; lavage sur demande." },
+      { title: "Nous vous rapportons", body: "Prêts à ranger en {hours}, ou en {days} avec lavage." },
+    ],
+  },
+  prices: {
+    title: "Les prix",
+    lede: "À la pièce, sans taxe. Le montant final est calculé sur les pièces réellement reçues.",
+    piece: "Pièce", price: "Prix", withWash: "Lavage",
+    options: "Options",
+    hanger: "Sur cintre, sous housse\u00a0: {price} par pièce, {max} pièces au plus par commande.",
+    washOption: "Lavage\u00a0: le supplément de chaque pièce, dans la grille ci-dessus.",
+    perfume: "Parfum au choix", starch: "Col légèrement amidonné", included: "compris",
+    fees: "Collecte et livraison",
+    zoneA: "Zone A\u00a0: {fee}", zoneB: "Zone B\u00a0: {fee}",
+    freeFrom: "Gratuites dès {amount} de commande.",
+    noTax: "Aucune taxe ne s'ajoute.",
+  },
+  zone: {
+    title: "Où nous passons",
+    served: "Nous ramassons et livrons {areas}.",
+    check: "Entrez votre code postal pour connaître votre zone.",
+    montreal: "sur l'île de Montréal",
+    southShore: "sur la Rive-Sud ({towns})",
+  },
+  accepted: { title: "Ce que nous prenons" },
+  refused: {
+    title: "Ce que nous ne prenons pas",
+    items: [
+      "Les vêtements humides",
+      "Le cuir, le suède et la fourrure",
+      "Les complets",
+      "Les robes de soirée et de mariée",
+      "Les pièces marquées «\u00a0nettoyage à sec seulement\u00a0»",
+      "Sans l'option lavage, les vêtements sales",
+    ],
+  },
+  conditions: {
+    title: "Conditions",
+    items: [
+      "Vos vêtements nous sont remis propres et secs, dans un sac fermé, les poches vidées. Sans l'option lavage, un vêtement sale est refusé.",
+      "Avec l'option lavage, nous suivons l'étiquette d'entretien. Une pièce sans étiquette est lavée à froid, à vos risques.",
+      "Les défauts déjà présents (taches, accrocs, boutons manquants) sont notés et photographiés à la collecte. NIVEX n'en est pas responsable, ni des objets laissés dans les poches.",
+      "En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.",
+      "Vos vêtements sont pliés sur carton\u00a0: une petite marque au pli est normale et disparaît une fois la pièce suspendue.",
+      "Le montant final est calculé sur les pièces réellement reçues, et se règle à la livraison, par Interac ou en argent comptant.",
+      "Des vêtements qui ne peuvent pas être livrés 30\u00a0jours après la date prévue sont gardés à vos frais, après un avis.",
+    ],
+  },
+  closing: {
+    title: "Prêts quand vous l'êtes.",
+    home: "Vous préférez que nous repassions chez vous\u202f?",
+  },
+  form: {
+    stepPieces: "Vos pièces",
+    piecesHelp: "Un nombre approximatif suffit\u00a0: le montant final est calculé sur les pièces réellement reçues.",
+    stepOptions: "Vos options",
+    wash: "Avec lavage", washHelp: "Livrés en {days}.", noWash: "Sans lavage",
+    finish: "Finition", folded: "Plié sur carton", hanger: "Sur cintre, sous housse", hangerHelp: "{max} pièces au plus par commande, {price} par pièce.",
+    perfume: "Avec parfum", noPerfume: "Sans parfum", perfumeLabel: "Parfum",
+    starch: "Col légèrement amidonné",
+    cleanDry: "Mes vêtements sont propres et secs.",
+    estimate: "Estimation", estimateEmpty: "Ajoutez vos pièces pour voir l'estimation.",
+    finalNote: "Le montant final est calculé sur les pièces réellement reçues.",
+    fee: "Collecte et livraison", feeFree: "offertes", feeUnknown: "selon votre zone",
+    total: "Total estimé", freeFrom: "Collecte et livraison offertes dès {amount}.",
+    stepAddress: "Votre adresse",
+    postal: "Code postal", postalHelp: "Pour vérifier que nous passons chez vous.",
+    outOfZone: "Cette adresse est hors de notre zone pour l'instant. Écrivez-nous ou appelez-nous au {phone}.",
+    inZone: "Nous passons chez vous\u00a0: zone {zone}.",
+    address: "Adresse (numéro, rue, appartement)",
+    dropoff: "Où laissez-vous votre sac\u202f?",
+    dropoffNote: "Précisez", dropoffNotePlaceholder: "Code d'entrée, nom du concierge, autre endroit…",
+    stepSlot: "Le créneau de collecte",
+    slotHelp: "La date et le créneau de livraison s'affichent sous chaque collecte.",
+    slotLoading: "Recherche des créneaux…", slotNone: "Aucun créneau libre pour l'instant. Écrivez-nous ou appelez-nous.",
+    slotError: "Les créneaux n'ont pas pu se charger. Réessayez dans un instant.",
+    pickupOn: "Collecte", deliveryOn: "Livraison prévue", chooseFirst: "Choisissez d'abord avec ou sans lavage.", moreDates: "Plus de dates",
+    stepContact: "Vos coordonnées",
+    name: "Nom complet", phone: "Téléphone", email: "Courriel",
+    partnerCode: "Code partenaire (facultatif)", partnerCodeUnknown: "Ce code n'est pas reconnu.", partnerCodeOk: "Code reconnu.",
+    comment: "Commentaire (facultatif)", commentPlaceholder: "Une pièce délicate, une précision pour la collecte…",
+    accept: "J'accepte les {terms}.", terms: "conditions de la collecte",
+    submit: "Réserver la collecte", submitting: "Envoi…",
+    doneTitle: "C'est confirmé.",
+    doneBody: "Merci, nous passerons récupérer vos vêtements le {pickup}. Livraison prévue le {delivery}. Un courriel de confirmation vous attend.",
+    doneRef: "Référence",
+    errors: {
+      pieces: "Ajoutez au moins une pièce.",
+      postal: "Entrez un code postal de notre zone.",
+      address: "Entrez votre adresse.",
+      slot: "Choisissez un créneau de collecte.",
+      name: "Entrez votre nom.",
+      phone: "Entrez un numéro de téléphone valide.",
+      email: "Entrez un courriel valide.",
+      cleanDry: "Sans lavage, cochez que vos vêtements sont propres et secs.",
+      accept: "Acceptez les conditions de la collecte.",
+      taken: "Ce créneau vient d'être pris. Choisissez-en un autre.",
+      rate: "Trop de demandes en peu de temps. Appelez-nous, s'il vous plaît.",
+      paused: "Les réservations en ligne sont en pause. Appelez-nous, s'il vous plaît.",
+      generic: "La réservation n'est pas passée. Réessayez, ou appelez-nous.",
+    },
+  },
+};
+
+const en: PickupText = {
+  eyebrow: "Pickup and delivery · Montreal · South Shore",
+  title: "We pick up, we press, we bring it back.",
+  lede: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with washing.",
+  cta: "Book a pickup",
+  home: "Would you rather we iron at your home?",
+  steps: {
+    title: "Three steps",
+    items: [
+      { title: "We pick up", body: "Leave your bag at the door or with the concierge." },
+      { title: "We press and fold", body: "Professional pressing, folded on card, wrapped, fragrance of your choice; washing on request." },
+      { title: "We bring it back", body: "Ready to put away in {hours}, or {days} with washing." },
+    ],
+  },
+  prices: {
+    title: "Prices",
+    lede: "Per piece, no tax. The final amount is based on the pieces actually received.",
+    piece: "Piece", price: "Price", withWash: "Washing",
+    options: "Options",
+    hanger: "On hanger, under cover: {price} per piece, up to {max} pieces per order.",
+    washOption: "Washing: the extra charge for each piece, in the table above.",
+    perfume: "Fragrance of your choice", starch: "Light collar starch", included: "included",
+    fees: "Pickup and delivery",
+    zoneA: "Zone A: {fee}", zoneB: "Zone B: {fee}",
+    freeFrom: "Free from {amount} per order.",
+    noTax: "No tax is added.",
+  },
+  zone: {
+    title: "Where we go",
+    served: "We pick up and deliver {areas}.",
+    check: "Enter your postal code to see your zone.",
+    montreal: "on the island of Montreal",
+    southShore: "on the South Shore ({towns})",
+  },
+  accepted: { title: "What we take" },
+  refused: {
+    title: "What we do not take",
+    items: [
+      "Damp clothes",
+      "Leather, suede and fur",
+      "Suits",
+      "Evening and wedding dresses",
+      "Pieces marked \"dry clean only\"",
+      "Without the washing option, dirty clothes",
+    ],
+  },
+  conditions: {
+    title: "Terms",
+    items: [
+      "Your clothes are handed to us clean and dry, in a closed bag, pockets emptied. Without the washing option, dirty clothes are refused.",
+      "With the washing option, we follow the care label. A piece without a label is washed cold, at your own risk.",
+      "Existing defects (stains, snags, missing buttons) are noted and photographed at pickup. NIVEX is not responsible for them, nor for items left in pockets.",
+      "In case of loss or damage caused by our fault, we compensate you in full.",
+      "Your clothes are folded on card: a light mark at the fold is normal and disappears once the piece is hung.",
+      "The final amount is based on the pieces actually received, and is paid on delivery, by Interac or in cash.",
+      "Clothes that cannot be delivered 30 days after the planned date are kept at your expense, after notice.",
+    ],
+  },
+  closing: {
+    title: "Ready when you are.",
+    home: "Would you rather we iron at your home?",
+  },
+  form: {
+    stepPieces: "Your pieces",
+    piecesHelp: "An approximate count is enough: the final amount is based on the pieces actually received.",
+    stepOptions: "Your options",
+    wash: "With washing", washHelp: "Delivered in {days}.", noWash: "Without washing",
+    finish: "Finish", folded: "Folded on card", hanger: "On hanger, under cover", hangerHelp: "Up to {max} pieces per order, {price} per piece.",
+    perfume: "With fragrance", noPerfume: "No fragrance", perfumeLabel: "Fragrance",
+    starch: "Light collar starch",
+    cleanDry: "My clothes are clean and dry.",
+    estimate: "Estimate", estimateEmpty: "Add your pieces to see the estimate.",
+    finalNote: "The final amount is based on the pieces actually received.",
+    fee: "Pickup and delivery", feeFree: "free", feeUnknown: "depends on your zone",
+    total: "Estimated total", freeFrom: "Pickup and delivery free from {amount}.",
+    stepAddress: "Your address",
+    postal: "Postal code", postalHelp: "To check that we come to you.",
+    outOfZone: "This address is outside our area for now. Write to us or call us at {phone}.",
+    inZone: "We come to you: zone {zone}.",
+    address: "Address (number, street, apartment)",
+    dropoff: "Where will you leave your bag?",
+    dropoffNote: "Details", dropoffNotePlaceholder: "Entry code, concierge's name, another place…",
+    stepSlot: "Pickup time",
+    slotHelp: "The delivery date and time appear under each pickup.",
+    slotLoading: "Looking for times…", slotNone: "No time available for now. Write to us or call us.",
+    slotError: "The times could not load. Please try again in a moment.",
+    pickupOn: "Pickup", deliveryOn: "Planned delivery", chooseFirst: "First choose with or without washing.", moreDates: "More dates",
+    stepContact: "Your details",
+    name: "Full name", phone: "Phone", email: "Email",
+    partnerCode: "Partner code (optional)", partnerCodeUnknown: "This code is not recognized.", partnerCodeOk: "Code recognized.",
+    comment: "Comment (optional)", commentPlaceholder: "A delicate piece, a detail for the pickup…",
+    accept: "I accept the {terms}.", terms: "pickup terms",
+    submit: "Book the pickup", submitting: "Sending…",
+    doneTitle: "It's confirmed.",
+    doneBody: "Thank you. We will pick up your clothes on {pickup}. Planned delivery: {delivery}. A confirmation email is on its way.",
+    doneRef: "Reference",
+    errors: {
+      pieces: "Add at least one piece.",
+      postal: "Enter a postal code in our area.",
+      address: "Enter your address.",
+      slot: "Choose a pickup time.",
+      name: "Enter your name.",
+      phone: "Enter a valid phone number.",
+      email: "Enter a valid email.",
+      cleanDry: "Without washing, confirm that your clothes are clean and dry.",
+      accept: "Accept the pickup terms.",
+      taken: "This time was just taken. Please choose another one.",
+      rate: "Too many requests in a short time. Please call us.",
+      paused: "Online booking is paused. Please call us.",
+      generic: "The booking did not go through. Try again, or call us.",
+    },
+  },
+};
+
+export function getPickupText(locale: string): PickupText {
+  return locale === "en" ? en : fr;
+}

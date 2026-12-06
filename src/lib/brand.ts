@@ -186,8 +186,8 @@ export const PRO_RATES = { ponctuel: 3500, contrat: 3200 } as const;
  */
 export const PIECES_PER_HOUR = 9;
 
-/** La signature des textos aux clients : le prénom de l'artisan. */
-export const SMS_SIGNATURE = "Styve";
+/** La signature des textos aux clients : l'équipe, plus le prénom de l'artisan (6 décembre 2026). */
+export const SMS_SIGNATURE = { fr: "L'équipe NIVEX", en: "The NIVEX team" } as const;
 
 /**
  * Le numéro de la maison, celui que voient les clients partout : le numéro
@@ -198,6 +198,11 @@ export const SMS_SIGNATURE = "Styve";
  */
 export const PHONE = "+1 450 367 6231";
 export const PHONE_HREF = "tel:+14503676231";
+
+/** « 450-367-6231 » : le numéro de la maison, tel que le client le compose. */
+export function phoneDashed(): string {
+  return PHONE.replace(/^\+1\s*/, "").replace(/\s+/g, "-");
+}
 
 export function contactEmail(): string {
   return CONTACT_EMAIL;

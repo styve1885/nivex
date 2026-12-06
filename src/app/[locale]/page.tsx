@@ -18,6 +18,8 @@ import { Contact } from "@/components/home/Contact";
 import { openingLine } from "@/components/home/opening-line";
 import { ClosingCta } from "@/components/home/ClosingCta";
 import { VideoIntro } from "@/components/home/VideoIntro";
+import { getPickupConfig } from "@/lib/pickups";
+import { delayFill } from "@/lib/seo";
 
 export const revalidate = 300;
 
@@ -34,7 +36,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   if (!isLocale(locale)) notFound();
 
   const t = getDict(locale);
-  const settings = await getSettingsStrict();
+  const [settings, pickup] = await Promise.all([getSettingsStrict(), getPickupConfig()]);
+  /* Les délais de la collecte, que le héros annonce (onglet Collectes). */
+  const delays = delayFill(pickup, locale);
 
   /* Données structurées : le site, et la foire aux questions telle qu'elle
      s'affiche, remplie une seule fois pour les deux. La fiche LocalBusiness
@@ -65,10 +69,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           pouvoir les remettre. La vidéo de présentation s'est glissée entre
           le héros et le déroulement le 2 novembre 2026, les secteurs
           desservis juste avant les tarifs le 13 novembre 2026. */}
-      <Hero t={t} locale={locale} settings={settings} />
+      <Hero t={t} locale={locale} settings={settings} delays={delays} />
       <VideoIntro t={{ video: t.video }} locale={locale} />
       <HowItWorks t={t} />
-      <Services t={t} />
+      <Services t={t} locale={locale} />
       <BeforeAfter t={t} />
       <BeforeAfterBanner t={t} />
       <Areas t={t} locale={locale} policy={settings.zonePolicy} />

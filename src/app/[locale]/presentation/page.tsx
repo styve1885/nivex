@@ -62,7 +62,7 @@ export default async function PresentationPage({ params }: { params: Promise<{ l
           {v.transcriptNote && <p className="mt-3 text-[0.82rem] italic text-ink-400">{v.transcriptNote}</p>}
           <TranscriptText locale={locale} className="mt-8 !text-[0.98rem]" />
           <div className="mt-14 flex flex-wrap items-center gap-6">
-            <Link href={`/${locale}/reserver`} className="btn">{t.hero.ctaPrimary}<ArrowIcon /></Link>
+            <Link href={`/${locale}/reserver`} className="btn">{t.hero.ctaSession}<ArrowIcon /></Link>
             <a href={t.brand.phoneHref} className="text-[0.95rem] text-gold-700 transition-colors hover:text-gold-600">
               {t.brand.phone}
             </a>
