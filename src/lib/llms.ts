@@ -4,7 +4,9 @@ import { CONTACT_EMAIL, PHONE } from "./brand";
 import { siteOrigin } from "./google";
 import { formatMoney, minutesToText } from "./time";
 import { feeTable, feeZones, montrealTravelFree, servedText, type FeeRow } from "./travel";
-import { pageDescription } from "./seo";
+import { delayFill, pageDescription } from "./seo";
+import { DEFAULT_PICKUP_CONFIG, servedPlaces, type PickupConfig } from "./pickup-shared";
+import { getPickupText } from "./i18n/pickup";
 import { areasSentence } from "./areas";
 import { faqFill } from "@/components/home/faq-fill";
 import { openingLine } from "@/components/home/opening-line";
@@ -16,7 +18,7 @@ import {
 /**
  * Ce que les assistants lisent de la maison, en Markdown, en français puis
  * en anglais, sur deux fichiers :
- *  — /llms.txt, court : le service, les quartiers de la liste de l'artisan
+ *  — /llms.txt, court : le service, la collecte et livraison, les quartiers de la liste de l'artisan
  *    puis toutes les zones, les cinq abonnements et la séance d'essai avec
  *    leurs prix, le contact et l'horaire, les pages principales, dont la
  *    présentation en vidéo ;
@@ -29,12 +31,61 @@ import {
  * réglages et des mêmes dictionnaires que les pages. Un assistant qui les
  * lit cite donc exactement ce que la page affiche.
  */
-export function llmsText(s: Settings): string {
-  return [shortSection(s, "fr"), shortSection(s, "en")].join("\n\n---\n\n");
+export function llmsText(s: Settings, pickup: PickupConfig = DEFAULT_PICKUP_CONFIG): string {
+  return [shortSection(s, "fr", pickup), shortSection(s, "en", pickup)].join("\n\n---\n\n");
 }
 
-export function llmsFullText(s: Settings): string {
-  return [section(s, "fr"), section(s, "en")].join("\n\n---\n\n");
+export function llmsFullText(s: Settings, pickup: PickupConfig = DEFAULT_PICKUP_CONFIG): string {
+  return [section(s, "fr", pickup), section(s, "en", pickup)].join("\n\n---\n\n");
+}
+
+/**
+ * La collecte et livraison (6 décembre 2026), depuis les réglages de l'onglet
+ * Collectes : ce qu'elle fait et ses délais, les lieux, les frais et leur
+ * seuil, et, dans la version détaillée, le prix de chaque pièce et les
+ * conditions.
+ */
+function pickupLines(c: PickupConfig, s: Settings, lang: "fr" | "en", full: boolean): string[] {
+  const p = getPickupText(lang);
+  const money = (x: number) => formatMoney(x, s.currency, lang);
+  const d = delayFill(c, lang);
+  const fill = (x: string) => x.replace("{hours}", d.hours).replace("{days}", d.days);
+  const { towns, montreal } = servedPlaces(c);
+  const areas = [
+    ...(montreal ? [p.zone.montreal] : []),
+    ...(towns.length ? [p.zone.southShore.replace("{towns}", towns.join(", "))] : []),
+  ].join(lang === "en" ? " and " : " et ");
+  const fee = (x: number) => (x > 0 ? money(x) : lang === "en" ? "free" : "offertes");
+  const products = c.products.filter((x) => x.active);
+  return [
+    `## ${p.prices.fees}`,
+    "",
+    `${p.title} ${fill(p.lede)}`,
+    ...(areas ? ["", p.zone.served.replace("{areas}", areas)] : []),
+    "",
+    `- ${p.prices.zoneA.replace("{fee}", fee(c.feeACents))}`,
+    `- ${p.prices.zoneB.replace("{fee}", fee(c.feeBCents))}`,
+    `- ${p.prices.freeFrom.replace("{amount}", money(c.freeFromCents))}`,
+    ...(full ? [
+      "",
+      `### ${p.prices.title}`,
+      "",
+      p.prices.lede,
+      "",
+      ...products.map((x) => `- ${lang === "en" ? x.en : x.fr} : ${money(x.priceCents)}`
+        + (x.washCents > 0 ? ` (${p.prices.withWash.toLowerCase()} : + ${money(x.washCents)})` : "")),
+      ...(c.hangerMax > 0 ? [`- ${p.prices.hanger.replace("{price}", money(c.hangerCents)).replace("{max}", String(c.hangerMax))}`] : []),
+      "",
+      `### ${p.refused.title}`,
+      "",
+      ...p.refused.items.map((x) => `- ${x}`),
+      "",
+      `### ${p.conditions.title}`,
+      "",
+      ...p.conditions.items.map((x) => `- ${x}`),
+    ] : []),
+    "",
+  ];
 }
 
 /** Une zone et ses frais, en une ligne. */
@@ -70,7 +121,7 @@ function contactLines(s: Settings, lang: "fr" | "en", t: ReturnType<typeof getDi
   ];
 }
 
-function shortSection(s: Settings, lang: "fr" | "en"): string {
+function shortSection(s: Settings, lang: "fr" | "en", pickup: PickupConfig): string {
   const t = getDict(lang);
   const origin = siteOrigin();
   const money = (c: number) => formatMoney(c, s.currency, lang);
@@ -84,8 +135,7 @@ function shortSection(s: Settings, lang: "fr" | "en"): string {
     "",
     `> ${pageDescription("home", lang, s)}`,
     "",
-    t.hero.onSite,
-    "",
+    ...pickupLines(pickup, s, lang, false),
     `## ${L.zones}`,
     "",
     ...areaLines(s, lang, t),
@@ -109,6 +159,7 @@ function shortSection(s: Settings, lang: "fr" | "en"): string {
     `## ${L.pages}`,
     "",
     `- [${t.nav.home}](${origin}/${lang})`,
+    `- [${t.nav.pickup}](${origin}/${lang}/collecte)`,
     `- [${t.tarifs.eyebrow}](${origin}/${lang}/tarifs)`,
     `- [${t.montreal.eyebrow}](${origin}/${lang}/montreal)`,
     `- [${t.booking.title}](${origin}/${lang}/reserver)`,
@@ -119,7 +170,7 @@ function shortSection(s: Settings, lang: "fr" | "en"): string {
   return punctuate(lines.join("\n"), lang);
 }
 
-function section(s: Settings, lang: "fr" | "en"): string {
+function section(s: Settings, lang: "fr" | "en", pickup: PickupConfig): string {
   const t = getDict(lang);
   const origin = siteOrigin();
   const money = (c: number) => formatMoney(c, s.currency, lang);
@@ -152,6 +203,7 @@ function section(s: Settings, lang: "fr" | "en"): string {
     "",
     `> ${pageDescription("home", lang, s)}`,
     "",
+    ...pickupLines(pickup, s, lang, true),
     `## ${L.prices}`,
     "",
     ...plans,
@@ -188,6 +240,7 @@ function section(s: Settings, lang: "fr" | "en"): string {
     `## ${L.pages}`,
     "",
     `- [${t.nav.home}](${origin}/${lang})`,
+    `- [${t.nav.pickup}](${origin}/${lang}/collecte)`,
     `- [${t.tarifs.eyebrow}](${origin}/${lang}/tarifs)`,
     `- [${t.booking.title}](${origin}/${lang}/reserver)`,
     `- [${t.tarifs.plans.title}](${origin}/${lang}/abonnement)`,

@@ -194,6 +194,8 @@ export type EventInput = {
   attendeeName?: string;
   /** La couleur de l'événement dans l'agenda (« 8 » : graphite, les séances NIVEX Pro). */
   colorId?: string;
+  /** « Disponible » dans l'agenda : affiché, sans rien bloquer chez Google (les tournées de collecte, que la base bloque). */
+  transparent?: boolean;
 };
 
 export async function createEvent(accessToken: string, e: EventInput): Promise<{ id: string; htmlLink: string }> {
@@ -205,7 +207,7 @@ export async function createEvent(accessToken: string, e: EventInput): Promise<{
     end: { dateTime: e.end, timeZone: e.timeZone },
     reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 120 }, { method: "email", minutes: 1440 }] },
     source: { title: "NIVEX", url: siteOrigin() },
-    transparency: "opaque",
+    transparency: e.transparent ? "transparent" : "opaque",
   };
   if (e.id) body.id = e.id;
   if (e.colorId) body.colorId = e.colorId;

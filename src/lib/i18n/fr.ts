@@ -56,6 +56,7 @@ const privacy: LegalDoc = {
         "Journal des visites — pour chaque page affichée\u00a0: la date et l'heure, la page et sa langue, le site ou la campagne d'où vous êtes arrivé au début de votre visite, avec l'adresse de provenance telle que votre navigateur la transmet, le prénom inscrit dans le lien de recommandation si vous en avez suivi un, le type d'appareil, et la ville approximative, avec sa région et son pays, que notre hébergeur déduit du réseau. Votre adresse IP n'y est jamais inscrite\u00a0: elle sert à deviner la ville, puis elle est oubliée avec la requête. Pour écarter les robots, le serveur regarde aussi le nom que se donne votre navigateur, s'il est piloté par un programme et le fuseau de son horloge\u202f; il n'en garde rien, sinon la mention «\u00a0robot\u00a0» quand c'en est un. Aucun identifiant ne relie deux lignes entre elles — deux de vos visites y figurent comme deux inconnus. Les pages de l'espace réservé à l'artisan ne sont jamais comptées, ni les liens personnels «\u00a0Gérer ma réservation\u00a0» et «\u00a0Gérer mes visites\u00a0», ni les visites de l'artisan lui-même. Quand vous lancez la vidéo de présentation, le journal le note aussi\u00a0: la date et l'heure, la page et le type d'appareil, sans rien d'autre, avec les mêmes exclusions.",
         "Provenance d'une réservation — à votre première visite, votre navigateur retient pour lui seul l'étiquette de campagne du lien suivi, le prénom inscrit dans un lien de recommandation, le site d'où vous veniez, la page d'arrivée, la date de cette première visite et le nombre de fois que vous êtes revenu. Ces informations restent dans votre navigateur et n'en sortent que si vous réservez\u00a0: elles accompagnent alors votre réservation, pour que nous sachions quel moyen vous a fait connaître la maison. Si vous ne réservez pas, nous n'en savons rien, et vider les données de votre navigateur les efface.",
         "Comment vous nous avez connus — la réponse que vous donnez, si vous le souhaitez, à la question facultative du formulaire de réservation, et le nom de la personne qui vous a recommandé si vous choisissez de l'écrire. Une visite à votre porte ou une carte remise en main propre ne laissent aucune trace technique\u00a0: cette réponse est le seul moyen de le savoir. Elle est proposée d'avance quand vous arrivez par un lien de recommandation ou par le code d'une carte, et vous restez libre de la changer ou de l'effacer.",
+        "Collecte et livraison — votre nom, votre courriel, votre téléphone, l'adresse de collecte et de livraison, l'endroit où déposer vos vêtements et vos précisions, les pièces déclarées, les options choisies, les créneaux retenus, puis, à la réception, le numéro de bordereau, les pièces réellement reçues, les défauts constatés et leurs photos, et le paiement.",
         "Code partenaire — le code d'un partenaire de la maison (une boutique, par exemple), si vous le saisissez au formulaire de réservation ou si vous arrivez par son lien. Il relie votre dossier à ce partenaire, sans rien changer au prix. Le partenaire apprend votre prénom et l'initiale de votre nom, et le service réservé, pour le calcul de sa prime\u00a0; jamais votre adresse, votre courriel ni votre téléphone.",
       ],
     },
@@ -90,7 +91,7 @@ const privacy: LegalDoc = {
       ],
       list: [
         "Vercel — héberge le site, le sert à votre navigateur, et en compte la fréquentation de façon agrégée.",
-        "Neon — la base de données où vivent les rendez-vous et les messages.",
+        "Neon — la base de données où vivent les rendez-vous, les collectes, les photos de leurs défauts et les messages.",
         "Google — l'agenda de votre artisan, où votre rendez-vous est inscrit avec votre nom, votre adresse et vos coordonnées, et Gmail, d'où partent la confirmation et l'invitation que vous recevez.",
         "Twilio — achemine les textos que vous recevez (confirmation, rappel, annulation ou changement de rendez-vous, messages que l'artisan vous écrit depuis le numéro de NIVEX) et les avis envoyés à l'artisan, qui portent votre nom, la date du rendez-vous et, selon le cas, la ville ou la formule. Il transmet aussi à l'artisan le texte de vos réponses\u202f; les photos que vous y joindriez restent chez Twilio. L'artisan relit vos échanges, photos comprises, dans son espace, qui les lit chez Twilio sans en garder de copie. Vos appels au numéro de NIVEX passent eux aussi par Twilio, qui les fait sonner sur le cellulaire de l'artisan, où s'affiche votre numéro\u202f; une voix le lui annonce, avec votre nom si vous avez déjà réservé\u202f; après chaque appel, répondu ou non, il reçoit un texto avec les mêmes renseignements. Le site n'en conserve rien. Twilio garde une trace des appels et une copie des messages qu'il achemine.",
         "ImprovMX — fait suivre vers la boîte de votre artisan les courriels que vous écrivez à notre adresse du domaine.",
@@ -109,6 +110,7 @@ const privacy: LegalDoc = {
       list: [
         "Un rendez-vous et ce qui l'accompagne\u00a0: trois ans après la séance. C'est le délai de prescription civile au Québec — celui pendant lequel une séance peut encore être contestée de part et d'autre. Il est ensuite anonymisé\u00a0: votre nom, votre téléphone, votre adresse et vos précisions sont effacés\u202f; restent la date, la durée, les prestations, le montant et la zone, pour la comptabilité. De votre courriel ne reste qu'une empreinte chiffrée, qui ne se relit pas et sert seulement à ne pas offrir deux fois la première heure.",
         "Un abonnement\u00a0: trois ans après sa dernière visite, pour la même raison, puis il est anonymisé de la même façon.",
+        "Une collecte\u00a0: trois ans après la livraison, puis elle est anonymisée de la même façon que le rendez-vous. Les photos des défauts sont supprimées 90\u00a0jours après la livraison.",
         "Le lien avec un partenaire\u00a0: il suit le sort de vos rendez-vous. Anonymisé avec eux, il ne garde que le partenaire, le service et le montant de sa prime.",
         "Une facture\u00a0: six ans après la fin de l'année où elle a été émise, comme l'exigent Revenu Québec et l'Agence du revenu du Canada. Elle garde pendant ce temps le nom, l'adresse et les coordonnées qu'elle porte, même après l'anonymisation du rendez-vous\u202f; elle est ensuite supprimée.",
         "Un message du formulaire de contact\u00a0: deux ans, après quoi il est supprimé de lui-même, ou plus tôt si vous en demandez la suppression.",
@@ -169,7 +171,7 @@ const terms: LegalDoc = {
   eyebrow: "Conditions",
   title: "Ce sur quoi nous nous engageons.",
   lede:
-    "Réserver une séance NIVEX, c'est accepter ce qui suit. C'est court, c'est écrit en français clair, et cela vaut autant pour nous que pour vous.",
+    "Réserver une séance ou une collecte NIVEX, c'est accepter ce qui suit. C'est court, c'est écrit en français clair, et cela vaut autant pour nous que pour vous.",
   sections: [
     {
       title: "Qui vous accueille",
@@ -183,7 +185,7 @@ const terms: LegalDoc = {
       body: [
         "Un artisan se déplace chez vous avec son matériel professionnel\u00a0: générateur de vapeur, fer, pattemouilles et cintres. Vous fournissez la planche à repasser. Il repasse sur place les pièces que vous lui présentez, puis les remet sur cintres ou pliées.",
         "L'artisan arrive à l'heure du début de la séance.",
-        "Vos vêtements ne quittent jamais votre domicile\u00a0: tout se fait sur place, devant vous.",
+        "À domicile, vos vêtements ne quittent pas votre maison\u00a0: tout se fait sur place, devant vous.",
       ],
     },
     {
@@ -245,12 +247,27 @@ const terms: LegalDoc = {
       ],
     },
     {
+      title: "La collecte et livraison",
+      body: [
+        "Nous ramassons vos vêtements à l'adresse et dans la plage horaire choisies, nous les repassons, avec lavage si vous le demandez, puis nous vous les rapportons, pliés sur carton ou sur cintre. La date de livraison est annoncée à la réservation.",
+        "L'estimation affichée pendant la réservation découle des pièces que vous déclarez. Le montant final est calculé sur les pièces réellement reçues, et se règle à la livraison, par Interac ou en argent comptant.",
+      ],
+      list: [
+        "Nous ne prenons pas les vêtements humides, le cuir, le suède et la fourrure, les complets, les robes de soirée et de mariée, ni les pièces marquées «\u00a0nettoyage à sec seulement\u00a0». Sans l'option lavage, un vêtement sale est refusé. Une pièce refusée vous est rendue et n'est pas facturée.",
+        "Vos vêtements nous sont remis propres et secs, dans un sac fermé, les poches vidées. NIVEX ne répond pas des objets laissés dans les poches.",
+        "Avec l'option lavage, nous suivons l'étiquette d'entretien. Une pièce sans étiquette est lavée à froid, à vos risques.",
+        "Les défauts déjà présents (taches, accrocs, boutons manquants) sont notés et photographiés à la collecte. NIVEX n'en est pas responsable.",
+        "En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.",
+        "Des vêtements qui ne peuvent pas être livrés 30\u00a0jours après la date prévue sont gardés à vos frais, après un avis.",
+      ],
+    },
+    {
       title: "Ce dont nous avons besoin chez vous",
       body: [],
       list: [
         "Votre planche à repasser, environ deux mètres carrés dégagés et une prise électrique libre.",
         "Un accès convenu\u00a0: code d'immeuble, stationnement, ascenseur, et l'animal de la maison signalé d'avance.",
-        "Les pièces rassemblées, propres et sèches. Nous repassons, nous ne lavons pas.",
+        "Les pièces rassemblées, propres et sèches. À domicile, nous repassons, nous ne lavons pas.",
         "Une personne majeure présente à l'arrivée et au départ de l'artisan.",
       ],
     },
@@ -311,6 +328,7 @@ export const fr = {
     ogAlt: "NIVEX — Repassage à domicile de prestige",
   },
   nav: {
+    pickup: "Collecte et livraison",
     home: "Accueil",
     story: "L'histoire",
     services: "Prestations",
@@ -330,13 +348,17 @@ export const fr = {
     emailHref: "mailto:contact@nivexrepassage.ca",
   },
   hero: {
-    eyebrow: "Repassage à domicile · Montréal · Rive-Sud",
-    titleTop: "Offrez à votre garde-robe",
-    titleBottom: "le soin qu'elle mérite.",
-    onSite:
-      "Nous repassons vos vêtements et votre literie sur place, chez vous. Pas de collecte, pas de livraison\u00a0: rien ne quitte votre domicile.",
-    ctaPrimary: "Réserver une séance",
-    ctaSecondary: "Découvrir l'histoire",
+    /* La collecte et livraison d'abord (6 décembre 2026). {hours}, {days} :
+       les délais de l'onglet Collectes. L'ancien héros dort dans
+       lib/i18n/retired.ts (`heroHome`). */
+    eyebrow: "Repassage · Collecte et livraison · Montréal · Rive-Sud",
+    titleTop: "Nous ramassons, nous repassons,",
+    titleBottom: "nous vous rapportons.",
+    onSite: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec lavage.",
+    ctaPrimary: "Réserver une collecte",
+    ctaSecondary: "Nous repassons aussi chez vous",
+    /* Les autres boutons de séance (page de la présentation). */
+    ctaSession: "Réserver une séance",
     offer: "Votre première heure est offerte, une seule fois, sur votre première réservation.",
     scroll: "Faites défiler",
   },
@@ -364,7 +386,7 @@ export const fr = {
     title: "Le blanc, comme au premier jour.",
     /* La version courte, seule à l'accueil depuis le 23 octobre 2026. */
     body:
-      "Autrefois, on repassait le dimanche soir. Ce geste n'a pas disparu parce qu'il était inutile\u00a0: c'est le temps qui manque. NIVEX, du latin pour «\u00a0neige\u00a0», le ramène chez vous, avec six ans de métier dans le nettoyage à sec. Nous venons avec la presse, la vapeur et les cintres, nous repassons sur place, et vos vêtements ne quittent jamais votre domicile.",
+      "Autrefois, on repassait le dimanche soir. Ce geste n'a pas disparu parce qu'il était inutile\u00a0: c'est le temps qui manque. NIVEX, du latin pour «\u00a0neige\u00a0», le ramène chez vous, avec six ans de métier dans le nettoyage à sec. Nous venons avec la presse, la vapeur et les cintres, nous repassons sur place\u00a0: à domicile, vos vêtements ne quittent pas votre maison.",
     signature: "Styve",
     signatureRole: "Artisan du repassage, fondateur de NIVEX",
     /* Les guillemets font partie de la citation : chaque langue a les siens. */
@@ -374,6 +396,20 @@ export const fr = {
   services: {
     eyebrow: "Les prestations",
     title: "Chaque tissu a sa température.",
+    /* Les deux façons de nous confier vos vêtements, la collecte d'abord
+       (6 décembre 2026), puis les cinq cartes du soin. */
+    offers: {
+      pickup: {
+        name: "Collecte et livraison",
+        body: "Nous ramassons vos vêtements, les repassons, les plions sur carton et vous les rapportons, prêts à ranger.",
+        cta: "Découvrir la collecte",
+      },
+      home: {
+        name: "Repassage à domicile",
+        body: "Nous repassons chez vous, avec notre matériel professionnel. À domicile, vos vêtements ne quittent pas votre maison.",
+        cta: "Réserver une séance",
+      },
+    },
     /* Cinq cartes, une phrase chacune. Elles disent le soin, pas une
        prestation du moteur : aucune ne dépend de Réglages. */
     items: [
@@ -448,7 +484,7 @@ export const fr = {
     items: [
       {
         q: "Est-ce que vous ramassez les vêtements\u202f?",
-        a: "Non. Tout est repassé sur place, chez vous, avec notre matériel professionnel.",
+        a: "Oui, avec la collecte et livraison\u00a0: nous ramassons vos vêtements, les repassons et vous les rapportons. Vous préférez qu'ils restent chez vous\u202f? Nous repassons aussi à domicile, avec notre matériel professionnel.",
       },
       {
         q: "Faut-il fournir la planche et le fer\u202f?",
@@ -519,7 +555,7 @@ export const fr = {
     eyebrow: "Montréal",
     title: "Repassage à domicile à Montréal",
     lede:
-      "NIVEX repasse vos vêtements et votre literie sur place, chez vous, à Montréal. Pas de collecte, pas de livraison\u00a0: rien ne quitte votre domicile.",
+      "NIVEX repasse vos vêtements et votre literie sur place, chez vous, à Montréal. À domicile, vos vêtements ne quittent pas votre maison.",
     areasTitle: "Quartiers desservis",
     areasLede: "L'artisan se déplace dans ces quartiers avec son matériel. Entrez votre code postal pour vérifier votre adresse et connaître les frais.",
     /* La même, quand aucun quartier de l'île ne paie de déplacement. */
@@ -646,9 +682,9 @@ export const fr = {
          réserver, et l'artisan appelle avant la séance. */
       board: {
         question: "Avez-vous une planche à repasser en bon état\u202f?",
-        help: "J'apporte le fer professionnel et tout le matériel. Vous fournissez seulement une planche stable, avec sa housse.",
+        help: "Nous apportons le fer professionnel et tout le matériel. Vous fournissez seulement une planche stable, avec sa housse.",
         options: { yes: "Oui", no: "Non", unsure: "Je ne suis pas sûr" },
-        contact: "Merci de nous l'indiquer. Styve vous contactera avant votre séance pour trouver une solution.",
+        contact: "Merci de nous l'indiquer. Notre équipe vous contactera avant votre séance pour trouver une solution.",
         required: "Choisissez une réponse.",
         summary: "Planche à repasser",
       },

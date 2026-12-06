@@ -202,7 +202,7 @@ async function loadInvoices(tz: string): Promise<AdminInvoices> {
         sentAt: i.sentAt?.toISOString() ?? null, paidAt: i.paidAt?.toISOString() ?? null, method: i.paymentMethod,
         month: invoiceMonth(i, tz), createdAt: i.createdAt.toISOString(),
         bookingId: i.bookingId, subscriptionId: i.subscriptionId, subCycle: i.subCycle,
-        proClientId: i.proClientId, proSessionIds: i.proSessionIds,
+        proClientId: i.proClientId, proSessionIds: i.proSessionIds, pickupId: i.pickupId,
       })),
       settings: {
         taxesEnabled: settings.taxesEnabled, gstNumber: settings.gstNumber, qstNumber: settings.qstNumber,

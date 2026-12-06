@@ -6,7 +6,7 @@ import { proSessionEmail, type ProChange, type ProEmailData, type ProEmailKind }
 import { sendSms, smsDay, smsTime, SMS } from "./sms";
 import { contactEmail, EARLY_ARRIVAL_MINUTES, PHONE, PRO_RATES, proTravelOf, REQUEST_INBOX } from "./brand";
 import { addDaysToKey, dateKey, fromWall, parseDateKey, parseHM, toWall } from "./time";
-import { overlaps, withSetup, type Interval } from "./availability";
+import { overlaps, pickupLegs, withSetup, type Interval } from "./availability";
 import { hoursText, proBehind, type ProRateKind } from "./pro-shared";
 import { cleanPieces, type Pieces } from "./invoice-shared";
 
@@ -277,7 +277,7 @@ export async function proConflicts(
   const to = new Date(Math.max(...future.map((s) => s.end)) + margin + EARLY_ARRIVAL_MINUTES * 60_000).toISOString();
   const none = exclude.length > 0 ? exclude : ["00000000-0000-0000-0000-000000000000"];
 
-  const [home, pro] = await Promise.all([
+  const [home, pro, legs] = await Promise.all([
     sql()`
       SELECT ref, client_name, subscription_id, starts_at, ends_at, setup_minutes FROM nivex_bookings
       WHERE status IN ('confirmed','pending') AND ends_at > ${from} AND starts_at < ${to}` as Promise<Row[]>,
@@ -286,6 +286,7 @@ export async function proConflicts(
       JOIN nivex_pro_clients c ON c.id = s.client_id
       WHERE s.status = 'confirmed' AND s.ends_at > ${from} AND s.starts_at < ${to}
         AND s.id <> ALL(${none}::uuid[])` as Promise<Row[]>,
+    pickupLegs(new Date(from), new Date(to)),
   ]);
 
   const conflicts: string[] = [], warnings: string[] = [];
@@ -294,6 +295,12 @@ export async function proConflicts(
     for (const r of pro) {
       const o = { start: Date.parse(r.starts_at as string), end: Date.parse(r.ends_at as string) };
       if (overlaps(slot, o)) conflicts.push(`${mine} : chevauche la séance entreprise chez ${r.business}, ${adminSpan(o.start, o.end, tz)}.`);
+    }
+    /* Une tournée de collecte réservée : l'artisan peut passer outre. */
+    for (const l of legs) {
+      if (overlaps(slot, l)) {
+        warnings.push(`${mine} : chevauche la tournée de ${l.leg === "pickup" ? "collecte" : "livraison"} de ${l.name} (${l.ref}), ${adminSpan(l.start, l.end, tz)}.`);
+      }
     }
     for (const r of home) {
       const own = { start: Date.parse(r.starts_at as string), end: Date.parse(r.ends_at as string) };

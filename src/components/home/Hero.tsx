@@ -5,7 +5,9 @@ import type { Dict } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
 import { PRESENTATION, minutesLabel } from "@/lib/video";
 
-export function Hero({ t, locale, settings }: { t: Dict; locale: "fr" | "en"; settings: Settings }) {
+export function Hero({ t, locale, settings, delays }: {
+  t: Dict; locale: "fr" | "en"; settings: Settings; delays: { hours: string; days: string };
+}) {
   return (
     /* Un ivoire uni depuis le 24 novembre 2026, à la demande de l'artisan :
        ni cadre filet, ni trame, ni halos. Le lin-200 est la teinte de la
@@ -43,10 +45,12 @@ export function Hero({ t, locale, settings }: { t: Dict; locale: "fr" | "en"; se
         </div>
 
         {/* Ce que fait la maison, dit sans détour : c'est la phrase que reprend
-            quiconque résume le site, moteur ou assistant compris. */}
+            quiconque résume le site, moteur ou assistant compris. Depuis le
+            6 décembre 2026, la collecte et livraison, ses délais tirés de
+            l'onglet Collectes. */}
         <p className="mx-auto mt-8 max-w-xl text-[1.02rem] leading-[1.75] text-ink-700 animate-rise sm:text-[1.08rem]"
           style={{ animationDelay: "560ms" }}>
-          {t.hero.onSite}
+          {t.hero.onSite.replace("{hours}", delays.hours).replace("{days}", delays.days)}
         </p>
 
         {/* La phrase longue de l'artisan (`hero.lede`) a quitté l'accueil le
@@ -55,10 +59,10 @@ export function Hero({ t, locale, settings }: { t: Dict; locale: "fr" | "en"; se
 
         <div className="mt-11 flex flex-col items-center justify-center gap-4 animate-rise sm:flex-row"
           style={{ animationDelay: "720ms" }}>
-          <Link href={`/${locale}/reserver`} className="btn w-full sm:w-auto">
+          <Link href={`/${locale}/collecte/reserver`} className="btn w-full sm:w-auto">
             {t.hero.ctaPrimary}<ArrowIcon />
           </Link>
-          <Link href="#histoire" className="btn btn-ghost w-full sm:w-auto">{t.hero.ctaSecondary}</Link>
+          <Link href={`/${locale}/reserver`} className="btn btn-ghost w-full sm:w-auto">{t.hero.ctaSecondary}</Link>
         </div>
 
         {/* La présentation en vidéo, juste dessous : un lien discret, la

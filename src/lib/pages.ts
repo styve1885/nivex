@@ -54,15 +54,19 @@ export type PublicPage = {
    nouvel horaire du samedi, lui, vient des réglages : il se date seul. Le
    30 novembre, NIVEX Pro, le pressage en atelier pour les nettoyeurs, entre
    au plan du site ; les autres pages ne gagnent qu'un lien de pied de page,
-   et gardent leur date. */
+   et gardent leur date. Le 6 décembre, la collecte et livraison entre au plan
+   du site (`/collecte`) ; toutes les pages avancent : le menu l'ouvre et la
+   fiche de la maison l'offre partout, l'accueil change de héros, Montréal de
+   description, les conditions et la politique la décrivent. */
 export const PUBLIC_PAGES: PublicPage[] = [
-  { path: "", updated: "2026-12-01", changeFrequency: "weekly", priority: 1 },
-  { path: "/tarifs", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.8 },
-  { path: "/montreal", updated: "2026-11-25", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/presentation", updated: "2026-11-25", changeFrequency: "yearly", priority: 0.6, video: true },
-  { path: "/conditions", updated: "2026-12-05", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/confidentialite", updated: "2026-12-05", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/pro", updated: "2026-11-30", changeFrequency: "monthly", priority: 0.5 },
+  { path: "", updated: "2026-12-06", changeFrequency: "weekly", priority: 1 },
+  { path: "/tarifs", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/montreal", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/presentation", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.6, video: true },
+  { path: "/conditions", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/confidentialite", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/pro", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/collecte", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.9 },
 ];
 
 export const PAGE_LOCALES = ["fr", "en"] as const;

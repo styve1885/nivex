@@ -268,7 +268,7 @@ test("le rappel dit demain, ou aujourd'hui", () => {
 console.log("\nLe texto de rappel");
 test("le jour, les heures et le commerce, signé, sans tiret cadratin", () => {
   const fr = SMS.proReminder("fr", "mardi 8 décembre", "18 h 15", "22 h 15", "Nettoyeur Test", false);
-  assert.equal(fr, "NIVEX Pro - Rappel : demain mardi 8 décembre, de 18 h 15 à 22 h 15 chez Nettoyeur Test. À demain. Répondez STOP pour ne plus recevoir de textos. Styve");
+  assert.equal(fr, "NIVEX Pro - Rappel : demain mardi 8 décembre, de 18 h 15 à 22 h 15 chez Nettoyeur Test. À demain. Répondez STOP pour ne plus recevoir de textos. L'équipe NIVEX");
   const en = SMS.proReminder("en", "Tuesday, December 8", "6:15 p.m.", "10:15 p.m.", "Test Cleaners", true);
   assert.ok(en.startsWith("NIVEX Pro - Reminder: today, Tuesday, December 8, from 6:15 p.m. to 10:15 p.m. at Test Cleaners."));
   for (const s of [fr, en]) {
@@ -284,7 +284,7 @@ test("une séance, puis une série : dates, commerce, signé, sans tiret cadrati
   assert.match(many, /Vos 3 séances chez Nettoyeur Test, du mardi 8 décembre au mardi 22 décembre, sont annulées\./);
   const en = SMS.proCancelled("en", 1, "Tuesday, December 8", "Tuesday, December 8", "6:15 p.m. to 10:15 p.m.", "Test Cleaners");
   assert.match(en, /^NIVEX Pro - Your session on Tuesday, December 8, 6:15 p\.m\. to 10:15 p\.m\., at Test Cleaners is cancelled\./);
-  for (const t of [one, many, en]) { assert.ok(!t.includes("—") && !t.includes("!")); assert.match(t, /Styve$/); }
+  for (const t of [one, many, en]) { assert.ok(!t.includes("—") && !t.includes("!")); assert.match(t, /(L'équipe NIVEX|The NIVEX team)$/); }
 });
 
 console.log(`\n${n} tests NIVEX Pro réussis.`);

@@ -862,6 +862,126 @@ async function bootstrap() {
   await q`ALTER TABLE nivex_pro_clients ADD COLUMN IF NOT EXISTS invoice_auto boolean NOT NULL DEFAULT false`;
   await q`ALTER TABLE nivex_pro_clients ADD COLUMN IF NOT EXISTS invoice_grouping text NOT NULL DEFAULT 'session'`;
 
+  /*
+   * La collecte et livraison (6 décembre 2026, lib/pickups.ts) : une
+   * commande par ligne, ses deux créneaux (collecte, livraison prévue), les
+   * prix figés à la réservation (`prices`), l'estimation du client et les
+   * pièces réellement reçues. Les réglages (produits, zones, créneaux) ont
+   * leur propre ligne ; les photos de défauts, leur table, effacées avec la
+   * commande ou 90 jours après la livraison.
+   */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_pickups (
+        id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        ref              text        NOT NULL,
+        status           text        NOT NULL DEFAULT 'booked',
+        locale           text        NOT NULL DEFAULT 'fr',
+        client_name      text        NOT NULL,
+        client_email     text        NOT NULL,
+        client_phone     text        NOT NULL,
+        address          text        NOT NULL,
+        postal_code      text        NOT NULL,
+        zone             text        NOT NULL,
+        dropoff          text        NOT NULL DEFAULT 'door',
+        dropoff_note     text,
+        wash             boolean     NOT NULL DEFAULT false,
+        hanger           boolean     NOT NULL DEFAULT false,
+        perfume          boolean     NOT NULL DEFAULT false,
+        starch           boolean     NOT NULL DEFAULT false,
+        comment          text,
+        partner_code     text,
+        prices           jsonb       NOT NULL DEFAULT '{}'::jsonb,
+        estimate         jsonb       NOT NULL DEFAULT '{}'::jsonb,
+        estimate_cents   integer     NOT NULL DEFAULT 0,
+        pickup_start     timestamptz NOT NULL,
+        pickup_end       timestamptz NOT NULL,
+        delivery_start   timestamptz NOT NULL,
+        delivery_end     timestamptz NOT NULL,
+        slip_no          text,
+        actual           jsonb,
+        wash_count       integer,
+        hanger_count     integer,
+        defects          text,
+        total_cents      integer,
+        invoice_auto     boolean     NOT NULL DEFAULT true,
+        picked_at        timestamptz,
+        ready_at         timestamptz,
+        delivered_at     timestamptz,
+        paid_at          timestamptz,
+        payment_method   text,
+        cancelled_at     timestamptz,
+        reminder_sent_at timestamptz,
+        sms_reminded_at  timestamptz,
+        client_emailed_at timestamptz,
+        client_email_kind text,
+        client_emailed_for timestamptz,
+        google_pickup_event   text,
+        google_delivery_event text,
+        created_at       timestamptz NOT NULL DEFAULT now(),
+        updated_at       timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_pickups_pickup_idx ON nivex_pickups (pickup_start);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_pickups_delivery_idx ON nivex_pickups (delivery_start);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_pickup_photos (
+        id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        pickup_id  uuid        NOT NULL REFERENCES nivex_pickups(id) ON DELETE CASCADE,
+        mime       text        NOT NULL,
+        data       bytea       NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_pickup_photos_pickup_idx ON nivex_pickup_photos (pickup_id);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_pickup_settings (
+        id         integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        config     jsonb,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`INSERT INTO nivex_pickup_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
+  /* La facture d'une collecte : une seule en cours par commande. */
+  await q`ALTER TABLE nivex_invoices ADD COLUMN IF NOT EXISTS pickup_id uuid`;
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_invoices_pickup_uq ON nivex_invoices (pickup_id)
+        WHERE pickup_id IS NOT NULL AND status <> 'cancelled';
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+
   /* Le taux horaire passe de 50 $ à 55 $ le 22 octobre 2026. Seulement s'il
      valait encore 50 $ : un autre taux est un choix de l'artisan. */
   await q`

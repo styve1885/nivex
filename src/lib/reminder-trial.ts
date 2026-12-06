@@ -1,4 +1,4 @@
-import { contactEmail, PHONE, REQUEST_INBOX, SMS_SIGNATURE } from "./brand";
+import { contactEmail, PHONE, REQUEST_INBOX } from "./brand";
 import { logEvent } from "./db";
 import { sessionReminder, type BookingEmailData } from "./email";
 import { GoogleError, ownerAccessToken, sendGmail } from "./google";
@@ -9,6 +9,9 @@ import { sessionLabel } from "./bookings";
 import { ownerSmsNumber, sendSms, SMS, smsConfigured, smsDay, smsTime } from "./sms";
 import { addDaysToKey, dateKey, formatDateTime, fromWall, parseDateKey, parseHM } from "./time";
 import type { Settings } from "./settings";
+
+/* Le client fictif de l'essai porte le prénom de l'artisan, qui le reçoit. */
+const TRIAL_NAME = "Styve";
 
 /**
  * L'essai du rappel de la veille, lancé depuis l'onglet Connexion.
@@ -35,7 +38,7 @@ export function trialReminder(s: Settings, origin: string, now = new Date()) {
   const minutes = sessionLength(s);
 
   const data: BookingEmailData = {
-    ref: "ESSAI", locale: "fr", clientName: SMS_SIGNATURE, clientEmail: REQUEST_INBOX, clientPhone: "",
+    ref: "ESSAI", locale: "fr", clientName: TRIAL_NAME, clientEmail: REQUEST_INBOX, clientPhone: "",
     address: "123, rue de l'Exemple", city: "Longueuil", postalCode: "J4K 1A1", notes: null,
     items: [{ key: SESSION_KEY, label: sessionLabel(minutes, "fr"), qty: 1 }],
     startsAt, durationMinutes: minutes, setupMinutes: 0, estimateCents: sessionPriceCents(s),
@@ -64,7 +67,7 @@ export async function sendReminderTrial(s: Settings, origin: string, now = new D
     if (!at) email.reason = "Aucun compte Google branché : reconnectez-le plus haut.";
     else {
       await sendGmail(at, {
-        to: REQUEST_INBOX, toName: SMS_SIGNATURE, subject: t.email.subject, html: t.email.html, text: t.email.text,
+        to: REQUEST_INBOX, toName: TRIAL_NAME, subject: t.email.subject, html: t.email.html, text: t.email.text,
         fromName: s.businessName || "NIVEX", replyTo: contactEmail(),
       });
       email = { ok: true, to: REQUEST_INBOX };

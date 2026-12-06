@@ -1,10 +1,14 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Reveal } from "../Reveal";
-import { ServiceIcon } from "../Icons";
+import { ArrowIcon, ServiceIcon } from "../Icons";
 import type { Dict } from "@/lib/i18n";
 
 /**
  * Les prestations, et ce qui passe entre nos mains.
+ *
+ * Depuis le 6 décembre 2026, deux cartes l'ouvrent : la collecte et
+ * livraison, puis le repassage à domicile, chacune avec son lien.
  *
  * Depuis le 23 octobre 2026, une seule section : cinq cartes d'une phrase,
  * puis les photos de la galerie, sans légende. Aucune carte n'annonce de
@@ -25,7 +29,13 @@ const PHOTOS = [
   { key: "uniformes", src: "/travaux/uniformes-scolaires.jpg", w: 858,  h: 1040 },
 ] as const;
 
-export function Services({ t }: { t: Dict }) {
+export function Services({ t, locale }: { t: Dict; locale: "fr" | "en" }) {
+  /* Les deux façons de nous confier ses vêtements, la collecte d'abord
+     (6 décembre 2026), chacune avec son lien. */
+  const offers = [
+    { ...t.services.offers.pickup, href: `/${locale}/collecte` },
+    { ...t.services.offers.home, href: `/${locale}/reserver` },
+  ];
   return (
     <section id="prestations" className="scroll-mt-24 bg-linen-50 py-28 sm:py-36">
       <div className="mx-auto max-w-6xl px-7 sm:px-10">
@@ -36,7 +46,21 @@ export function Services({ t }: { t: Dict }) {
           </h2>
         </Reveal>
 
-        <div className="mt-16 grid gap-px overflow-hidden border border-gold-300/40 bg-gold-300/30 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-16 grid gap-6 md:grid-cols-2">
+          {offers.map((o, i) => (
+            <Reveal key={o.name} as="article" delay={i * 80}
+              className={`flex flex-col border px-7 py-8 sm:px-9 sm:py-10 ${i === 0 ? "border-gold-500 bg-linen-100" : "border-gold-300/60 bg-linen-50"}`}>
+              <h3 className="font-display text-[1.75rem] font-light leading-tight text-ink-800">{o.name}</h3>
+              <p className="mt-3 flex-1 text-[0.95rem] leading-[1.8] text-ink-700">{o.body}</p>
+              <Link href={o.href}
+                className="mt-6 inline-flex items-center gap-2 self-start text-[11px] uppercase tracking-[0.2em] text-gold-700 underline decoration-gold-400 decoration-1 underline-offset-4 transition-colors hover:text-gold-600">
+                {o.cta}<ArrowIcon />
+              </Link>
+            </Reveal>
+          ))}
+        </div>
+
+        <div className="mt-10 grid gap-px overflow-hidden border border-gold-300/40 bg-gold-300/30 sm:grid-cols-2 lg:grid-cols-5">
           {t.services.items.map((s, i) => (
             <Reveal key={s.name} as="article" delay={i * 70}
               className="group relative bg-linen-50 p-8 transition-colors duration-700 hover:bg-linen-100 sm:last:col-span-2 lg:last:col-span-1">

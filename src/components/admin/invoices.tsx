@@ -19,7 +19,8 @@ import type { AdminInvoice } from "./types";
 export type Source =
   | { kind: "home"; bookingId: string }
   | { kind: "subscription"; subscriptionId: string; cycle: number }
-  | { kind: "pro"; sessionIds: string[] };
+  | { kind: "pro"; sessionIds: string[] }
+  | { kind: "pickup"; pickupId: string };
 
 type FullInvoice = {
   id: string; kind: AdminInvoice["kind"]; status: AdminInvoice["status"]; number: string | null; locale: "fr" | "en";

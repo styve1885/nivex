@@ -84,6 +84,8 @@ export type Invoice = {
   subCycle: number | null;
   proClientId: string | null;
   proSessionIds: string[];
+  /** La collecte facturée (6 décembre 2026). */
+  pickupId: string | null;
   billTo: BillTo;
   lines: InvoiceLine[];
   meta: InvoiceMeta;
@@ -118,6 +120,7 @@ function hydrate(r: Row): Invoice {
     subCycle: r.sub_cycle == null ? null : Number(r.sub_cycle),
     proClientId: (r.pro_client_id as string) ?? null,
     proSessionIds: ((r.pro_session_ids as string[]) ?? []).map(String),
+    pickupId: (r.pickup_id as string) ?? null,
     billTo: r.bill_to as BillTo, lines: (r.lines as InvoiceLine[]) ?? [], meta: (r.meta as InvoiceMeta) ?? {},
     note: (r.note as string) ?? null, period: (r.period as string) ?? null,
     issueDate: day(r.issue_date), dueDate: day(r.due_date),
@@ -339,6 +342,7 @@ type Draft = {
   subCycle?: number | null;
   proClientId?: string | null;
   proSessionIds?: string[];
+  pickupId?: string | null;
   billTo: BillTo;
   lines: InvoiceLine[];
   meta: InvoiceMeta;
@@ -540,23 +544,54 @@ async function proDraft(sessionIds: string[]): Promise<Draft> {
   };
 }
 
+/**
+ * Une collecte : une ligne par catégorie de pièces, une par option, puis les
+ * frais de collecte et livraison sous le seuil de gratuité ; sur les pièces
+ * réellement reçues, ou l'estimation tant qu'elles ne sont pas inscrites.
+ * Payée à la livraison. Le module de la collecte se charge à la demande :
+ * il importe lui-même les factures.
+ */
+async function pickupDraft(pickupId: string): Promise<Draft> {
+  const { findPickup, pickupInvoiceLines } = await import("./pickups");
+  const p = await findPickup(pickupId);
+  if (!p) throw new InvoiceError("not_found");
+  if (p.status === "cancelled") throw new InvoiceError("cancelled_source");
+  const tz = (await getSettings()).timezone;
+  const when = (l: L) => fmtDate(p.pickupStart, tz, l, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return {
+    kind: "pickup", locale: p.locale, pickupId: p.id,
+    billTo: {
+      name: p.clientName, firstName: first(p.clientName), email: p.clientEmail,
+      address: [p.address, p.postalCode].filter(Boolean).join("\n"),
+      contact: [p.clientEmail, p.clientPhone].filter(Boolean).join(" · "),
+    },
+    lines: pickupInvoiceLines(p, tz),
+    meta: { subject: { fr: `votre collecte du ${when("fr")}`, en: `your pickup of ${when("en")}` } },
+    period: null,
+  };
+}
+
 /* ============================ Créer, modifier ============================ */
 
 export type Source =
   | { kind: "home"; bookingId: string }
   | { kind: "subscription"; subscriptionId: string; cycle: number }
-  | { kind: "pro"; sessionIds: string[] };
+  | { kind: "pro"; sessionIds: string[] }
+  | { kind: "pickup"; pickupId: string };
 
 export const SourceInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("home"), bookingId: z.string().uuid() }),
   z.object({ kind: z.literal("subscription"), subscriptionId: z.string().uuid(), cycle: z.number().int().min(1).max(100) }),
   z.object({ kind: z.literal("pro"), sessionIds: z.array(z.string().uuid()).min(1).max(60) }),
+  z.object({ kind: z.literal("pickup"), pickupId: z.string().uuid() }),
 ]);
 
 /** La facture en cours (non annulée) d'une source, s'il y en a une. */
 export async function invoiceForSource(src: Source): Promise<Invoice | null> {
   await ensureSchema();
-  const rows = (src.kind === "home"
+  const rows = (src.kind === "pickup"
+    ? await sql()`SELECT * FROM nivex_invoices WHERE pickup_id = ${src.pickupId} AND status <> 'cancelled' LIMIT 1`
+    : src.kind === "home"
     ? await sql()`SELECT * FROM nivex_invoices WHERE booking_id = ${src.bookingId} AND status <> 'cancelled' LIMIT 1`
     : src.kind === "subscription"
       ? await sql()`SELECT * FROM nivex_invoices WHERE subscription_id = ${src.subscriptionId} AND sub_cycle = ${src.cycle} AND status <> 'cancelled' LIMIT 1`
@@ -578,7 +613,8 @@ export async function draftFor(src: Source, meta: InvoiceMeta = {}): Promise<Inv
     }
     return existing;
   }
-  const draft = src.kind === "home" ? await homeDraft(src.bookingId, meta)
+  const draft = src.kind === "pickup" ? await pickupDraft(src.pickupId)
+    : src.kind === "home" ? await homeDraft(src.bookingId, meta)
     : src.kind === "subscription" ? await cycleDraft(src.subscriptionId, src.cycle)
       : await proDraft(src.sessionIds);
   return insertDraft(draft);
@@ -589,9 +625,9 @@ async function insertDraft(dr: Draft): Promise<Invoice> {
   try {
     const rows = (await sql()`
       INSERT INTO nivex_invoices (kind, locale, booking_id, subscription_id, sub_cycle, pro_client_id, pro_session_ids,
-        bill_to, lines, meta, period, subtotal_cents, total_cents)
+        pickup_id, bill_to, lines, meta, period, subtotal_cents, total_cents)
       SELECT ${dr.kind}, ${dr.locale}, ${dr.bookingId ?? null}, ${dr.subscriptionId ?? null}, ${dr.subCycle ?? null},
-        ${dr.proClientId ?? null}, ${dr.proSessionIds ?? []}::uuid[],
+        ${dr.proClientId ?? null}, ${dr.proSessionIds ?? []}::uuid[], ${dr.pickupId ?? null},
         ${JSON.stringify(dr.billTo)}::jsonb, ${JSON.stringify(dr.lines)}::jsonb, ${JSON.stringify(dr.meta)}::jsonb,
         ${dr.period ?? null}, ${t.subtotal}, ${t.total}
       WHERE NOT EXISTS (
@@ -603,7 +639,8 @@ async function insertDraft(dr: Draft): Promise<Invoice> {
   } catch (e) {
     /* Deux clics ensemble sur la même séance : l'index unique tient, on rend l'autre. */
     if ((e as { code?: string })?.code === "23505") {
-      const again = dr.bookingId ? await invoiceForSource({ kind: "home", bookingId: dr.bookingId })
+      const again = dr.pickupId ? await invoiceForSource({ kind: "pickup", pickupId: dr.pickupId })
+        : dr.bookingId ? await invoiceForSource({ kind: "home", bookingId: dr.bookingId })
         : dr.subscriptionId ? await invoiceForSource({ kind: "subscription", subscriptionId: dr.subscriptionId, cycle: dr.subCycle! })
           : null;
       if (again) return again;
@@ -666,7 +703,8 @@ export async function refillDraft(id: string): Promise<Invoice> {
   const inv = await findInvoice(id);
   if (!inv) throw new InvoiceError("not_found");
   if (inv.status !== "draft") throw new InvoiceError("not_draft");
-  const dr = inv.kind === "home" ? await homeDraft(inv.bookingId!, inv.meta)
+  const dr = inv.kind === "pickup" ? await pickupDraft(inv.pickupId!)
+    : inv.kind === "home" ? await homeDraft(inv.bookingId!, inv.meta)
     : inv.kind === "subscription" ? await cycleDraft(inv.subscriptionId!, inv.subCycle!)
       : await proDraft(inv.proSessionIds);
   const t = invoiceTotals(dr.lines, null);
@@ -683,6 +721,11 @@ export async function refillDraft(id: string): Promise<Invoice> {
 /** L'échéance d'une facture émise ce jour-là. */
 async function dueFor(inv: Invoice, issue: string, tz: string): Promise<string> {
   if (inv.kind === "pro") return addDaysToKey(issue, PRO_DUE_DAYS);
+  if (inv.kind === "pickup") {
+    /* Payée à la livraison. */
+    const deliveryDay = inv.lines.find((l) => l.date)?.date;
+    return deliveryDay && deliveryDay > issue ? deliveryDay : issue;
+  }
   if (inv.kind === "subscription") {
     /* Payable à la première séance du cycle. */
     const firstDate = inv.lines.find((l) => l.date)?.date;
@@ -796,6 +839,10 @@ export async function markPaid(id: string, method: PaymentMethod | null, at = ne
     WHERE id = ${id} RETURNING *`) as Row[];
   const out = hydrate(rows[0]);
   if (out.subscriptionId && out.subCycle) await setPaid(out.subscriptionId, out.subCycle, true).catch(() => {});
+  if (out.pickupId) {
+    await sql()`UPDATE nivex_pickups SET status = 'paid', paid_at = coalesce(paid_at, ${at.toISOString()}),
+      payment_method = ${method}, updated_at = now() WHERE id = ${out.pickupId} AND status <> 'cancelled'`.catch(() => {});
+  }
   await logEvent("invoice_paid", { number: out.number, method });
   return out;
 }
@@ -959,9 +1006,13 @@ export async function setVisitPieces(visitId: string, raw: unknown): Promise<voi
  * Une séance vient d'être terminée (heures, pièces) : le brouillon qui la
  * porte, s'il y en a un, reprend ses lignes. Une facture émise ne bouge pas.
  */
-export async function refreshDraftFor(src: { kind: "pro"; sessionId: string } | { kind: "visit"; visitId: string }): Promise<void> {
+export async function refreshDraftFor(
+  src: { kind: "pro"; sessionId: string } | { kind: "visit"; visitId: string } | { kind: "pickup"; pickupId: string },
+): Promise<void> {
   let inv: Invoice | null = null;
-  if (src.kind === "pro") {
+  if (src.kind === "pickup") {
+    inv = await invoiceForSource(src);
+  } else if (src.kind === "pro") {
     inv = await invoiceForSource({ kind: "pro", sessionIds: [src.sessionId] });
   } else {
     const rows = (await sql()`SELECT subscription_id FROM nivex_bookings WHERE id = ${src.visitId}`) as Row[];

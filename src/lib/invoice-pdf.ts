@@ -38,7 +38,7 @@ type L = "fr" | "en";
 
 const TXT = {
   fr: {
-    tagline: "Repassage à domicile", area: "Montréal · Rive-Sud", title: "FACTURE",
+    tagline: "Repassage à domicile", taglinePickup: "Repassage · Collecte et livraison", area: "Montréal · Rive-Sud", title: "FACTURE",
     number: "N°", date: "Date", due: "Échéance", draft: "Brouillon", draftDate: "à l'émission",
     from: "De", to: "Facturé à",
     cols: { date: "Date", desc: "Description", qty: "Quantité", hours: "Heures", rate: "Taux", amount: "Montant" },
@@ -50,6 +50,7 @@ const TXT = {
       pro: `Virement Interac à ${CONTACT_EMAIL}, en indiquant le numéro de facture.`,
       home: "Sur place, à la fin de la séance : comptant, Interac ou carte.",
       subscription: "À la première séance du cycle : comptant, Interac ou carte.",
+      pickup: "À la livraison : Interac ou argent comptant.",
     },
     paid: (d: string, m: string | null) => `Payée le ${d}${m ? `, par ${m}` : ""}.`,
     note: "Note",
@@ -62,7 +63,7 @@ const TXT = {
     perHour: "/h",
   },
   en: {
-    tagline: "In-home ironing", area: "Montréal · South Shore", title: "INVOICE",
+    tagline: "In-home ironing", taglinePickup: "Ironing · Pickup and delivery", area: "Montréal · South Shore", title: "INVOICE",
     number: "No.", date: "Date", due: "Due date", draft: "Draft", draftDate: "on issue",
     from: "From", to: "Billed to",
     cols: { date: "Date", desc: "Description", qty: "Quantity", hours: "Hours", rate: "Rate", amount: "Amount" },
@@ -74,6 +75,7 @@ const TXT = {
       pro: `Interac e-Transfer to ${CONTACT_EMAIL}, with the invoice number in the message.`,
       home: "On site, at the end of the session: cash, Interac or card.",
       subscription: "At the first session of the cycle: cash, Interac or card.",
+      pickup: "On delivery: Interac or cash.",
     },
     paid: (d: string, m: string | null) => `Paid on ${d}${m ? `, by ${m}` : ""}.`,
     note: "Note",
@@ -228,7 +230,7 @@ export async function renderInvoicePdf(inv: Invoice, tz: string, draftTaxes: Inv
 
   /* — En-tête : la maison à gauche, le titre et le numéro à droite. — */
   p.text("NIVEX", M, H - 76, { font: "display", size: 38, color: GREEN, spacing: 5 });
-  p.text(t.tagline, M + 1, H - 96, { size: 10 });
+  p.text(inv.kind === "pickup" ? t.taglinePickup : t.tagline, M + 1, H - 96, { size: 10 });
   p.text(t.area, M + 1, H - 110, { size: 8.5, ...muted, spacing: 0.4 });
 
   p.text(t.title, RIGHT, H - 72, { font: "display", size: 26, color: GREEN, spacing: 4, align: "right" });
@@ -405,7 +407,7 @@ export async function renderInvoicePdf(inv: Invoice, tz: string, draftTaxes: Inv
   if (y < BOTTOM + 40) { p.newPage(); y = H - 80; }
   p.text(t.thanks, M, Math.min(y - 6, BOTTOM + 34), { font: "display", size: 15, color: GREEN });
 
-  const footer = `NIVEX · ${t.tagline} · ${t.area} · ${phoneDashed()} · ${CONTACT_EMAIL} · ${SITE}`;
+  const footer = `NIVEX · ${inv.kind === "pickup" ? t.taglinePickup : t.tagline} · ${t.area} · ${phoneDashed()} · ${CONTACT_EMAIL} · ${SITE}`;
   p.pages.forEach((page, i) => {
     p.page = page;
     p.rule(BOTTOM - 22, M, RIGHT, 0.6, GOLD);

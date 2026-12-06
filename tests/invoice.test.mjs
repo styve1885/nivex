@@ -145,7 +145,7 @@ test("les dates d'un cycle en clair, en français et en anglais", () => {
 test("le courriel : l'objet et le texte de l'artisan, sans émoji ni point d'exclamation", () => {
   const m = invoiceEmail({ locale: "fr", number: "NIV-2026-002", firstName: "Julie", about: "la séance du mardi 8 décembre 2026" });
   assert.equal(m.subject, "Facture NIVEX NIV-2026-002");
-  assert.equal(m.text, "Bonjour Julie,\n\nVous trouverez ci-joint votre facture pour la séance du mardi 8 décembre 2026.\n\nMerci de votre confiance.\n\nStyve, NIVEX");
+  assert.equal(m.text, "Bonjour Julie,\n\nVous trouverez ci-joint votre facture pour la séance du mardi 8 décembre 2026.\n\nMerci de votre confiance.\n\nL'équipe NIVEX");
   for (const s of [m.subject, m.text, m.html.replace(/<[^>]*>/g, "")]) {
     assert.ok(!s.includes("!"), "pas de point d'exclamation");
     assert.ok(!EMOJI.test(s), "pas d'émoji");
@@ -304,8 +304,8 @@ test("le PDF d'un cycle : une ligne par visite, puis le total", async () => {
 test("la confirmation de paiement : montant, moyen, date de réception, sans émoji ni point d'exclamation", () => {
   const m = paymentReceiptEmail({ locale: "fr", number: "NIV-2026-003", firstName: "Julie", amount: "55,00 $", method: "Interac", date: "8 décembre 2026" });
   assert.equal(m.subject, "Paiement reçu · Facture NIVEX NIV-2026-003");
-  for (const s of ["Bonjour Julie,", "J'ai bien reçu votre paiement pour la facture NIV-2026-003.", "Montant reçu : 55,00 $",
-    "Moyen de paiement : Interac", "Date de réception : 8 décembre 2026", "Merci de votre confiance.", "Styve, NIVEX"]) {
+  for (const s of ["Bonjour Julie,", "Nous avons bien reçu votre paiement pour la facture NIV-2026-003.", "Montant reçu : 55,00 $",
+    "Moyen de paiement : Interac", "Date de réception : 8 décembre 2026", "Merci de votre confiance.", "L'équipe NIVEX"]) {
     assert.ok(m.text.includes(s), s);
   }
   for (const s of [m.subject, m.text, m.html.replace(/<[^>]*>/g, "")]) {

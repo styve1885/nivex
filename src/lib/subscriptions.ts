@@ -936,6 +936,8 @@ export function refusalText(v: SlotVerdict, c: {
         return v.overlap
           ? `Conflit avec la séance entreprise chez ${who.name}, ${when}.`
           : `Trop près de la séance entreprise chez ${who.name}, ${when} : il faut ${hoursText(proTravelOf(c.proTravelMinutes))} avant et après, pour la route.`;
+      } else if (who?.kind === "pickup") {
+        what = `la tournée de ${who.leg === "pickup" ? "collecte" : "livraison"} de ${who.name} (${who.ref})`;
       } else {
         what = "un autre rendez-vous";
       }
@@ -1948,6 +1950,7 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
   reminders: number; smsReminders: number; notices: number; thanks: number; google: boolean;
   calendarFixed: number; withdrawn: number; hoursApplied: boolean;
   proReminders: number; proSmsReminders: number; proCalendarFixed: number;
+  pickupReminders: number; pickupSmsReminders: number;
 }> {
   await ensureSchema();
   const settings = await getSettings();
@@ -2042,6 +2045,13 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
   const pro = await runProDaily(now, at, settings).catch(async (e) => {
     await logEvent("pro_daily_failed", { error: describe(e) });
     return { proReminders: 0, proSmsReminders: 0, proCalendarFixed: 0 };
+  });
+
+  /* — Collecte et livraison — le rappel de la veille d'une collecte
+     (lib/pickups.ts). Chargé à la demande : le module importe celui-ci. */
+  const pickups = await import("./pickups").then((m) => m.runPickupDaily(now, settings)).catch(async (e) => {
+    await logEvent("pickup_daily_failed", { error: describe(e) });
+    return { pickupReminders: 0, pickupSmsReminders: 0 };
   });
 
   /* — Texto de deux heures avant — retiré le 14 novembre 2026 : plus rien
@@ -2159,8 +2169,8 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
     }
   }
 
-  await logEvent("daily_done", { reminders, smsReminders, withdrawn, notices, thanks, calendarFixed, day: today, purged, calendarCopies, ...pro });
-  return { reminders, smsReminders, notices, thanks, google: Boolean(at), calendarFixed, withdrawn, hoursApplied, ...pro };
+  await logEvent("daily_done", { reminders, smsReminders, withdrawn, notices, thanks, calendarFixed, day: today, purged, calendarCopies, ...pro, ...pickups });
+  return { reminders, smsReminders, notices, thanks, google: Boolean(at), calendarFixed, withdrawn, hoursApplied, ...pro, ...pickups };
 }
 
 /**

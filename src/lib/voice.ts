@@ -162,11 +162,11 @@ export function callMissed(dialStatus: string | null | undefined, bridged?: stri
  * grâce à l'alerte.
  */
 export const MISSED_MESSAGE = {
-  fr: "Bonjour, vous avez joint NIVEX, repassage à domicile. Je ne peux pas vous répondre pour le moment, "
-    + "et je vous rappelle dès que possible. Vous pouvez aussi m'écrire un texto à ce numéro, "
+  fr: "Bonjour, vous avez joint NIVEX, repassage à domicile. Nous ne pouvons pas vous répondre pour le moment, "
+    + "et nous vous rappelons dès que possible. Vous pouvez aussi nous écrire un texto à ce numéro, "
     + "ou réserver en ligne sur nivexrepassage.ca. Merci.",
-  en: "Hello, you have reached NIVEX in-home ironing. I cannot take your call right now, "
-    + "and I will call you back as soon as possible. You can also text this number, "
+  en: "Hello, you have reached NIVEX in-home ironing. We cannot take your call right now, "
+    + "and we will call you back as soon as possible. You can also text this number, "
     + "or book online at nivexrepassage.ca. Thank you.",
 } as const;
 

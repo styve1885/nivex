@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Dict } from "@/lib/i18n";
 import { normalizeCode } from "@/lib/partners-shared";
 
 const KEY = "nivex.partner";
@@ -29,10 +28,13 @@ export function partnerHint(): string {
  * la réservation passe quand même ; le serveur le relit à la création. Il ne
  * change aucun prix.
  */
-export function PartnerCodeField({ t, id, value, onChange }: {
-  t: Dict; id: string; value: string; onChange: (v: string) => void;
+export type PartnerCodeLabels = { partnerCode: string; partnerCodeUnknown: string; partnerCodeOk: string };
+
+/* Il ne reçoit que ses trois libellés : `t.booking.step2` dans les tunnels,
+   ceux de la collecte sur `/collecte/reserver`. */
+export function PartnerCodeField({ t: s, id, value, onChange }: {
+  t: PartnerCodeLabels; id: string; value: string; onChange: (v: string) => void;
 }) {
-  const s = t.booking.step2;
   const [verdict, setVerdict] = useState<{ code: string; valid: boolean } | null>(null);
   const code = normalizeCode(value);
 

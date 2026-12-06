@@ -4,7 +4,7 @@
  * qui écrit vit dans `lib/invoices.ts`, le PDF dans `lib/invoice-pdf.ts`.
  */
 
-export type InvoiceKind = "pro" | "home" | "subscription";
+export type InvoiceKind = "pro" | "home" | "subscription" | "pickup";
 
 /**
  * Brouillon (sans numéro, modifiable), Émise (numérotée, téléchargée mais pas
@@ -99,6 +99,7 @@ export const KIND_LABELS: Record<InvoiceKind, string> = {
   pro: "Entreprise",
   home: "À domicile",
   subscription: "Abonné",
+  pickup: "Collecte",
 };
 
 export const METHOD_LABELS: Record<PaymentMethod, { fr: string; en: string }> = {

@@ -43,6 +43,12 @@ Pour un outil qui lance des commandes en arrière-plan, lancer le relais et
   (relais lancé). Un partenaire TEST : codes reconnu et inconnu, client lié
   au premier partenaire, primes, Forfait Cortège, bilan PDF (dans `OUT`).
   Tout s'efface ; `KEEP=1` garde tout pour regarder l'onglet Partenaires.
+- **La collecte, par le vrai code** :
+  `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-collectes.mjs'`
+  (relais lancé). Une commande sans lavage et une avec lavage, de Réservée
+  à Payée, factures relues (PDF dans `OUT`), hors zone, blocage avec les
+  séances à domicile, tournée, textes en « nous ». Tout s'efface ; `KEEP=1`
+  garde tout pour regarder l'onglet Collectes.
 - **Un seul horaire, par le vrai code** :
   `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-horaire.mjs'`
   (relais lancé). Un client à domicile, une séance entreprise refusée
