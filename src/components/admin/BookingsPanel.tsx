@@ -320,7 +320,7 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
             ) : (
             <Line label="Estimation">
               {moneyRange(range.low, range.high, (c) => money(c, b.currency))}
-              {b.firstHourFree && <span className="ml-2 text-[10px] uppercase tracking-wider text-gold-600">1re heure offerte</span>}
+              {b.firstHourFree && <span className="ml-2 text-[10px] uppercase tracking-wider text-gold-600">1re séance</span>}
             </Line>
             )}
             {b.travelFeeCents > 0 && (

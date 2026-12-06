@@ -36,6 +36,8 @@ export type WizardConfig = {
   hourlyRate: number;
   currency: string;
   firstHourFree: boolean;
+  /** Le prix de la première séance d'un nouveau client, en cents. */
+  firstSessionCents: number;
   timezone: string;
   /** La phrase des secteurs desservis, écrite par le serveur depuis les réglages. */
   areaText: string;
@@ -149,8 +151,8 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
      éventualité ; l'écran de fin reprend ce que le serveur a décidé. */
   const firstFree = config.firstHourFree && duration >= FIRST_FREE_MIN_MINUTES;
 
-  /* L'heure offerte escompte la séance, jamais les pièces à l'unité. */
-  const sessionFirst = Math.round((Math.max(0, duration - 60) / 60) * config.hourlyRate);
+  /* Le prix de la première séance escompte la séance, jamais les pièces à l'unité. */
+  const sessionFirst = Math.min(config.sessionCents, config.firstSessionCents);
   const estimate = config.sessionCents + unitsLow;
   const estimateHigh = config.sessionCents + unitsHigh;
   const estimateFirst = sessionFirst + unitsLow;

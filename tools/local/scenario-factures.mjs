@@ -144,7 +144,7 @@ try {
       "PIÈCES REPASSÉES", "Chemises 24 · Pantalons 10 · Vestes 3 · Total : 37 pièces",
       "Virement Interac à contact@nivexrepassage.ca, en indiquant le numéro de facture.",
     ]);
-    assert.match(m.text, /^Bonjour Marie,\n\nVous trouverez ci-joint votre facture pour la séance du \d+ \S+ \d{4}\.\n\nMerci de votre confiance\.\n\nStyve, NIVEX/);
+    assert.match(m.text, /^Bonjour Marie,\n\nVous trouverez ci-joint votre facture pour la séance du \d+ \S+ \d{4}\.\n\nMerci de votre confiance\.\n\nL'équipe NIVEX/);
     assert.equal(r.invoice.dueDate, addDaysToKey(today, 7), "échéance : sept jours");
     assert.equal(r.invoice.totalCents, 14875);
   });
@@ -169,7 +169,7 @@ try {
     assert.ok(m.bcc.includes(CONTACT_EMAIL));
     assert.equal(m.subject, `Paiement reçu · Facture NIVEX ${i.number}`);
     const day = new Intl.DateTimeFormat("fr-CA", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }).format(new Date()).replace(/^1 /, "1er ");
-    for (const x of ["Bonjour Marie,", `J'ai bien reçu votre paiement pour la facture ${i.number}.`, "Montant reçu : 148,75 $",
+    for (const x of ["Bonjour Marie,", `Nous avons bien reçu votre paiement pour la facture ${i.number}.`, "Montant reçu : 148,75 $",
       "Moyen de paiement : Interac", `Date de réception : ${day}`]) assert.ok(m.text.replace(/[\u00a0\u202f]/g, " ").includes(x), x);
     writeFileSync(`${OUT}/${i.number}-recu.pdf`, m.pdf);
     assert.ok(pdfText(`${OUT}/${i.number}-recu.pdf`).includes(", par Interac."), "la facture acquittée jointe");
@@ -187,8 +187,8 @@ try {
         items, starts_at, ends_at, duration_minutes, setup_minutes, estimate_cents, first_hour_free, travel_fee_cents, travel_zone, email_sent)
       VALUES (${`NX-TEST-${randomBytes(3).toString("hex")}`}, ${randomBytes(18).toString("hex")}, 'fr', 'Julie Exemple', ${EMAIL},
         '514 555-0123', '45, rue de l''Exemple', 'Saint-Lambert', 'J4P 1A1',
-        ${JSON.stringify([{ key: "session", label: "Séance de 2 heures", qty: 1 }])}::jsonb,
-        ${at(before, 18).toISOString()}, ${at(before, 20).toISOString()}, 120, 0, 5500, true, 0, 'Zone A', true)
+        ${JSON.stringify([{ key: "session", label: "Séance de 2 heures", qty: 1, fullCents: 11000 }])}::jsonb,
+        ${at(before, 18).toISOString()}, ${at(before, 20).toISOString()}, 120, 0, 5000, true, 0, 'Zone A', true)
       RETURNING id`;
     booking = rows[0].id;
   });
@@ -202,12 +202,12 @@ try {
       "Julie Exemple", "Saint-Lambert J4P 1A1", "Séance de 2 heures", "2 h", "55,00 $/h", "110,00 $",
       "PIÈCES REPASSÉES", "Chemises 9 · Pantalons 3 · Robes 1 · Draps 2 · Autres 1 (1 jupe) · Total : 16 pièces",
       /* Le libellé passe sur deux lignes dans sa colonne. */
-      "Première heure offerte (une seule fois, sur votre première", "réservation)", "-55,00 $", "55,00 $",
+      "Prix de la première séance (une seule fois, sur votre première", "réservation)", "-60,00 $", "50,00 $",
       "Sur place, à la fin de la séance : comptant, Interac ou carte.",
     ]);
     assert.match(m.text, /pour la séance du \S+ \d+ \S+ \d{4}\./);
-    assert.equal(r.invoice.totalCents, 5500);
-    assert.equal(r.invoice.lines.length, 2, "la séance et l'heure offerte, rien d'autre");
+    assert.equal(r.invoice.totalCents, 5000);
+    assert.equal(r.invoice.lines.length, 2, "la séance et le prix de la première séance, rien d'autre");
     const row = (await sql()`SELECT completed_at FROM nivex_bookings WHERE id = ${booking}`)[0];
     assert.ok(row.completed_at, "séance notée terminée");
   });
@@ -321,7 +321,7 @@ try {
   await step("totaux : l'encaissé de l'année compte les factures payées", async () => {
     const list = await inv.listInvoices();
     const s = inv.summarize(list.filter((i) => i.billTo.email === EMAIL), { outsidePaid: {} }, TZ);
-    assert.equal(s.paidYearCents, 14875 + 5500 + 46000);
+    assert.equal(s.paidYearCents, 14875 + 5000 + 46000);
     const csv = inv.invoicesCsv(list.filter((i) => i.billTo.email === EMAIL), TZ);
     assert.ok(csv.includes(`${expected(1)};Payée;À domicile`));
     assert.ok(csv.includes(`${expected(3)};Annulée;Entreprise`));

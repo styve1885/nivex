@@ -1,4 +1,5 @@
 import type { Settings } from "./settings";
+import { formatMoney } from "./time";
 import type { Dict } from "./i18n";
 import {
   INSTALL_MINUTES, MIN_SESSION_MINUTES, PACKUP_MINUTES, PIECES_PER_HOUR, SUBSCRIBER_HOURLY_DISCOUNT_CENTS,
@@ -276,9 +277,27 @@ export function offerCents(o: Offer, s: Settings): number {
   return Math.round((o.minutes / 60) * s.hourlyRate);
 }
 
-/** Le même montant, la première heure offerte déduite. */
+/** Le même montant, au prix de la première séance (sans jamais le dépasser). */
 export function firstTimeCents(o: Offer, s: Settings): number {
-  return Math.max(0, offerCents(o, s) - s.hourlyRate);
+  return Math.min(offerCents(o, s), s.firstSessionCents);
+}
+
+/**
+ * Le prix de la première séance d'un nouveau client (6 décembre 2026 : 50 $),
+ * jamais au-dessus du prix plein de la séance d'essai.
+ */
+export function firstSessionPriceCents(s: Pick<Settings, "minMinutes" | "hourlyRate" | "firstSessionCents">): number {
+  return Math.min(sessionPriceCents(s), s.firstSessionCents);
+}
+
+/**
+ * Remplit {first} (le prix de la première séance) et {price} (le prix plein
+ * de la séance d'essai) d'un texte de l'offre, depuis les réglages.
+ */
+export function fillFirst(text: string, s: Pick<Settings, "minMinutes" | "hourlyRate" | "firstSessionCents" | "currency">, locale: "fr" | "en"): string {
+  return text
+    .replaceAll("{first}", formatMoney(firstSessionPriceCents(s), s.currency, locale))
+    .replaceAll("{price}", formatMoney(sessionPriceCents(s), s.currency, locale));
 }
 
 /**

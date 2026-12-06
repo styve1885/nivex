@@ -12,7 +12,7 @@ import { faqFill } from "@/components/home/faq-fill";
 import { openingLine } from "@/components/home/opening-line";
 import {
   PLANS, UNIT_GARMENTS, UNIT_LINEN, cycleTravel, cycleTravelText, planCents, planFullCents, planPieces,
-  sessionLength, sessionPriceCents, type UnitPrice,
+  fillFirst, sessionLength, type UnitPrice,
 } from "./pricing";
 
 /**
@@ -150,7 +150,7 @@ function shortSection(s: Settings, lang: "fr" | "en", pickup: PickupConfig): str
     "",
     `## ${L.trial}`,
     "",
-    t.tarifs.trial.replace("{min}", minutesToText(sessionLength(s), lang)).replace("{price}", money(sessionPriceCents(s))),
+    fillFirst((s.firstHourFree ? t.tarifs.trialFirst : t.tarifs.trial).replace("{min}", minutesToText(sessionLength(s), lang)), s, lang),
     "",
     `## ${t.nav.contact}`,
     "",
@@ -207,9 +207,9 @@ function section(s: Settings, lang: "fr" | "en", pickup: PickupConfig): string {
     `## ${L.prices}`,
     "",
     ...plans,
-    `- ${t.tarifs.trial.replace("{min}", min).replace("{price}", money(sessionPriceCents(s)))}`,
+    `- ${fillFirst((s.firstHourFree ? t.tarifs.trialFirst : t.tarifs.trial).replace("{min}", min), s, lang)}`,
     `- ${t.tarifs.conditions.extraHour.replace("{rate}", money(s.hourlyRate))}`,
-    ...(s.firstHourFree ? [`- ${t.pricing.firstFree} : ${t.pricing.firstFreeConditions}`] : []),
+    ...(s.firstHourFree ? [`- ${fillFirst(t.pricing.firstFree, s, lang)} : ${fillFirst(t.pricing.firstFreeConditions, s, lang)}`] : []),
     `- ${t.capacity.caveat}`,
     "",
     `## ${t.tarifs.units.title}`,

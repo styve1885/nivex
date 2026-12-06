@@ -92,7 +92,7 @@ try {
   await step("une séance réservée avec le code « test » : le client est lié à TEST, le code noté sur la réservation", async () => {
     const b = await book("Julie Exemple", EMAILS[0], MON, "test");
     assert.equal(b.status, "confirmed");
-    assert.equal(b.estimateCents, 5500, "première heure offerte, comme d'habitude : le code n'ajoute aucun rabais");
+    assert.equal(b.estimateCents, 5000, "première séance à 50 $, comme d'habitude : le code n'ajoute aucun rabais");
     const l = await link(EMAILS[0]);
     assert.equal(l.code, "TEST");
     assert.equal((await sql()`SELECT partner_code FROM nivex_bookings WHERE id = ${b.id}`)[0].partner_code, "TEST");

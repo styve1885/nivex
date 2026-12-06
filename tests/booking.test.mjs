@@ -94,9 +94,10 @@ test("le client reçoit son lien de gestion et le délai d'annulation", () => {
   assert.match(flat(m.text), /2 h avant le rendez-vous/);
 });
 
-test("la première heure offerte est annoncée quand elle s'applique", () => {
-  assert.match(clientConfirmation(d).text, /Première heure offerte/);
-  assert.ok(!/Première heure offerte/.test(clientConfirmation({ ...d, firstHourFree: false }).text));
+test("le prix de la première séance est annoncé quand il s'applique", () => {
+  assert.match(clientConfirmation(d).text, /Prix de la première séance, déjà appliqué/);
+  assert.ok(!/première séance/.test(clientConfirmation({ ...d, firstHourFree: false }).text));
+  assert.ok(!/heure offerte/i.test(clientConfirmation(d).text));
 });
 
 test("le client anglophone est servi en anglais", () => {
@@ -349,11 +350,11 @@ test("le rappel de la veille d'une séance dit le jour, l'heure, l'adresse, le m
   assert.equal(m.subject, "Rappel : votre séance NIVEX demain");
   for (const bit of ["Un mot pour vous rappeler votre séance de demain.", "samedi 3 octobre 2026", "14 h 00",
                      "88 rue Saint-Charles Ouest", "Longueuil", "Chemises", "2 heures", "50 $", "NVX-ABC123",
-                     "Première heure offerte"]) {
+                     "Prix de la première séance"]) {
     assert.ok(flat(m.text).includes(bit), `texte : « ${bit} » manquant`);
   }
   assert.ok(m.html.includes("NVX-ABC123") && m.html.includes("88 rue Saint-Charles Ouest"));
-  assert.ok(!flat(sessionReminder({ ...d, firstHourFree: false }).text).includes("Première heure offerte"));
+  assert.ok(!flat(sessionReminder({ ...d, firstHourFree: false }).text).includes("Prix de la première séance"));
 });
 
 test("le rappel dit ce qu'il faut prévoir, l'arrivée, et comment annuler", () => {

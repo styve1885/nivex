@@ -7,7 +7,7 @@ import { formatMoney, minutesToText } from "../time";
 
 /* What a subscriber pays less per hour, from the constant. */
 const HOURLY_DISCOUNT = formatMoney(SUBSCRIBER_HOURLY_DISCOUNT_CENTS, "CAD", "en");
-/* The length that qualifies for the free first hour, from the constant the engine applies. */
+/* The length that qualifies for the first-session price, from the constant the engine applies. */
 const FIRST_FREE_MIN = minutesToText(FIRST_FREE_MIN_MINUTES, "en");
 
 const privacy: LegalDoc = {
@@ -90,7 +90,7 @@ const privacy: LegalDoc = {
       title: "How long we keep it",
       body: [],
       list: [
-        "A booking and everything attached to it: three years after the session. That is the civil limitation period in Quebec — the window during which a session can still be disputed, either way. It is then anonymised: your name, phone number, address and notes are erased; the date, duration, services, amount and zone remain, for the accounts. Of your email only a scrambled fingerprint remains, which cannot be read back and serves only to avoid offering the first hour twice.",
+        "A booking and everything attached to it: three years after the session. That is the civil limitation period in Quebec — the window during which a session can still be disputed, either way. It is then anonymised: your name, phone number, address and notes are erased; the date, duration, services, amount and zone remain, for the accounts. Of your email only a scrambled fingerprint remains, which cannot be read back and serves only to avoid granting the first-session price twice.",
         "A subscription: three years after its last visit, for the same reason, after which it is anonymised the same way.",
         "A pickup: three years after delivery, then it is anonymised in the same way as an appointment. Photos of defects are deleted 90 days after delivery.",
         "The link with a partner: it follows the fate of your appointments. Anonymised with them, it keeps only the partner, the service and the amount of the commission.",
@@ -197,10 +197,10 @@ const terms: LegalDoc = {
       ],
     },
     {
-      title: "The first hour, on us",
+      title: "The first-session price",
       offer: true,
       body: [
-        `On a first booking of ${FIRST_FREE_MIN} or more, the first hour of ironing is offered and deducted from the estimate automatically. Once per email address. It cannot be exchanged for money, and it does not stack with any other offer.`,
+        `On a first booking of a session of ${FIRST_FREE_MIN} or more, the session costs {first} instead of {entry}, applied to the estimate automatically. Once per email address. Single pieces and travel fees are added as usual. The price cannot be exchanged for money, and it does not stack with any other offer.`,
       ],
     },
     {
@@ -335,7 +335,7 @@ export const en: Dict = {
     ctaPrimary: "Book a pickup",
     ctaSecondary: "We also iron at your home",
     ctaSession: "Book a session",
-    offer: "Your first hour is on the house, once, on your first booking.",
+    offer: "Your first session is {first}, once, on your first booking.",
     scroll: "Scroll",
   },
   video: {
@@ -415,10 +415,11 @@ export const en: Dict = {
     insteadOf: "instead of",
     subscribe: "Subscribe",
     trial: "To try us once: a session of {min}, {price}.",
+    trialFirst: "To try us once: a session of {min}, {first} the first time, then {price}.",
     seeAll: "See single-piece prices",
-    firstFree: "First hour free",
+    firstFree: "First session at {first}",
     firstFreeConditions:
-      `On any first booking of ${FIRST_FREE_MIN} or more. One use per customer. Not applicable to subscriptions or single pieces.`,
+      `On any first booking of a session of ${FIRST_FREE_MIN} or more, instead of {price}. One use per customer. Not applicable to subscriptions or single pieces.`,
   },
   capacity: {
     upTo: "Up to {n} pieces",
@@ -465,7 +466,7 @@ export const en: Dict = {
     ],
   },
   cta: {
-    title: "Your first hour is on us.",
+    title: "Your first session at {first}.",
     titlePlain: "Book your session.",
     body: "Pick a slot. The confirmation goes out by email, with the invitation for your calendar.",
     button: "Book now",
@@ -506,8 +507,8 @@ export const en: Dict = {
     minimumValue: "A session lasts at least {min}.",
     travel: "Travel fee",
     travelNote: "Per visit, on top of the session price.",
-    travelNoteOffer: "The first-hour-free offer does not cover it and does not reduce it.",
-    feesOffer: "The first hour on the house never covers it.",
+    travelNoteOffer: "The first-session price does not cover it and does not reduce it.",
+    feesOffer: "The first-session price never covers it.",
     feesFree: "No travel fees in Montreal, whatever the length of the session, subscriptions included.",
     faqTitle: "Questions about Montreal",
     faq: [
@@ -563,8 +564,8 @@ export const en: Dict = {
       price: "Estimated amount",
       hours: "h",
       minutes: "min",
-      firstFreeApplied: "First hour free applied",
-      firstFreeIfFirst: "First booking: {amount}, first hour free",
+      firstFreeApplied: "First-session price applied",
+      firstFreeIfFirst: "First booking: {amount}, first-session price",
       notes: "Anything we should know? (optional)",
       notesPlaceholder: "Fragile pieces, building access, pet at home, parking…",
     },
@@ -585,7 +586,7 @@ export const en: Dict = {
       inZone: "Good news, you're inside the service area.",
       travelFee: "Travel fee",
       travelNote: "This fee is added to the price of the session.",
-      travelNoteOffer: "The first-hour-free offer does not cover it and does not reduce it.",
+      travelNoteOffer: "The first-session price does not cover it and does not reduce it.",
       heardFrom: "How did you hear about NIVEX? (optional)",
       heardFromEmpty: "I'd rather not say",
       heardFromOptions: {
@@ -636,7 +637,7 @@ export const en: Dict = {
       who: "Contact",
       total: "Estimate",
       travelFee: "Travel fee",
-      travelHint: "Not covered by the free first hour",
+      travelHint: "Not covered by the first-session price",
       grandTotal: "Estimated total",
       consent:
         "I understand the estimate is indicative and the final amount will be confirmed on site before the session begins.",
@@ -713,7 +714,7 @@ export const en: Dict = {
       perCycle: "/ cycle",
       insteadOf: "instead of",
       visits: "{n} × {duration}",
-      noFirstHour: "The first-hour-free offer does not apply to subscriptions.",
+      noFirstHour: "The first-session price does not apply to subscriptions.",
     },
     address: {
       title: "Where do we meet you?",
@@ -854,7 +855,7 @@ export const en: Dict = {
     updatedLabel: "Last updated",
     summary: "Contents",
     readAlso: "Read also",
-    subOffer: "The first-hour-free offer does not apply to subscriptions.",
+    subOffer: "The first-session price does not apply to subscriptions.",
     privacy,
     terms,
   },
@@ -862,6 +863,7 @@ export const en: Dict = {
     eyebrow: "Pricing",
     title: "In-home ironing prices.",
     trial: "For a first try: a session of {min}, {price}.",
+    trialFirst: "For a first try: a session of {min}, {first} the first time ({price} after that).",
     trialCta: "Book the session",
     conditions: {
       title: "Conditions",
@@ -901,7 +903,7 @@ export const en: Dict = {
       travelShort: "{fee} for a session under {hours}",
       travelLong: "{fee} for a session of {hours} or more",
       travelNote: "The fee depends on the area and on the length of the session. It is added to the price and applies to every visit, subscriptions included; a subscriber pays it with the cycle.",
-      travelNoteOffer: "The first-hour-free offer does not cover it and never reduces it.",
+      travelNoteOffer: "The first-session price does not cover it and never reduces it.",
       cycleTitle: "Subscriptions in {zone}, per cycle",
       cycleLine: "{plan}: {price} + {travel} travel, i.e. {visits}\u00a0×\u00a0{fee}",
       cycleLineFree: "{plan}: {price}, no travel fee",

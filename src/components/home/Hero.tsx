@@ -4,6 +4,7 @@ import { ArrowIcon, PlayIcon } from "../Icons";
 import type { Dict } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
 import { PRESENTATION, minutesLabel } from "@/lib/video";
+import { fillFirst } from "@/lib/pricing";
 
 export function Hero({ t, locale, settings, delays }: {
   t: Dict; locale: "fr" | "en"; settings: Settings; delays: { hours: string; days: string };
@@ -81,7 +82,7 @@ export function Hero({ t, locale, settings, delays }: {
         {settings.firstHourFree && (
           <p className="mx-auto mt-12 max-w-md border border-gold-400/60 px-7 py-4 text-[0.9rem] font-light leading-[1.7] text-gold-700 animate-fade"
             style={{ animationDelay: "860ms" }}>
-            {t.hero.offer}
+            {fillFirst(t.hero.offer, settings, locale)}
           </p>
         )}
       </div>

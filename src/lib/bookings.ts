@@ -282,21 +282,28 @@ export async function createBooking(input: BookingInputType, host?: string | nul
     settings.firstHourFree
     && durationMinutes >= FIRST_FREE_MIN_MINUTES
     && (await isFirstBooking(input.email));
-  /* L'heure offerte escompte la séance, jamais les pièces à l'unité ; le bas
-     de leur fourchette entre dans l'estimation, le haut se lit des lignes. */
-  const cents = estimateCents(durationMinutes, settings, firstHourFree)
+  /* Le prix de la première séance escompte la séance, jamais les pièces à
+     l'unité ; le bas de leur fourchette entre dans l'estimation, le haut se
+     lit des lignes. */
+  const sessionCents = estimateCents(durationMinutes, settings, firstHourFree);
+  const fullCents = estimateCents(durationMinutes, settings, false);
+  const cents = sessionCents
     + units.reduce((sum, u) => sum + (u.cents ?? 0) * u.qty, 0);
 
   /* La zone, décidée ici et jamais reprise du navigateur — comme la durée et
      le prix. Le tunnel a déjà posé la même question en chemin, mais c'est cet
      appel-ci qui engage la maison : entre les deux, un réglage a pu changer.
      Et les frais se calculent sur la durée réservée, pas sur le temps
-     facturé : une heure offerte ne raccourcit pas la route. */
+     facturé : un prix d'accueil ne raccourcit pas la route. */
   const verdict = evaluateZone(input.postalCode, durationMinutes, settings.zonePolicy);
   if (!bookable(verdict)) throw new BookingError("out_of_area");
 
   const labelled: BookedItem[] = [
-    { key: SESSION_KEY, label: sessionLabel(durationMinutes, input.locale), qty: 1 },
+    {
+      key: SESSION_KEY, label: sessionLabel(durationMinutes, input.locale), qty: 1,
+      /* Le prix plein, gardé pour la facture quand la première séance l'a escompté. */
+      ...(firstHourFree && fullCents > sessionCents ? { fullCents } : {}),
+    },
     ...units,
   ];
 
@@ -599,7 +606,7 @@ const EVENT_TEXT = {
     arrival: "Votre artisan arrive à l'heure du début.",
     early: (m: number) => `Votre repasseur arrive ${m} minutes avant le début de votre séance pour s'installer, sans frais : vos heures réservées sont entièrement consacrées au repassage.`,
     address: "Adresse", client: "Client", phone: "Téléphone", email: "Courriel",
-    items: "Prestations", estimate: "Estimation", free: "première heure offerte",
+    items: "Prestations", estimate: "Estimation", free: "prix de la première séance",
     travel: "Frais de déplacement", total: "Total estimé", notes: "Précisions",
     ref: "Référence", manage: "Gérer ma réservation",
     kv: (k: string, v: string) => `${k} : ${v}`,
@@ -610,7 +617,7 @@ const EVENT_TEXT = {
     arrival: "Your presser arrives at the start time.",
     early: (m: number) => `Your presser arrives ${m} minutes before your session begins to set up, at no charge: the hours you booked are given entirely to ironing.`,
     address: "Address", client: "Client", phone: "Phone", email: "Email",
-    items: "Services", estimate: "Estimate", free: "first hour free",
+    items: "Services", estimate: "Estimate", free: "first-session price",
     travel: "Travel fee", total: "Estimated total", notes: "Notes",
     ref: "Reference", manage: "Manage my booking",
     kv: (k: string, v: string) => `${k}: ${v}`,

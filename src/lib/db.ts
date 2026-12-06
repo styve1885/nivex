@@ -785,6 +785,9 @@ async function bootstrap() {
   /* La marge de trajet avant et après chaque séance NIVEX Pro, réglée dans
      l'onglet Entreprises (2 décembre 2026) : une heure, comme avant. */
   await q`ALTER TABLE nivex_settings ADD COLUMN IF NOT EXISTS pro_travel_minutes integer NOT NULL DEFAULT 60`;
+  /* Le prix de la première séance d'un nouveau client (6 décembre 2026,
+     décision de l'artisan : 50 $), à la place de la première heure offerte. */
+  await q`ALTER TABLE nivex_settings ADD COLUMN IF NOT EXISTS first_session_cents integer NOT NULL DEFAULT 5000`;
   /* Les pièces repassées, par catégorie, inscrites quand la séance est
      terminée (2 décembre 2026) : une information pour la facture, sans effet
      sur le prix. */

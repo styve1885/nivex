@@ -183,7 +183,7 @@ avec des étapes qu'on lui donne.
 ## 6. Ce que Styve règle seul, depuis `/admin`
 
 - **Réglages** : taux horaire, durée minimale, pas des créneaux, préavis,
-  horizon, première heure offerte, horaire jour par jour, pause des
+  horizon, prix de la première séance (50 $ par défaut), horaire jour par jour, pause des
   réservations, prestations, lien d'avis Google.
 - **Zones et frais** : secteurs, zones, frais.
 - **Abonnés** : visite effectuée, seconde série, prix garanti, « arrivée

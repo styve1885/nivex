@@ -5,6 +5,7 @@ import { ArrowIcon } from "@/components/Icons";
 import { ZoneChecker } from "@/components/ZoneChecker";
 import { getDict, isLocale, type Dict } from "@/lib/i18n";
 import { getSettingsStrict, type Settings } from "@/lib/settings";
+import { fillFirst } from "@/lib/pricing";
 import { formatMoney, minutesToText } from "@/lib/time";
 import { montrealFees, montrealNames, montrealTravelFree, type FeeRow } from "@/lib/travel";
 import { faqJsonLd, jsonLdHtml, pageMeta } from "@/lib/seo";
@@ -187,7 +188,7 @@ export default async function MontrealPage({ params }: { params: Promise<{ local
               </Row>
             )}
             {s.firstHourFree && (
-              <Row dt={t.pricing.firstFree}>{t.pricing.firstFreeConditions}</Row>
+              <Row dt={fillFirst(t.pricing.firstFree, s, locale)}>{fillFirst(t.pricing.firstFreeConditions, s, locale)}</Row>
             )}
           </dl>
         </div>

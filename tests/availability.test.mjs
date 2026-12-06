@@ -18,7 +18,7 @@ const settings = {
   connected: true, paused: false, calendarId: "primary", timezone: TZ,
   businessName: "NIVEX", hourlyRate: 4500, currency: "CAD",
   minMinutes: 120, bufferMinutes: 30, leadHours: 24, horizonDays: 45, slotStep: 30,
-  firstHourFree: true, ownerEmail: "a@b.c", ownerName: null, ownerPicture: null, connectedAt: null,
+  firstHourFree: true, firstSessionCents: 5000, ownerEmail: "a@b.c", ownerName: null, ownerPicture: null, connectedAt: null,
   hours: [
     { day: 0, enabled: false, open: "10:00", close: "16:00" },
     { day: 1, enabled: true,  open: "09:00", close: "19:00" },
@@ -73,10 +73,12 @@ t("ignore les prestations inconnues", () => {
 t("quantité négative neutralisée", () => {
   assert.equal(estimateMinutes([{ key: "shirt", qty: -5 }], settings), 0);
 });
-t("première heure offerte déduite", () => {
-  assert.equal(estimateCents(180, settings, true), 4500 * 2);
-  assert.equal(estimateCents(180, settings, false), 4500 * 3);
-  assert.equal(estimateCents(60, settings, true), 0);
+t("la première séance au prix réglé, jamais au-dessus du prix plein", () => {
+  assert.equal(estimateCents(120, settings, true), 5000);
+  assert.equal(estimateCents(120, settings, false), 4500 * 2);
+  assert.equal(estimateCents(180, settings, true), 5000);
+  assert.equal(estimateCents(60, settings, true), 4500, "le prix plein, plus bas que 50 $");
+  assert.equal(estimateCents(120, { ...settings, firstSessionCents: 3000 }, true), 3000);
 });
 
 console.log("\nCalcul des créneaux");

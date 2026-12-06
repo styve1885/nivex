@@ -125,7 +125,7 @@ try {
     const full = await createOwnerSubscription({
       locale: "fr", planKey: "executif", name: SOPHIE.name, email: SOPHIE.email, phone: SOPHIE.phone,
       address: "12 rue de l'Essai", city: "Saint-Lambert", postalCode: "J4P 1A1",
-      date: FRI, time: "13:00", startCycle: 1, startDone: 0, paidCurrent: false,
+      date: FRI, time: "13:00", startCycle: 1, startDone: 0, paidCurrent: false, notify: true,
     }, HOST);
     subId = full.sub.id;
     assert.equal(full.sub.reminders, false, "coupés par défaut pour un abonné");
@@ -235,7 +235,7 @@ try {
     assert.deepEqual(s.mails.map((m) => m.to), [REQUEST_INBOX], "le courriel, vers la boîte de la maison");
     assert.match(s.mails[0].subject, /^Rappel : votre séance NIVEX demain$/);
     assert.deepEqual(s.texts.map((t) => `${t.kind} ${t.to}`), [`envoyé ${OWNER}`], "le texto, vers le cellulaire de l'artisan");
-    assert.match(s.texts[0].body, /^NIVEX - Rappel : demain .*, j'arrive à .*\. À demain\. Styve$/);
+    assert.match(s.texts[0].body, /^NIVEX - Rappel : demain .*, nous arrivons à .*\. À demain\. L'équipe NIVEX$/);
     note("Artisan", "essai du rappel : courriel à la boîte de la maison, texto à son cellulaire");
   });
 

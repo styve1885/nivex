@@ -220,18 +220,17 @@ test("l'espacement et la casse n'y changent rien", () => {
   }
 });
 
-console.log("\nLa première heure offerte n'a aucune prise");
+console.log("\nLe prix de la première séance n'a aucune prise sur la route");
 
-test("elle escompte la séance, jamais la route", () => {
+test("il escompte la séance, jamais la route", () => {
   const s = { ...FALLBACK_SETTINGS };
-  const avec = estimateCents(180, s, true);
-  const sans = estimateCents(180, s, false);
-  assert.equal(sans, 16500, "trois heures à 55 $");
-  assert.equal(avec, 11000, "une heure offerte sur trois");
-  assert.equal(estimateCents(120, s, true), 5500, "la première séance de 2 h revient à 55 $");
-  const frais = evaluateZone("J2W 1A1", 180, P).feeCents;
-  assert.equal(frais, 1000, "la route ne se raccourcit pas");
-  assert.equal(avec + frais, 12000, "le total additionne, il ne compense pas");
+  const avec = estimateCents(120, s, true);
+  const sans = estimateCents(120, s, false);
+  assert.equal(sans, 11000, "deux heures à 55 $");
+  assert.equal(avec, 5000, "la première séance de 2 h revient à 50 $");
+  const frais = evaluateZone("J2W 1A1", 120, P).feeCents;
+  assert.equal(frais, 1500, "la route ne se raccourcit pas");
+  assert.equal(avec + frais, 6500, "le total additionne, il ne compense pas");
 });
 
 console.log("\nCe que l'onglet « Zones et frais » peut faire");
@@ -1336,7 +1335,7 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
     "- Zone B (Saint-Jean-sur-Richelieu) : 15 $ pour une séance de moins de 3 h",
     "- Essentiel : 100 $ / cycle, 1 visite de 2 h", "- Premium : 150 $ / cycle, 1 visite de 3 h", "- Premium Plus : 200 $ / cycle",
     "- VIP : 400 $ / cycle", "- Prestige : 600 $ / cycle", "- Essential: $100 / cycle, one 2-hour visit",
-    "## Séance d'essai", "Pour un premier essai : la séance de 2 heures, 110 $.",
+    "## Séance d'essai", "Pour un premier essai : la séance de 2 heures, 50 $ la première fois (110 $ ensuite).",
     "- Téléphone : +1 450 367 6231", "- Courriel : contact@nivexrepassage.ca",
     "/fr/tarifs)", "/fr/montreal)", "/fr/reserver)", "/fr/abonnement)", "/llms-full.txt)",
     "# NIVEX In-Home Ironing",
@@ -1345,7 +1344,7 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
       + "on the South Shore: Saint-Lambert, Brossard and Longueuil (including Old Longueuil). Your area isn't listed? Write to us: we reply quickly.\n\n"
       + "Areas served: Saint-Lambert",
     "No travel fees in Montreal.", "- VIP: $400 / cycle, four 2-hour visits", "## Trial session",
-    "For a first try: a session of 2 hours, $110.", "- Phone: +1 450 367 6231", "/en/tarifs)",
+    "For a first try: a session of 2 hours, $50 the first time ($110 after that).", "- Phone: +1 450 367 6231", "/en/tarifs)",
     "- Horaire : 7 h – 22 h, du lundi au samedi", "- Hours: 7 am – 10 pm, Monday to Saturday",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   /* Deux langues, l'horaire, la présentation en vidéo, la liste de quartiers
@@ -1372,7 +1371,7 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
   for (const bit of [
     "# NIVEX — Repassage à domicile", "Abonnement VIP : 400 $ / cycle (au lieu de 440 $)",
     "Abonnement Essentiel : 100 $ / cycle (au lieu de 110 $)",
-    "Pour un premier essai : la séance de 2 heures, 110 $.", "Une heure de plus, décidée sur place : 55 $.",
+    "Pour un premier essai : la séance de 2 heures, 50 $ la première fois (110 $ ensuite).", "Première séance à 50 $ : Sur toute première réservation d'une séance de 2 heures ou plus, au lieu de 110 $.", "Une heure de plus, décidée sur place : 55 $.",
     "Nappe de réception : 12 $ – 18 $", "Secteurs desservis : Saint-Lambert",
     "### Faut-il fournir la planche et le fer ?", "### Puis-je annuler ou déplacer mon rendez-vous ?",
     "### Venez-vous dans mon quartier ?\n\nÀ Montréal : centre-ville,", "## Frais de déplacement\n\nÀ Montréal : centre-ville,",
@@ -1381,7 +1380,7 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
     "- Essentiel : 100 $ + 15 $ de déplacement, soit 1 visite × 15 $",
     "- Premium : 150 $ + 10 $ de déplacement, soit 1 visite × 10 $",
     "# NIVEX — In-home ironing", "VIP subscription: $400 / cycle (instead of $440)",
-    "For a first try: a session of 2 hours, $110.", "### Can I cancel or reschedule?",
+    "For a first try: a session of 2 hours, $50 the first time ($110 after that).", "### Can I cancel or reschedule?",
     "### Do you come to my neighbourhood?\n\nIn Montreal: Downtown,",
     "No travel fees in Montreal.", "### Subscriptions in Zone B, per cycle", "- VIP: $400 + $60 travel, i.e. 4 visits × $15",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
@@ -1400,7 +1399,7 @@ test("les conditions ne nomment l'offre, pour l'écarter des abonnements, que si
   const abonnements = (s) => fr.legal.terms.sections.find((x) => x.title === "Les abonnements").body
     .map((p) => fill(p, legalValues("fr", s)).map((x) => (typeof x === "string" ? x : "·")).join("")).join(" ");
   assert.match(abonnements(FALLBACK_SETTINGS), /ne s'applique pas aux abonnements/);
-  assert.doesNotMatch(abonnements({ ...FALLBACK_SETTINGS, firstHourFree: false }), /première heure/);
+  assert.doesNotMatch(abonnements({ ...FALLBACK_SETTINGS, firstHourFree: false }), /première séance/);
 });
 
 test("les documents légaux : aucune accolade ne reste, en français comme en anglais", () => {
@@ -1429,11 +1428,11 @@ test("le prix des conditions suit la durée minimale réglée", () => {
   assert.match(prix(FALLBACK_SETTINGS, en, "en"), /2 hours at the least and is billed \$110\./);
 });
 
-test("la section de la première heure offerte disparaît avec l'offre", () => {
+test("la section du prix de la première séance disparaît avec l'offre", () => {
   const sans = { ...FALLBACK_SETTINGS, firstHourFree: false };
   const titres = (doc, s) => legalSections(doc, s).map((x) => x.title);
-  assert.ok(titres(fr.legal.terms, FALLBACK_SETTINGS).includes("La première heure offerte"));
-  assert.ok(!titres(fr.legal.terms, sans).includes("La première heure offerte"));
+  assert.ok(titres(fr.legal.terms, FALLBACK_SETTINGS).includes("Le prix de la première séance"));
+  assert.ok(!titres(fr.legal.terms, sans).includes("Le prix de la première séance"));
   assert.equal(titres(fr.legal.terms, sans).length, fr.legal.terms.sections.length - 1);
   assert.equal(titres(en.legal.terms, sans).length, titres(fr.legal.terms, sans).length, "l'anglais suit le français");
   assert.equal(titres(fr.legal.privacy, sans).length, fr.legal.privacy.sections.length, "la confidentialité n'en dépend pas");

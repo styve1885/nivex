@@ -13,7 +13,7 @@ import { servedAreas } from "@/lib/areas";
 import { RetiredSections } from "@/components/tarifs/RetiredSections";
 import {
   PLANS, UNIT_GARMENTS, UNIT_LINEN, cycleTravel, cycleTravelText, planCents, planFullCents, planPieces,
-  sessionLength, sessionPriceCents, type UnitPrice,
+  fillFirst, sessionLength, type UnitPrice,
 } from "@/lib/pricing";
 
 // Le taux horaire, la durée minimale et les zones se règlent depuis /admin :
@@ -60,9 +60,9 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
   const s = await getSettingsStrict();
   const money = (cents: number) => formatMoney(cents, s.currency, locale);
   const fees = feeTable(s.zonePolicy, locale, money);
-  const trial = t.tarifs.trial
-    .replace("{min}", minutesToText(sessionLength(s), locale))
-    .replace("{price}", money(sessionPriceCents(s)));
+  /* La première séance à son prix ({first}) tant que l'artisan le propose. */
+  const trial = fillFirst((s.firstHourFree ? t.tarifs.trialFirst : t.tarifs.trial)
+    .replace("{min}", minutesToText(sessionLength(s), locale)), s, locale);
   const conditions = [
     t.tarifs.conditions.extraHour.replace("{rate}", money(s.hourlyRate)),
     ...t.tarifs.conditions.items,
@@ -253,12 +253,12 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
         </div>
       </section>
 
-      {/* — e) La première heure offerte, tant que l'artisan la propose — */}
+      {/* — e) Le prix de la première séance, tant que l'artisan le propose — */}
       {s.firstHourFree && (
         <section className="bg-linen-50 px-7 py-16 sm:px-10">
           <p className="mx-auto max-w-4xl border-l-2 border-gold-500 pl-5 text-[0.92rem] font-light leading-[1.8] text-ink-600">
-            <span className="mr-2 text-[10px] uppercase tracking-[0.2em] text-gold-700">{t.pricing.firstFree}</span>
-            {t.pricing.firstFreeConditions}
+            <span className="mr-2 text-[10px] uppercase tracking-[0.2em] text-gold-700">{fillFirst(t.pricing.firstFree, s, locale)}</span>
+            {fillFirst(t.pricing.firstFreeConditions, s, locale)}
           </p>
         </section>
       )}

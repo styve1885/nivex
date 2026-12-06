@@ -6,6 +6,7 @@ import { siteOrigin } from "@/lib/google";
 import { minutesToText, formatMoney } from "@/lib/time";
 import { getDict } from "@/lib/i18n";
 import { servedText } from "@/lib/travel";
+import { firstSessionPriceCents } from "@/lib/pricing";
 
 /**
  * Rendu d'un document légal.
@@ -41,6 +42,8 @@ export function legalValues(locale: "fr" | "en", s: Settings): Record<string, st
     // que dit {min} et que le moteur facture au moins, au taux en vigueur.
     entry: formatMoney(Math.round((s.minMinutes / 60) * s.hourlyRate), s.currency, locale),
     min: minutesToText(s.minMinutes, locale),
+    // Le prix de la première séance d'un nouveau client, depuis les réglages.
+    first: formatMoney(firstSessionPriceCents(s), s.currency, locale),
     // La tranche dont s'allonge une séance au-delà du minimum : le pas des
     // créneaux, celui sur lequel le moteur arrondit la durée et le prix.
     step: minutesToText(s.slotStep, locale),
@@ -53,7 +56,7 @@ export function legalValues(locale: "fr" | "en", s: Settings): Record<string, st
 }
 
 /**
- * Les sections en vigueur. Celle de la première heure offerte disparaît
+ * Les sections en vigueur. Celle du prix de la première séance disparaît
  * quand l'artisan retire l'offre : des conditions qui la promettent encore
  * engageraient la maison sur ce que le tunnel ne donne plus.
  */
