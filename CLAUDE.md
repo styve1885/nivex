@@ -267,6 +267,7 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/partner-pdf.ts` | Le bilan mensuel d'un partenaire, en PDF, au style des factures |
 | `lib/pickup-shared.ts` | La collecte, sans dépendance : produits et prix par défaut, zones, créneaux, date de livraison (`deliveryFor`), montant (`quotePickup`), statuts |
 | `lib/pickups.ts` | La collecte en base : réglages, commandes, créneaux libres, gestes de l'artisan, photos, messages, facture, rappel de la veille |
+| `lib/pickup-plans.ts` | Les abonnements collecte : souscription, passages posés quatre semaines d'avance, livraison au passage suivant, annulation, fin, paiement du mois, rappel |
 | `lib/i18n/pickup.ts` | Les textes de `/collecte` et de son formulaire, hors des dictionnaires |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
@@ -275,7 +276,7 @@ Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`, `nivex_invoices`,
 `nivex_invoice_counters`, `nivex_invoice_settings`, `nivex_partners`,
 `nivex_partner_clients`, `nivex_pickups`, `nivex_pickup_photos`,
-`nivex_pickup_settings`. Le schéma se pose tout
+`nivex_pickup_settings`, `nivex_pickup_subscriptions`, `nivex_contacts`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -721,7 +722,9 @@ dans `lib/i18n/retired.ts` (`heroHome`).
   section dans `/llms.txt`.
 - **Les réglages** (`nivex_pickup_settings`, onglet Collectes, Réglages) :
   produits (prix, supplément de lavage, linge plat jamais sur cintre, actif ;
-  l'artisan en ajoute), cintre sous housse (1 $, 10 pièces au plus), frais
+  l'artisan en ajoute ; depuis le 7 décembre 2026, chemise 4 $ et lavage
+  2,50 $ la pièce, la parure de draps à 3 $, migration unique
+  `collecte-prix-2026-12`, seulement là où valaient encore 5 $ et 1,50 $), cintre sous housse (1 $, 10 pièces au plus), frais
   zone A 8 $, zone B 20 $, **offerts dès 100 $** de commande, aucune taxe,
   zones par débuts de code postal (le plus long l'emporte : la Rive-Sud et le
   centre de l'île en A, le reste de l'île en B, Laval dehors ; c'est une
@@ -767,6 +770,50 @@ dans `lib/i18n/retired.ts` (`heroHome`).
   livraison ; la commande est anonymisée trois ans après, comme un
   rendez-vous. Les conditions et la politique de confidentialité le disent
   (6 décembre 2026).
+
+**Les abonnements collecte** (7 décembre 2026, demande de l'artisan,
+`lib/pickup-plans.ts`). Quatre formules, dans les réglages de la collecte
+(`plans`, onglet Collectes, Réglages ; une config enregistrée sans elles
+prend celles du code) : Collecte 10 (5 chemises toutes les deux semaines,
+50 $ par mois), Collecte 20 (5 chaque semaine, 100 $), Collecte 40 (10
+chaque semaine, 175 $), Collecte Maison (10 chemises et 1 parure chaque
+semaine, 260 $). Un mois compte **quatre semaines** (`PLAN_CYCLE_WEEKS`) ;
+un passage annulé ne compte pas et le mois se prolonge (`passageRanks`).
+Frais : compris en zone A, 10 $ par passage en zone B (`planFeeBCents`).
+Options : pantalon au lieu d'une chemise +2 $, lavage 2,50 $ la pièce (3 $
+la parure), cintre 1 $ la pièce. Le montant du mois (`quotePlan`) et les
+prix sont figés à la souscription (`plan` jsonb). Le mois se règle au
+premier passage ; « Paiement reçu » par mois (`paid_cycles`).
+- **Le tunnel** : `/fr/collecte/abonnement` (`?formule=collecte-40`), en
+  rendu à la visite, hors du plan du site. Formule, options, adresse,
+  créneau du premier passage (`/api/pickups/plans/slots` : chaque passage
+  des quatre premières semaines doit être libre), coordonnées, code
+  partenaire. `/api/pickups/plans` : pot de miel, 2 par courriel et par
+  jour, un abonnement actif par téléphone, 6 par jour pour le site. Les
+  formules paraissent sur `/collecte` (`#abonnements-collecte`) et sous le
+  tunnel `/abonnement` (`PickupPlanCards`).
+- **Les passages** sont des commandes de `nivex_pickups` (`subscription_id`,
+  `seq`, montant 0, sans facture automatique), au même jour et au même
+  créneau. Posés quatre semaines d'avance (`AHEAD_DAYS`), complétés par la
+  tâche du matin (`runPickupPlansDaily`) ; un index unique
+  (`subscription_id`, `seq`) empêche un double passage. Chaque passage
+  rapporte les vêtements du précédent : sa livraison est le passage actif
+  suivant (`relinkDeliveries`), et le premier ne fait que ramasser. Ils
+  bloquent l'horaire comme une collecte ; un passage posé par la tâche sur
+  un autre rendez-vous avertit l'artisan. Un événement « Passage · … » à
+  l'agenda, « Disponible ».
+- **Les messages**, signés « L'équipe NIVEX » : confirmation (courriel et
+  texto) et avis à l'artisan, rappel de la veille (le paiement au premier
+  passage d'un mois non réglé), passage annulé (« Avertir le client »
+  cochée), fin d'abonnement (décochée, `quietNotice` à l'artisan).
+- **L'admin** : sous les abonnés à domicile (onglet Abonnés,
+  `PickupPlansSection`, `/api/admin/pickup-plans`) : formule, jour, mois en
+  cours, passages, « Paiement reçu », Annuler un passage, Mettre fin. Les
+  passages ne paraissent pas dans les commandes de l'onglet Collectes, mais
+  dans la tournée du jour.
+- **Conservation** : un abonnement terminé est anonymisé trois ans après son
+  dernier passage (`purgeExpired`) ; la politique et les conditions le
+  disent.
 
 ## Le tunnel de réservation
 
@@ -1149,6 +1196,24 @@ numéros canadiens seulement, `ADMIN_TEXT_MAX` (600) caractères,
 que le nombre de tranches (`sms_admin_sent`), jamais le numéro ni le texte.
 Le compteur de la zone d'écriture compte comme Twilio (`smsSegments`) : un
 ê, un ô ou un ç fait passer tout le texte en Unicode, 70 signes par texto.
+
+**N'importe quel numéro, et un nom** (7 décembre 2026) : « Nouveau message »
+écrit à tout numéro canadien (le +1 s'ajoute), client ou non ; la
+conversation rejoint la liste, et l'artisan y note un nom (`nivex_contacts`,
+`setContactName`), qui sert aussi aux alertes d'appel (`nameOf`). Les
+réponses arrivent dans la même conversation, lues chez Twilio. Avant chaque
+envoi, le site relit ses réponses : un STOP sans START depuis
+(`hasOptedOut`) bloque l'envoi.
+
+**« Appeler »** (7 décembre 2026), sur chaque conversation et à côté de
+« Nouveau message » (`/api/admin/call`, `startCall`) : Twilio fait d'abord
+sonner le cellulaire de l'artisan (`SMS_OWNER_TO`) sous le numéro de la
+maison ; une voix annonce la personne (`/api/voice/outbound/<onze
+chiffres>`), une touche la fait appeler, sous le 450-367-6231
+(`…/connect`, signature Twilio exigée). Numéros canadiens seulement,
+`ADMIN_CALLS_PER_HOUR` (30) dans l'heure ; le journal ne note que le départ.
+L'historique des appels (date, sens, durée) se lit chez Twilio
+(`Calls.json`) dans la conversation : le site n'en garde rien.
 
 Les **appels** au numéro de la maison arrivent sur `/api/voice/incoming`
 (réglage « A call comes in » du numéro, méthode principale, signature
@@ -1688,6 +1753,13 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   domicile, la tournée du lundi, une annulation, et les textes reçus en
   « nous » (`tools/local/scenario-collectes.mjs`, relais lancé, PDF dans
   `OUT` ; tout s'efface, compteur de factures compris, `KEEP=1` garde tout).
+- **L'abonnement collecte, par le vrai code** : une abonnée test, Collecte 20
+  en zone B avec options ; cinq passages, livraisons chaînées, agenda,
+  messages ; une séance à domicile refusée sur un passage ; un passage
+  annulé (le mois se prolonge), la tâche du matin qui pose le suivant, le
+  rappel avec le paiement, « Paiement reçu », la fin sans avertir
+  (`tools/local/scenario-abonnement-collecte.mjs`, relais lancé ; tout
+  s'efface, `KEEP=1` garde tout).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

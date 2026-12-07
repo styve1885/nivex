@@ -10,6 +10,9 @@ import { SERIES_CYCLES } from "@/lib/brand";
 import { SubscriptionWizard, type SubscriptionConfig } from "@/components/booking/SubscriptionWizard";
 import { PausedNotice } from "@/components/booking/PausedNotice";
 import { LEGAL_UPDATED } from "@/components/LegalDocument";
+import { PickupPlanCards } from "@/components/pickup/PickupPlanCards";
+import { getPickupText } from "@/lib/i18n/pickup";
+import { getPickupConfig } from "@/lib/pickups";
 
 export const dynamic = "force-dynamic";
 
@@ -68,9 +71,20 @@ export default async function SubscribePage({
     legalUpdated: LEGAL_UPDATED,
   };
 
+  /* Les abonnements collecte (7 décembre 2026), sous le parcours : une base
+     muette pour la collecte ne retire que cette section. */
+  const pickup = await getPickupConfig().catch(() => null);
+  const p = getPickupText(locale);
+
   return (
     <div className="bg-linen-100 pt-24">
       <SubscriptionWizard t={t} config={config} />
+      {pickup && (
+        <>
+          <p className="mx-auto mt-16 max-w-5xl px-7 text-[0.97rem] leading-[1.8] text-ink-700 sm:px-10">{p.plans.fromHome}</p>
+          <PickupPlanCards c={pickup} p={p} locale={locale} currency={s.currency} tone="linen-50" />
+        </>
+      )}
     </div>
   );
 }

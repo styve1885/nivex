@@ -1,6 +1,7 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { DEFAULT_ZONE_POLICY, addAreaSectors, describeChanges, mergeZonesAB, type ZonePolicy } from "./travel";
 import { DATACENTER_CITIES, PERSONAL_PATH } from "./attribution";
+import { repricePickup2026 } from "./pickup-shared";
 
 /**
  * Neon (Postgres) via HTTP. Une seule connexion logique par instance
@@ -974,6 +975,71 @@ async function bootstrap() {
       WHEN duplicate_table  THEN NULL;
     END $$`;
   await q`INSERT INTO nivex_pickup_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
+  /* Le nom que l'artisan note pour un numéro qui n'est pas client (onglet
+     Messages, 7 décembre 2026). Seulement le numéro et le nom : les textos et
+     les appels se lisent chez Twilio. */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_contacts (
+        number     text PRIMARY KEY,
+        name       text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  /* Les abonnements collecte (7 décembre 2026, lib/pickup-plans.ts) : une
+     ligne par abonné, la formule et ses prix figés à la souscription ; chaque
+     passage est une commande de `nivex_pickups`, reliée par `subscription_id`. */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_pickup_subscriptions (
+        id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        ref            text        NOT NULL,
+        status         text        NOT NULL DEFAULT 'active',
+        locale         text        NOT NULL DEFAULT 'fr',
+        plan_key       text        NOT NULL,
+        plan           jsonb       NOT NULL,
+        client_name    text        NOT NULL,
+        client_email   text        NOT NULL,
+        client_phone   text        NOT NULL,
+        address        text        NOT NULL,
+        postal_code    text        NOT NULL,
+        zone           text        NOT NULL,
+        dropoff        text        NOT NULL DEFAULT 'door',
+        dropoff_note   text,
+        pants          integer     NOT NULL DEFAULT 0,
+        wash           boolean     NOT NULL DEFAULT false,
+        hanger         boolean     NOT NULL DEFAULT false,
+        perfume        boolean     NOT NULL DEFAULT false,
+        starch         boolean     NOT NULL DEFAULT false,
+        comment        text,
+        partner_code   text,
+        weekday        integer     NOT NULL,
+        window_start   text        NOT NULL,
+        window_end     text        NOT NULL,
+        cycle_cents    integer     NOT NULL,
+        paid_cycles    integer[]   NOT NULL DEFAULT '{}',
+        ended_at       timestamptz,
+        created_at     timestamptz NOT NULL DEFAULT now(),
+        updated_at     timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`ALTER TABLE nivex_pickups ADD COLUMN IF NOT EXISTS subscription_id uuid`;
+  await q`ALTER TABLE nivex_pickups ADD COLUMN IF NOT EXISTS seq integer`;
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_pickups_passage_uq ON nivex_pickups (subscription_id, seq)
+        WHERE subscription_id IS NOT NULL;
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
   /* La facture d'une collecte : une seule en cours par commande. */
   await q`ALTER TABLE nivex_invoices ADD COLUMN IF NOT EXISTS pickup_id uuid`;
   await q`
@@ -1078,6 +1144,31 @@ async function bootstrap() {
         FROM jsonb_array_elements_text(${JSON.stringify(changes)}::jsonb) WITH ORDINALITY
         WHERE EXISTS (SELECT 1 FROM done)
         ORDER BY ordinality`;
+    }
+  }
+
+  /* Le 7 décembre 2026, les prix de la collecte : la chemise à 4 $, le
+     lavage à 2,50 $ par pièce (`repricePickup2026`). Seulement là où les
+     réglages enregistrés valent encore l'ancien prix, et seulement s'ils sont
+     encore ceux qu'on vient de lire. Sans réglage enregistré, les défauts du
+     code portent déjà les nouveaux prix : la migration s'inscrit seule. */
+  const pickupPriceDone = (await q`SELECT 1 FROM nivex_migrations WHERE name = 'collecte-prix-2026-12'`).length > 0;
+  if (!pickupPriceDone) {
+    const row = (await q`SELECT config FROM nivex_pickup_settings WHERE id = 1`)[0] as { config?: unknown } | undefined;
+    const before = row?.config ?? null;
+    const after = repricePickup2026(before);
+    if (!after) {
+      await q`INSERT INTO nivex_migrations (name) VALUES ('collecte-prix-2026-12') ON CONFLICT (name) DO NOTHING`;
+    } else {
+      await q`
+        WITH upd AS (
+          UPDATE nivex_pickup_settings SET config = ${JSON.stringify(after)}::jsonb, updated_at = now()
+          WHERE id = 1 AND config = ${JSON.stringify(before)}::jsonb
+            AND NOT EXISTS (SELECT 1 FROM nivex_migrations WHERE name = 'collecte-prix-2026-12')
+          RETURNING 1
+        )
+        INSERT INTO nivex_migrations (name) SELECT 'collecte-prix-2026-12' FROM upd
+        ON CONFLICT (name) DO NOTHING`;
     }
   }
 

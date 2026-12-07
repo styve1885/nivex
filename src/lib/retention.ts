@@ -64,7 +64,7 @@ type Row = Record<string, unknown>;
 /** Ce que la purge a fait, pour le journal. */
 export type Purged = {
   events: number; messages: number; visits: number; subscriptions: number; bookings: number; invoices: number; partnerClients: number;
-  pickups: number; pickupPhotos: number;
+  pickups: number; pickupPhotos: number; pickupSubscriptions: number;
 };
 
 export async function purgeExpired(): Promise<Purged> {
@@ -81,6 +81,10 @@ export async function purgeExpired(): Promise<Purged> {
     WITH d AS (
       DELETE FROM nivex_messages WHERE created_at < now() - make_interval(years => ${MESSAGES_RETENTION_YEARS}) RETURNING 1
     ) SELECT count(*)::int AS n FROM d`);
+
+  /* Les noms notés dans l'onglet Messages pour des numéros qui ne sont pas
+     clients : deux ans sans y toucher, comme les messages. */
+  await q`DELETE FROM nivex_contacts WHERE updated_at < now() - make_interval(years => ${MESSAGES_RETENTION_YEARS})`;
 
   /* Le journal des visites s'efface aussi au passage d'une visite sur
      cinquante ; ici, il tient ses douze mois même quand personne ne vient. */
@@ -156,6 +160,24 @@ export async function purgeExpired(): Promise<Purged> {
       WHERE x.id = r.id`;
   }
 
+  /* Un abonnement collecte (7 décembre 2026) : comme ses passages, trois ans
+     après le dernier, ou après sa fin s'il n'en a eu aucun. */
+  const pickupSubs = (await q`
+    SELECT s.id, s.client_email FROM nivex_pickup_subscriptions s
+    WHERE s.client_email NOT LIKE ${`${ERASED}%`} AND s.status = 'ended'
+      AND coalesce((SELECT max(greatest(p.delivery_end, p.pickup_end)) FROM nivex_pickups p WHERE p.subscription_id = s.id), s.ended_at)
+        < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS})
+    LIMIT 2000`.catch(() => [])) as Row[];
+  if (pickupSubs.length > 0) {
+    const list = pickupSubs.map((r) => ({ id: r.id as string, erased: erasedEmail(String(r.client_email)) }));
+    await q`
+      UPDATE nivex_pickup_subscriptions x SET
+        client_name = ${ERASED_NAME}, client_email = r.erased, client_phone = '',
+        address = '', dropoff_note = NULL, comment = NULL
+      FROM jsonb_to_recordset(${JSON.stringify(list)}::jsonb) AS r(id uuid, erased text)
+      WHERE x.id = r.id`;
+  }
+
   /* Les factures : une facture de 2026 se garde jusqu'au 31 décembre 2032. */
   const invoices = count(await q`
     WITH d AS (
@@ -188,7 +210,7 @@ export async function purgeExpired(): Promise<Purged> {
 
   return {
     events, messages, visits, subscriptions: subs.length, bookings: rows.length, invoices, partnerClients: links.length,
-    pickups: pickupRows.length, pickupPhotos,
+    pickups: pickupRows.length, pickupPhotos, pickupSubscriptions: pickupSubs.length,
   };
 }
 

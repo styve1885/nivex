@@ -288,6 +288,23 @@ export const SMS = {
     ? `NIVEX - Your pickup on ${when} is cancelled. Nothing will be charged.`
     : `NIVEX - Votre collecte du ${when} est annulée. Aucun montant ne vous sera facturé.`) + sign(l),
 
+  /* Les abonnements collecte (7 décembre 2026). */
+  pickupPlanConfirmed: (l: Locale, plan: string, when: string) => (l === "en"
+    ? `NIVEX - Thank you, your ${plan} subscription is confirmed. First pickup on ${when}.`
+    : `NIVEX - Merci, votre abonnement ${plan} est confirmé. Premier passage le ${when}.`) + STOP_LINE[l] + sign(l),
+
+  pickupPlanReminder: (l: Locale, span: string, today: boolean, first: boolean) => (l === "en"
+    ? `NIVEX - Reminder: we come by ${today ? "today" : "tomorrow"}, ${span}${first ? " to pick up your clothes" : ", with last time's clothes"}.`
+    : `NIVEX - Rappel : nous passons ${today ? "aujourd'hui" : "demain"}, ${span}${first ? ", récupérer vos vêtements" : ", avec vos vêtements de la dernière fois"}.`) + sign(l),
+
+  pickupPlanCancelled: (l: Locale, when: string) => (l === "en"
+    ? `NIVEX - The pickup on ${when} is cancelled. Your month is extended accordingly.`
+    : `NIVEX - Le passage du ${when} est annulé. Votre mois se prolonge d'autant.`) + sign(l),
+
+  pickupPlanEnded: (l: Locale, plan: string) => (l === "en"
+    ? `NIVEX - Your ${plan} subscription is ending. Upcoming pickups are cancelled.`
+    : `NIVEX - Votre abonnement ${plan} prend fin. Les passages à venir sont annulés.`) + sign(l),
+
   /** Pour l'artisan. Sans tiret cadratin, et ramenés à l'alphabet des
       textos (`toGsm7`) : un seul caractère hors de cet alphabet — le û
       d'« août », le ç de François — ferait passer tout le message en
@@ -302,6 +319,8 @@ export const SMS = {
     moved: (name: string, from: string, to: string) => toGsm7(`NIVEX : ${name} a déplacé sa visite du ${from} au ${to}.`),
     newPickup: (name: string, when: string, postal: string, pieces: number, wash: boolean) =>
       toGsm7(`NIVEX : nouvelle collecte, ${name}, ${when}, ${postal}, environ ${pieces} pièce${pieces > 1 ? "s" : ""}${wash ? ", avec lavage" : ""}.`),
+    newPickupPlan: (name: string, plan: string, when: string, postal: string) =>
+      toGsm7(`NIVEX : nouvel abonnement ${plan}, ${name}, premier passage le ${when}, ${postal}.`),
   },
 };
 

@@ -9,6 +9,7 @@ import { CLIENT_EMAIL_KIND, LEGACY_EMAIL, notifyHint } from "./client-email";
 import { InvoiceAction, PiecesFields, SavedAutoSwitch, invoiceError, invoicePost, piecesFromDraft, type PiecesDraft } from "./invoices";
 import type { AdminInvoices, AdminPartners } from "./types";
 import { PartnerLine } from "./PartnersPanel";
+import { PickupPlansSection } from "./PickupPlansSection";
 
 type Client = { name: string; email: string; phone: string; address: string; city: string; postalCode: string; locale: "fr" | "en" };
 type Conflict = { startsAt: string; reason: string };
@@ -175,6 +176,8 @@ export function SubscribersPanel({ timezone, plans, invoices, partners }: {
       <ul className="mt-8 space-y-3">
         {subs.map((s) => <SubscriptionCard key={s.id} s={s} when={when} onChange={reload} invoices={invoices} partners={partners} />)}
       </ul>
+
+      <PickupPlansSection timezone={timezone} />
     </div>
   );
 }

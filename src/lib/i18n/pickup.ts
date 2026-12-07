@@ -34,6 +34,19 @@ export type PickupFormText = {
   };
 };
 
+/** Les libellés propres au formulaire d'abonnement collecte ; les autres viennent de `PickupFormText`. */
+export type PlanFormText = {
+  stepPlan: string;
+  pants: string; pantsHelp: string;
+  washPlanHelp: string; hangerPlanHelp: string;
+  stepDay: string; dayHelp: string; nextPassages: string;
+  estimate: string; estimateEmpty: string; total: string; payNote: string; firstNote: string;
+  accept: string; terms: string;
+  submit: string;
+  doneTitle: string; doneBody: string;
+  errors: { plan: string; slot: string; generic: string };
+};
+
 export type PickupText = {
   eyebrow: string;
   title: string;
@@ -54,6 +67,23 @@ export type PickupText = {
   conditions: { title: string; items: string[] };
   closing: { title: string; home: string };
   form: PickupFormText;
+  /** Les abonnements collecte (7 décembre 2026). Les chiffres viennent des réglages. */
+  plans: {
+    eyebrow: string; title: string; lede: string;
+    perMonth: string; shirtsMonth: string; sheetsMonth: string; perPassage: string; sheetsPassage: string;
+    weekly: string; biweekly: string; choose: string;
+    rulesTitle: string;
+    /** {feeA}, {feeB} : les frais par passage ; « comprises » quand ils sont nuls. */
+    fees: string; feesIncluded: string; feeZone: string;
+    first: string;
+    /** {pants}, {wash}, {sheetWash}, {hanger}. */
+    options: string;
+    month: string; pay: string;
+    /** Sur la page des abonnements à domicile. */
+    fromHome: string;
+    cta: string;
+    form: PlanFormText;
+  };
 };
 
 const fr: PickupText = {
@@ -112,6 +142,7 @@ const fr: PickupText = {
       "Vos vêtements sont pliés sur carton\u00a0: une petite marque au pli est normale et disparaît une fois la pièce suspendue.",
       "Le montant final est calculé sur les pièces réellement reçues, et se règle à la livraison, par Interac ou en argent comptant.",
       "Des vêtements qui ne peuvent pas être livrés 30\u00a0jours après la date prévue sont gardés à vos frais, après un avis.",
+      "Abonnements collecte\u00a0: un mois compte quatre semaines et se règle à son premier passage. Un passage annulé ne compte pas, et le mois se prolonge d'autant. Pour déplacer ou annuler un passage, ou mettre fin à l'abonnement, écrivez-nous ou appelez-nous au plus tard la veille.",
     ],
   },
   closing: {
@@ -166,6 +197,45 @@ const fr: PickupText = {
       rate: "Trop de demandes en peu de temps. Appelez-nous, s'il vous plaît.",
       paused: "Les réservations en ligne sont en pause. Appelez-nous, s'il vous plaît.",
       generic: "La réservation n'est pas passée. Réessayez, ou appelez-nous.",
+    },
+  },
+  plans: {
+    eyebrow: "Abonnements collecte",
+    title: "Vos chemises, chaque semaine, sans y penser.",
+    lede: "Une formule, un jour, un créneau. Nous passons à la même heure, nous vous rapportons les vêtements de la fois précédente et prenons les nouveaux.",
+    perMonth: "par mois",
+    shirtsMonth: "{n}\u00a0chemises par mois", sheetsMonth: "et {n}\u00a0parures de draps",
+    perPassage: "{n}\u00a0chemises par passage", sheetsPassage: "et {n}\u00a0parure de draps",
+    weekly: "Un passage par semaine", biweekly: "Un passage toutes les deux semaines",
+    choose: "Choisir cette formule",
+    rulesTitle: "Comment ça marche",
+    fees: "Collecte et livraison {feeA} en zone\u00a0A\u00a0; {feeB} par passage en zone\u00a0B.",
+    feesIncluded: "comprises", feeZone: "{fee} par passage",
+    first: "Le premier passage ne fait que ramasser. À chaque passage suivant, nous rapportons les vêtements de la fois précédente et prenons les nouveaux.",
+    options: "Options\u00a0: un pantalon au lieu d'une chemise, {pants} de plus\u00a0; lavage, {wash} par pièce ({sheetWash} par parure)\u00a0; sur cintre, sous housse, {hanger} par pièce.",
+    month: "Un mois compte quatre semaines. Un passage annulé ne compte pas\u00a0: le mois se prolonge d'autant.",
+    pay: "Le mois se règle au premier passage, par Interac ou en argent comptant. Aucune taxe ne s'ajoute.",
+    fromHome: "Vous préférez que nous ramassions vos chemises\u202f? Nos abonnements collecte passent chaque semaine, le même jour, à la même heure.",
+    cta: "S'abonner à la collecte",
+    form: {
+      stepPlan: "Votre formule",
+      pants: "Pantalons au lieu de chemises, par passage", pantsHelp: "{price} de plus par pantalon.",
+      washPlanHelp: "{wash} par pièce, {sheetWash} par parure.", hangerPlanHelp: "{price} par pièce, {max} pièces au plus par passage.",
+      stepDay: "Le jour et le créneau de vos passages",
+      dayHelp: "Choisissez votre premier passage\u00a0: les suivants tombent le même jour, au même créneau.",
+      nextPassages: "Passages suivants",
+      estimate: "Chaque mois", estimateEmpty: "Choisissez une formule pour voir le montant.",
+      total: "Total du mois", payNote: "Le mois se règle au premier passage, par Interac ou en argent comptant.",
+      firstNote: "Le premier passage ne fait que ramasser.",
+      accept: "J'accepte les {terms}.", terms: "conditions de la collecte",
+      submit: "Confirmer l'abonnement",
+      doneTitle: "C'est confirmé.",
+      doneBody: "Merci, votre abonnement {plan} est confirmé. Premier passage le {first}, puis {rhythm}. Un courriel de confirmation vous attend.",
+      errors: {
+        plan: "Choisissez une formule.",
+        slot: "Choisissez le jour et le créneau de votre premier passage.",
+        generic: "L'abonnement n'est pas passé. Réessayez, ou appelez-nous.",
+      },
     },
   },
 };
@@ -226,6 +296,7 @@ const en: PickupText = {
       "Your clothes are folded on card: a light mark at the fold is normal and disappears once the piece is hung.",
       "The final amount is based on the pieces actually received, and is paid on delivery, by Interac or in cash.",
       "Clothes that cannot be delivered 30 days after the planned date are kept at your expense, after notice.",
+      "Pickup subscriptions: a month counts four weeks and is paid at its first pickup. A cancelled pickup does not count, and the month is extended accordingly. To move or cancel a pickup, or end the subscription, write to us or call us by the day before at the latest.",
     ],
   },
   closing: {
@@ -280,6 +351,45 @@ const en: PickupText = {
       rate: "Too many requests in a short time. Please call us.",
       paused: "Online booking is paused. Please call us.",
       generic: "The booking did not go through. Try again, or call us.",
+    },
+  },
+  plans: {
+    eyebrow: "Pickup subscriptions",
+    title: "Your shirts, every week, without a thought.",
+    lede: "One plan, one day, one time. We come by at the same time, bring back last time's clothes and take the new ones.",
+    perMonth: "per month",
+    shirtsMonth: "{n} shirts per month", sheetsMonth: "and {n} sheet sets",
+    perPassage: "{n} shirts per pickup", sheetsPassage: "and {n} sheet set",
+    weekly: "One pickup a week", biweekly: "One pickup every two weeks",
+    choose: "Choose this plan",
+    rulesTitle: "How it works",
+    fees: "Pickup and delivery {feeA} in zone A; {feeB} per pickup in zone B.",
+    feesIncluded: "included", feeZone: "{fee} per pickup",
+    first: "The first pickup only picks up. At each following pickup, we bring back last time's clothes and take the new ones.",
+    options: "Options: trousers instead of a shirt, {pants} extra; washing, {wash} per piece ({sheetWash} per sheet set); on hanger, under cover, {hanger} per piece.",
+    month: "A month counts four weeks. A cancelled pickup does not count: the month is extended accordingly.",
+    pay: "Each month is paid at its first pickup, by Interac or in cash. No tax is added.",
+    fromHome: "Would you rather we pick up your shirts? Our pickup subscriptions come by every week, on the same day, at the same time.",
+    cta: "Subscribe to pickup",
+    form: {
+      stepPlan: "Your plan",
+      pants: "Trousers instead of shirts, per pickup", pantsHelp: "{price} extra per pair of trousers.",
+      washPlanHelp: "{wash} per piece, {sheetWash} per sheet set.", hangerPlanHelp: "{price} per piece, up to {max} pieces per pickup.",
+      stepDay: "The day and time of your pickups",
+      dayHelp: "Choose your first pickup: the following ones fall on the same day, at the same time.",
+      nextPassages: "Following pickups",
+      estimate: "Each month", estimateEmpty: "Choose a plan to see the amount.",
+      total: "Monthly total", payNote: "Each month is paid at its first pickup, by Interac or in cash.",
+      firstNote: "The first pickup only picks up.",
+      accept: "I accept the {terms}.", terms: "pickup terms",
+      submit: "Confirm the subscription",
+      doneTitle: "It's confirmed.",
+      doneBody: "Thank you, your {plan} subscription is confirmed. First pickup on {first}, then {rhythm}. A confirmation email is on its way.",
+      errors: {
+        plan: "Choose a plan.",
+        slot: "Choose the day and time of your first pickup.",
+        generic: "The subscription did not go through. Try again, or call us.",
+      },
     },
   },
 };

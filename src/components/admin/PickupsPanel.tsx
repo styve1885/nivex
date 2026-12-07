@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DROPOFFS, DROPOFF_LABELS, PICKUP_STATUS_LABELS, WEEKDAYS_FR, cleanPrefix, pickupConfigProblems,
   quotePickup, slotText,
-  type Dropoff, type PickupConfig, type PickupCounts, type PickupProduct, type PickupSlot, type PickupStatus,
+  type Dropoff, type PickupConfig, type PickupCounts, type PickupPlan, type PickupProduct, type PickupSlot, type PickupStatus,
   type PickupWindow, type PickupZone,
 } from "@/lib/pickup-shared";
 import { dateKey, formatMoney, toWall } from "@/lib/time";
@@ -38,6 +38,8 @@ type Pickup = {
   pickedAt: string | null; readyAt: string | null; deliveredAt: string | null; paidAt: string | null;
   paymentMethod: string | null; cancelledAt: string | null; clientEmailedAt: string | null; clientEmailKind: string | null;
   createdAt: string; photos: number;
+  /** Un passage d'abonnement collecte : il se gère dans l'onglet Abonnés, et se règle au mois. */
+  subscriptionId: string | null; seq: number | null;
 };
 type Data = { config: PickupConfig; pickups: Pickup[]; timezone: string; currency: string; photoMax: number; photoBytes: number };
 
@@ -159,9 +161,10 @@ export function PickupsPanel({ invoices }: { invoices: AdminInvoices }) {
 
 function Orders({ data, invoices, reload }: { data: Data; invoices: AdminInvoices; reload: () => void }) {
   const [showDone, setShowDone] = useState(false);
-  const open = data.pickups.filter((p) => p.status !== "paid" && p.status !== "cancelled")
+  const orders = data.pickups.filter((p) => !p.subscriptionId);
+  const open = orders.filter((p) => p.status !== "paid" && p.status !== "cancelled")
     .sort((a, b) => a.pickupStart.localeCompare(b.pickupStart));
-  const done = data.pickups.filter((p) => p.status === "paid" || p.status === "cancelled");
+  const done = orders.filter((p) => p.status === "paid" || p.status === "cancelled");
   const byPickup = useMemo(() => {
     const m: Record<string, AdminInvoices["list"][number]> = {};
     for (const i of invoices.list) if (i.pickupId && i.status !== "cancelled") m[i.pickupId] = i;
@@ -171,6 +174,7 @@ function Orders({ data, invoices, reload }: { data: Data; invoices: AdminInvoice
     <div className="space-y-4">
       <p className="text-[0.85rem] text-ink-500">
         {open.length === 0 ? "Aucune collecte en cours." : `${open.length} collecte${open.length > 1 ? "s" : ""} en cours.`}
+        {" "}Les passages des abonnements collecte se gèrent dans l&apos;onglet Abonnés ; ils paraissent aussi dans la tournée du jour.
       </p>
       {open.map((p) => <Order key={p.id} p={p} data={data} invoice={byPickup[p.id]} reload={reload} />)}
       {done.length > 0 && (
@@ -647,7 +651,9 @@ function RoundStop({ n, s, tz, currency, reload }: { n: number; s: Stop; tz: str
   const q = quoteOf(p);
   const amount = p.totalCents ?? q.totalCents;
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.address}, ${p.postalCode}`)}`;
-  const to: PickupStatus | null = s.kind === "pickup" ? "picked" : p.status === "ready" ? "delivered" : null;
+  /* Un passage d'abonné se livre au passage suivant, sans passer par « Prête ». */
+  const to: PickupStatus | null = s.kind === "pickup" ? "picked"
+    : p.status === "ready" || (p.subscriptionId && p.status !== "booked") ? "delivered" : null;
 
   async function mark() {
     if (!to) return;
@@ -673,7 +679,7 @@ function RoundStop({ n, s, tz, currency, reload }: { n: number; s: Stop; tz: str
       </p>
       <p className="mt-1 text-[0.9rem] text-ink-600">
         {q.pieces} pièce{q.pieces > 1 ? "s" : ""}{p.wash ? " · lavage" : ""}{p.hanger ? " · cintre" : ""}
-        {s.kind === "delivery" ? ` · à encaisser : ${money(amount, currency)}` : ""}
+        {p.subscriptionId ? ` · abonnement collecte, passage ${p.seq ?? ""}` : s.kind === "delivery" ? ` · à encaisser : ${money(amount, currency)}` : ""}
         {p.slipNo ? ` · bordereau ${p.slipNo}` : ""}
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
@@ -685,7 +691,7 @@ function RoundStop({ n, s, tz, currency, reload }: { n: number; s: Stop; tz: str
           </button>
         )}
       </div>
-      {s.kind === "delivery" && p.status !== "ready" && (
+      {s.kind === "delivery" && p.status !== "ready" && !p.subscriptionId && (
         <p className="mt-2 text-[0.8rem] text-ink-500">Pas encore prête : passez-la à « Prête » dans Commandes avant de livrer.</p>
       )}
       {msg && <p role="status" className="mt-2 text-[0.85rem] text-gold-700">{msg}</p>}
@@ -723,6 +729,14 @@ function SettingsEditor({ config, onSaved }: { config: PickupConfig; onSaved: ()
     hangerMax: String(config.hangerMax), washDays: String(config.washDays), readyHours: String(config.readyHours),
     noticeHours: String(config.noticeHours), horizonDays: String(config.horizonDays),
   });
+  type PlanRow = { key: string; fr: string; en: string; shirts: string; sheets: string; everyWeeks: 1 | 2; month: string; active: boolean };
+  const [plans, setPlans] = useState<PlanRow[]>(() => config.plans.map((p) => ({
+    key: p.key, fr: p.fr, en: p.en, shirts: String(p.shirts), sheets: String(p.sheets), everyWeeks: p.everyWeeks, month: dollarsText(p.monthCents), active: p.active,
+  })));
+  const [planMoney, setPlanMoney] = useState({
+    feeA: dollarsText(config.planFeeACents), feeB: dollarsText(config.planFeeBCents), pants: dollarsText(config.planPantsCents),
+    wash: dollarsText(config.planWashCents), sheetWash: dollarsText(config.planSheetWashCents),
+  });
   const [zoneA, setZoneA] = useState(config.zoneA.join(", "));
   const [zoneB, setZoneB] = useState(config.zoneB.join(", "));
   const [pickupW, setPickupW] = useState(() => [0, 1, 2, 3, 4, 5, 6].map((d) => windowsText(config.pickupWindows, d)));
@@ -750,6 +764,16 @@ function SettingsEditor({ config, onSaved }: { config: PickupConfig; onSaved: ()
     const prefixes = (t: string) => t.split(/[,\s]+/).filter(Boolean);
     const badPrefix = [...prefixes(zoneA), ...prefixes(zoneB)].find((x) => !cleanPrefix(x));
     if (badPrefix) return `« ${badPrefix} » n'est pas un début de code postal (ex. J4K, H2, H3A).`;
+    const planList: PickupPlan[] = [];
+    for (const r of plans) {
+      const month = parseDollars(r.month), shirts = Number(r.shirts), sheets = Number(r.sheets);
+      if (!r.fr.trim()) return "Chaque formule a un nom en français.";
+      if (month === null) return `${r.fr} : le prix par mois ne se lit pas.`;
+      if (!Number.isInteger(shirts) || !Number.isInteger(sheets) || shirts < 0 || sheets < 0 || shirts + sheets === 0) return `${r.fr} : les pièces par passage ne se lisent pas.`;
+      planList.push({ key: r.key, fr: r.fr.trim(), en: r.en.trim() || r.fr.trim(), shirts, sheets, everyWeeks: r.everyWeeks, monthCents: month, active: r.active });
+    }
+    const pc = Object.fromEntries(Object.entries(planMoney).map(([k, v]) => [k, parseDollars(v)]));
+    if (Object.values(pc).some((v) => v === null)) return "Abonnements : un montant ne se lit pas.";
     const pw = parseWindows(pickupW), dw = parseWindows(deliveryW);
     if (typeof pw === "string") return `Collecte, ${pw}`;
     if (typeof dw === "string") return `Livraison, ${dw}`;
@@ -758,6 +782,8 @@ function SettingsEditor({ config, onSaved }: { config: PickupConfig; onSaved: ()
       zoneA: prefixes(zoneA).map((x) => cleanPrefix(x)!), zoneB: prefixes(zoneB).map((x) => cleanPrefix(x)!),
       pickupWindows: pw, deliveryWindows: dw,
       washDays: n.washDays, readyHours: n.readyHours, noticeHours: n.noticeHours, horizonDays: Math.max(1, n.horizonDays),
+      plans: planList, planFeeACents: pc.feeA!, planFeeBCents: pc.feeB!, planPantsCents: pc.pants!,
+      planWashCents: pc.wash!, planSheetWashCents: pc.sheetWash!,
     };
     const problems = pickupConfigProblems(c);
     return problems.length ? problems.join(" ") : c;
@@ -821,6 +847,52 @@ function SettingsEditor({ config, onSaved }: { config: PickupConfig; onSaved: ()
         <Labeled label="Frais zone A ($)"><input className={field} inputMode="decimal" value={money_.feeA} onChange={(e) => setMoney((o) => ({ ...o, feeA: e.target.value }))} /></Labeled>
         <Labeled label="Frais zone B ($)"><input className={field} inputMode="decimal" value={money_.feeB} onChange={(e) => setMoney((o) => ({ ...o, feeB: e.target.value }))} /></Labeled>
         <Labeled label="Gratuites dès ($ de commande)"><input className={field} inputMode="decimal" value={money_.free} onChange={(e) => setMoney((o) => ({ ...o, free: e.target.value }))} /></Labeled>
+      </section>
+
+      <section>
+        <h3 className="font-display text-2xl text-ink-800">Abonnements collecte</h3>
+        <p className="mt-1 text-[0.82rem] text-ink-500">
+          Un mois compte quatre semaines. Les prix valent pour les nouveaux abonnés ; un abonné garde ceux du jour où il s&apos;est abonné. Une formule retirée du site se décoche « Active ».
+        </p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[46rem] border-collapse text-left text-[0.85rem]">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-[0.16em] text-gold-600">
+                <th className="py-2 pr-2 font-normal">Nom</th><th className="py-2 pr-2 font-normal">En anglais</th>
+                <th className="py-2 pr-2 font-normal">Chemises / passage</th><th className="py-2 pr-2 font-normal">Parures / passage</th>
+                <th className="py-2 pr-2 font-normal">Passage</th><th className="py-2 pr-2 font-normal">Prix / mois ($)</th><th className="py-2 pr-2 font-normal">Active</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map((r, i) => {
+                const set = (o: Partial<PlanRow>) => setPlans((x) => x.map((y, j) => (j === i ? { ...y, ...o } : y)));
+                return (
+                  <tr key={r.key} className="border-t border-gold-300/40">
+                    <td className="py-1.5 pr-2"><input className={`${cell} w-full`} value={r.fr} onChange={(e) => set({ fr: e.target.value })} /></td>
+                    <td className="py-1.5 pr-2"><input className={`${cell} w-full`} value={r.en} onChange={(e) => set({ en: e.target.value })} /></td>
+                    <td className="py-1.5 pr-2"><input className={`${cell} w-16`} inputMode="numeric" value={r.shirts} onChange={(e) => set({ shirts: e.target.value })} /></td>
+                    <td className="py-1.5 pr-2"><input className={`${cell} w-16`} inputMode="numeric" value={r.sheets} onChange={(e) => set({ sheets: e.target.value })} /></td>
+                    <td className="py-1.5 pr-2">
+                      <select className={cell} value={r.everyWeeks} onChange={(e) => set({ everyWeeks: e.target.value === "2" ? 2 : 1 })}>
+                        <option value={1}>Chaque semaine</option><option value={2}>Aux deux semaines</option>
+                      </select>
+                    </td>
+                    <td className="py-1.5 pr-2"><input className={`${cell} w-24`} inputMode="decimal" value={r.month} onChange={(e) => set({ month: e.target.value })} /></td>
+                    <td className="py-1.5 pr-2 text-center"><input type="checkbox" checked={r.active} onChange={(e) => set({ active: e.target.checked })} aria-label="Active" /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+          <Labeled label="Frais par passage, zone A ($)"><input className={field} inputMode="decimal" value={planMoney.feeA} onChange={(e) => setPlanMoney((o) => ({ ...o, feeA: e.target.value }))} /></Labeled>
+          <Labeled label="Frais par passage, zone B ($)"><input className={field} inputMode="decimal" value={planMoney.feeB} onChange={(e) => setPlanMoney((o) => ({ ...o, feeB: e.target.value }))} /></Labeled>
+          <Labeled label="Pantalon au lieu d'une chemise (+ $)"><input className={field} inputMode="decimal" value={planMoney.pants} onChange={(e) => setPlanMoney((o) => ({ ...o, pants: e.target.value }))} /></Labeled>
+          <Labeled label="Lavage, par pièce (+ $)"><input className={field} inputMode="decimal" value={planMoney.wash} onChange={(e) => setPlanMoney((o) => ({ ...o, wash: e.target.value }))} /></Labeled>
+          <Labeled label="Lavage, par parure (+ $)"><input className={field} inputMode="decimal" value={planMoney.sheetWash} onChange={(e) => setPlanMoney((o) => ({ ...o, sheetWash: e.target.value }))} /></Labeled>
+        </div>
+        <p className="mt-2 text-[0.78rem] text-ink-500">Le cintre sous housse suit le prix par pièce ci-dessus, avec le même plafond par passage.</p>
       </section>
 
       <section className="grid gap-5 lg:grid-cols-2">

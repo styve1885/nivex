@@ -29,11 +29,14 @@
  * non plus : son titre est celui de l'artisan, « … | NIVEX », et sa
  * description reprend le sous-titre de la page. Les délais ({hours},
  * {days}) se remplissent depuis les réglages de l'onglet Collectes.
+ * L'abonnement collecte (`collecteAbonnement`, 7 décembre 2026) suit la
+ * même forme.
  */
 
 export type SeoPage =
   | "home" | "tarifs" | "montreal" | "presentation" | "reserver" | "abonnement" | "conditions" | "confidentialite"
-  | "reservation" | "subscription" | "notFound" | "optOut" | "pro" | "collecte" | "collecteReserver";
+  | "reservation" | "subscription" | "notFound" | "optOut" | "pro" | "collecte" | "collecteReserver"
+  | "collecteAbonnement";
 
 type SeoText = {
   title: string;
@@ -109,6 +112,10 @@ export const seoFr: Record<SeoPage, SeoText> = {
     title: "Réserver une collecte de repassage | NIVEX",
     description: "Réservez la collecte de vos vêtements\u00a0: repassage professionnel, pliage sur carton, livrés en {hours}, ou en {days} avec lavage. Montréal et Rive-Sud.",
   },
+  collecteAbonnement: {
+    title: "Abonnement collecte de repassage | NIVEX",
+    description: "Abonnez-vous à la collecte\u00a0: vos chemises ramassées, repassées et rapportées chaque semaine, le même jour, à la même heure. Montréal et Rive-Sud.",
+  },
 };
 
 export const seoEn: Record<SeoPage, SeoText> = {
@@ -172,6 +179,10 @@ export const seoEn: Record<SeoPage, SeoText> = {
   collecteReserver: {
     title: "Book an ironing pickup | NIVEX",
     description: "Book a pickup for your clothes: professional pressing, folded on card and wrapped, delivered in {hours}, or {days} with washing. Montreal and the South Shore.",
+  },
+  collecteAbonnement: {
+    title: "Ironing pickup subscription | NIVEX",
+    description: "Subscribe to pickup: your shirts picked up, pressed and brought back every week, on the same day, at the same time. Montreal and the South Shore.",
   },
 };
 
