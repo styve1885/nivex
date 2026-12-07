@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ArrowIcon } from "@/components/Icons";
+import { PickupPlanCards } from "@/components/pickup/PickupPlanCards";
 import { PickupZoneCheck } from "@/components/pickup/PickupZoneCheck";
 import { phoneDashed } from "@/lib/brand";
 import { getDict, isLocale } from "@/lib/i18n";
@@ -15,7 +16,7 @@ import { formatMoney } from "@/lib/time";
 
 /*
  * La collecte et livraison (6 décembre 2026) : trois étapes, la grille des
- * prix, la zone, ce que nous prenons et ce que nous refusons, les conditions.
+ * prix, les abonnements collecte (7 décembre 2026), la zone, ce que nous prenons et ce que nous refusons, les conditions.
  *
  * Tout chiffre vient de l'onglet Collectes (`getPickupConfig`, lecture
  * stricte : une base muette fait échouer la régénération, et la dernière page
@@ -159,8 +160,11 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
         </div>
       </section>
 
+      {/* — Les abonnements collecte (7 décembre 2026) — */}
+      <PickupPlanCards c={c} p={p} locale={locale} currency={s.currency} />
+
       {/* — La zone — */}
-      <section className="bg-linen-50 px-7 py-20 sm:px-10 sm:py-24">
+      <section className="px-7 py-20 sm:px-10 sm:py-24">
         <div className="mx-auto max-w-4xl">
           <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.zone.title}</h2>
           {areas && <p className="mt-5 max-w-2xl text-[1rem] leading-[1.85] text-ink-700">{p.zone.served.replace("{areas}", areas)}</p>}
@@ -170,7 +174,7 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
       </section>
 
       {/* — Ce que nous prenons, ce que nous refusons — */}
-      <section className="px-7 py-20 sm:px-10 sm:py-24">
+      <section className="bg-linen-50 px-7 py-20 sm:px-10 sm:py-24">
         <div className="mx-auto grid max-w-4xl gap-12 md:grid-cols-2">
           <div>
             <h2 className="font-display text-3xl font-light leading-tight text-ink-800">{p.accepted.title}</h2>
@@ -192,7 +196,7 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
       </section>
 
       {/* — Conditions — */}
-      <section id="conditions" className="scroll-mt-24 bg-linen-50 px-7 py-20 sm:px-10 sm:py-24">
+      <section id="conditions" className="scroll-mt-24 px-7 py-20 sm:px-10 sm:py-24">
         <div className="mx-auto max-w-4xl">
           <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.conditions.title}</h2>
           <ul className="mt-10 border-t border-gold-300/40">
@@ -207,7 +211,7 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
       </section>
 
       {/* — Pour finir — */}
-      <section className="px-7 py-20 text-center sm:px-10 sm:py-24">
+      <section className="bg-linen-50 px-7 py-20 text-center sm:px-10 sm:py-24">
         <div className="mx-auto max-w-2xl">
           <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.closing.title}</h2>
           <div className="mt-9 flex flex-col items-center gap-5">

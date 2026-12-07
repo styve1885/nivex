@@ -241,6 +241,13 @@ défaut du code. Changer une constante ne change rien en production
 
 À lui rappeler s'il en parle, sans insister.
 
+- **Essai réel du texto et de l'appel** (7 décembre 2026) : le conteneur
+  n'a pas les clés Twilio, l'essai s'est fait sur Twilio simulé. Après la
+  mise en ligne, Styve l'éprouve depuis l'onglet Messages : « Nouveau
+  message » vers son propre cellulaire, puis « Appeler » (son cellulaire
+  sonne d'abord, une touche relie). Appeler son propre cellulaire depuis le
+  bouton le fait sonner deux fois : un autre numéro (un proche) est un
+  meilleur essai.
 - **Le numéro de la maison** : réglé et éprouvé. Appels depuis le
   6 novembre 2026 ; depuis le 9, le cellulaire affiche le numéro du client,
   un texto suit chaque appel, et l'onglet Messages écrit aux clients

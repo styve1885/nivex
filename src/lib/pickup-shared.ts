@@ -53,20 +53,83 @@ export type PickupConfig = {
   noticeHours: number;
   /** Jusqu'où le formulaire propose des collectes. */
   horizonDays: number;
+  /** Les abonnements collecte (7 décembre 2026) et leurs options. */
+  plans: PickupPlan[];
+  /** Collecte et livraison d'un passage d'abonné, par zone. */
+  planFeeACents: number;
+  planFeeBCents: number;
+  /** Un pantalon au lieu d'une chemise, par pièce et par passage. */
+  planPantsCents: number;
+  /** Le lavage d'un abonné : par pièce, et par parure de draps. */
+  planWashCents: number;
+  planSheetWashCents: number;
+};
+
+/**
+ * Une formule d'abonnement collecte : tant de chemises (et de parures) par
+ * passage, un passage chaque semaine ou aux deux semaines, un prix par mois
+ * de quatre semaines.
+ */
+export type PickupPlan = {
+  key: string;
+  fr: string;
+  en: string;
+  shirts: number;
+  sheets: number;
+  everyWeeks: 1 | 2;
+  monthCents: number;
+  active: boolean;
 };
 
 const P = (key: string, fr: string, en: string, price: number, wash: number, linen = false): PickupProduct =>
   ({ key, fr, en, priceCents: price, washCents: wash, linen, active: true });
 
 export const DEFAULT_PICKUP_PRODUCTS: PickupProduct[] = [
-  P("chemise", "Chemise", "Shirt", 500, 150),
-  P("polo", "Polo", "Polo", 500, 150),
-  P("pantalon", "Pantalon", "Trousers", 600, 150),
-  P("nappe-petite", "Nappe, petite", "Tablecloth, small", 800, 150, true),
-  P("nappe-moyenne", "Nappe, moyenne", "Tablecloth, medium", 1200, 150, true),
-  P("nappe-grande", "Nappe, grande", "Tablecloth, large", 1500, 150, true),
+  P("chemise", "Chemise", "Shirt", 400, 250),
+  P("polo", "Polo", "Polo", 500, 250),
+  P("pantalon", "Pantalon", "Trousers", 600, 250),
+  P("nappe-petite", "Nappe, petite", "Tablecloth, small", 800, 250, true),
+  P("nappe-moyenne", "Nappe, moyenne", "Tablecloth, medium", 1200, 250, true),
+  P("nappe-grande", "Nappe, grande", "Tablecloth, large", 1500, 250, true),
   P("parure-double", "Parure de draps, simple ou double", "Sheet set, single or double", 2200, 300, true),
   P("parure-queen", "Parure de draps, Queen ou King", "Sheet set, Queen or King", 2700, 300, true),
+];
+
+/**
+ * Les prix du 7 décembre 2026 (décision de l'artisan) : la chemise passe de
+ * 5 $ à 4 $, le lavage de 1,50 $ à 2,50 $ par pièce ; la parure de draps
+ * garde ses 3 $. Les réglages enregistrés l'emportent sur les défauts : la
+ * migration unique `collecte-prix-2026-12` les y porte, seulement là où ils
+ * valent encore l'ancien prix. Rend null quand il n'y a rien à changer (pas
+ * de réglage enregistré, ou déjà aux nouveaux prix).
+ */
+export function repricePickup2026(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (!Array.isArray(o.products)) return null;
+  let changed = false;
+  const products = o.products.map((p) => {
+    if (!p || typeof p !== "object") return p;
+    const x = { ...(p as Record<string, unknown>) };
+    if (x.key === "chemise" && x.priceCents === 500) { x.priceCents = 400; changed = true; }
+    if (x.washCents === 150) { x.washCents = 250; changed = true; }
+    return x;
+  });
+  return changed ? { ...o, products } : null;
+}
+
+/** Un mois d'abonnement compte quatre semaines. */
+export const PLAN_CYCLE_WEEKS = 4;
+
+const PL = (key: string, fr: string, en: string, shirts: number, sheets: number, everyWeeks: 1 | 2, monthCents: number): PickupPlan =>
+  ({ key, fr, en, shirts, sheets, everyWeeks, monthCents, active: true });
+
+/* Les quatre formules du 7 décembre 2026 (décision de l'artisan). */
+export const DEFAULT_PICKUP_PLANS: PickupPlan[] = [
+  PL("collecte-10", "Collecte 10", "Pickup 10", 5, 0, 2, 5000),
+  PL("collecte-20", "Collecte 20", "Pickup 20", 5, 0, 1, 10000),
+  PL("collecte-40", "Collecte 40", "Pickup 40", 10, 0, 1, 17500),
+  PL("collecte-maison", "Collecte Maison", "Home Pickup", 10, 1, 1, 26000),
 ];
 
 /* Vendredi et dimanche toute la journée, en trois créneaux ; les autres
@@ -119,6 +182,12 @@ export const DEFAULT_PICKUP_CONFIG: PickupConfig = {
   readyHours: 24,
   noticeHours: 3,
   horizonDays: 21,
+  plans: DEFAULT_PICKUP_PLANS,
+  planFeeACents: 0,
+  planFeeBCents: 1000,
+  planPantsCents: 200,
+  planWashCents: 250,
+  planSheetWashCents: 300,
 };
 
 /* ============================ Lecture prudente ============================ */
@@ -170,6 +239,28 @@ export function cleanProducts(v: unknown): PickupProduct[] {
   return out;
 }
 
+export function cleanPlans(v: unknown): PickupPlan[] {
+  if (!Array.isArray(v)) return DEFAULT_PICKUP_PLANS;
+  const seen = new Set<string>();
+  const out: PickupPlan[] = [];
+  for (const p of v.slice(0, 20)) {
+    const o = (p ?? {}) as Record<string, unknown>;
+    const key = text(o.key, 40).toLowerCase();
+    if (!/^[a-z0-9-]{2,40}$/.test(key) || seen.has(key)) continue;
+    const fr = text(o.fr, 60), en = text(o.en, 60) || fr;
+    const shirts = int(o.shirts, 0, 50, 0), sheets = int(o.sheets, 0, 10, 0);
+    if (!fr || shirts + sheets === 0) continue;
+    seen.add(key);
+    out.push({
+      key, fr, en, shirts, sheets,
+      everyWeeks: Number(o.everyWeeks) === 2 ? 2 : 1,
+      monthCents: int(o.monthCents, 0, 1_000_000, 0),
+      active: o.active !== false,
+    });
+  }
+  return out;
+}
+
 /** Les réglages tels qu'enregistrés, chaque champ relu ; un champ absent prend sa valeur par défaut. */
 export function cleanPickupConfig(raw: unknown): PickupConfig {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -192,6 +283,12 @@ export function cleanPickupConfig(raw: unknown): PickupConfig {
     readyHours: int(o.readyHours, 0, 168, d.readyHours),
     noticeHours: int(o.noticeHours, 0, 168, d.noticeHours),
     horizonDays: int(o.horizonDays, 1, 90, d.horizonDays),
+    plans: o.plans === undefined ? d.plans : cleanPlans(o.plans),
+    planFeeACents: int(o.planFeeACents, 0, 100_000, d.planFeeACents),
+    planFeeBCents: int(o.planFeeBCents, 0, 100_000, d.planFeeBCents),
+    planPantsCents: int(o.planPantsCents, 0, 100_000, d.planPantsCents),
+    planWashCents: int(o.planWashCents, 0, 100_000, d.planWashCents),
+    planSheetWashCents: int(o.planSheetWashCents, 0, 100_000, d.planSheetWashCents),
   };
 }
 
@@ -309,6 +406,87 @@ export function quotePickup(
   const feeCents = subtotalCents >= c.freeFromCents ? 0 : zoneFee;
   if (feeCents > 0) lines.push({ key: "fee", label: L.fee, qty: 1, unitCents: feeCents, amountCents: feeCents, kind: "fee" });
   return { lines, pieces, subtotalCents, feeCents, totalCents: subtotalCents + feeCents, hangerCount, washCount };
+}
+
+/* ============================ Les abonnements ============================ */
+
+export type PlanPrices = Pick<PickupConfig, "hangerCents" | "hangerMax" | "planFeeACents" | "planFeeBCents" | "planPantsCents" | "planWashCents" | "planSheetWashCents">;
+export type PlanOptions = { pants: number; wash: boolean; hanger: boolean };
+
+/** Les passages d'un mois de quatre semaines : 4 chaque semaine, 2 aux deux semaines. */
+export function passagesPerCycle(plan: Pick<PickupPlan, "everyWeeks">): number {
+  return PLAN_CYCLE_WEEKS / plan.everyWeeks;
+}
+
+/** Les pièces d'un mois : « 10 chemises », « 40 chemises et 4 parures ». */
+export function planMonthPieces(plan: Pick<PickupPlan, "shirts" | "sheets" | "everyWeeks">): { shirts: number; sheets: number } {
+  const n = passagesPerCycle(plan);
+  return { shirts: plan.shirts * n, sheets: plan.sheets * n };
+}
+
+/** Les pièces d'un passage : les pantalons remplacent autant de chemises. */
+export function passagePieces(plan: Pick<PickupPlan, "shirts" | "sheets">, pants: number): { shirts: number; pants: number; sheets: number } {
+  const p = Math.max(0, Math.min(Math.round(pants) || 0, plan.shirts));
+  return { shirts: plan.shirts - p, pants: p, sheets: plan.sheets };
+}
+
+export type PlanQuote = {
+  lines: PickupLine[];
+  passages: number;
+  /** Les options et les frais d'un passage. */
+  passageExtraCents: number;
+  /** Le montant d'un mois de quatre semaines, réglé au premier passage. */
+  cycleCents: number;
+};
+
+/**
+ * Le montant d'un mois d'abonnement : la formule, puis, pour chaque passage
+ * du mois, les pantalons, le lavage, le cintre (au plus `hangerMax` pièces,
+ * jamais une parure) et les frais de la zone.
+ */
+export function quotePlan(plan: PickupPlan, o: PlanOptions, zone: PickupZone | null, c: PlanPrices, locale: "fr" | "en" = "fr"): PlanQuote {
+  const n = passagesPerCycle(plan);
+  const x = passagePieces(plan, o.pants);
+  const en = locale === "en";
+  const L = en
+    ? { pants: "Trousers instead of a shirt", wash: "Washing", sheetWash: "Washing, sheet set", hanger: "On hanger, under cover", fee: "Pickup and delivery", passages: "passages" }
+    : { pants: "Pantalon au lieu d'une chemise", wash: "Lavage", sheetWash: "Lavage, parure de draps", hanger: "Sur cintre, sous housse", fee: "Collecte et livraison", passages: "passages" };
+  const lines: PickupLine[] = [
+    { key: "plan", label: `${en ? plan.en : plan.fr} · ${n} ${L.passages}`, qty: 1, unitCents: plan.monthCents, amountCents: plan.monthCents, kind: "product" },
+  ];
+  const add = (key: string, label: string, perPassage: number, unit: number, kind: PickupLine["kind"]) => {
+    const qty = perPassage * n;
+    if (qty > 0 && unit > 0) lines.push({ key, label, qty, unitCents: unit, amountCents: qty * unit, kind });
+  };
+  add("pants", L.pants, x.pants, c.planPantsCents, "product");
+  if (o.wash) {
+    add("wash", L.wash, x.shirts + x.pants, c.planWashCents, "wash");
+    add("sheet-wash", L.sheetWash, x.sheets, c.planSheetWashCents, "wash");
+  }
+  if (o.hanger) add("hanger", L.hanger, Math.min(x.shirts + x.pants, c.hangerMax), c.hangerCents, "hanger");
+  const fee = zone === "B" ? c.planFeeBCents : zone === "A" ? c.planFeeACents : 0;
+  add("fee", L.fee, 1, fee, "fee");
+  const cycleCents = lines.reduce((s, l) => s + l.amountCents, 0);
+  return { lines, passages: n, passageExtraCents: Math.round((cycleCents - plan.monthCents) / n), cycleCents };
+}
+
+/** Les dates des passages : le même jour de la semaine, toutes les `everyWeeks` semaines. */
+export function passageDates(first: string, everyWeeks: number, count: number): string[] {
+  return Array.from({ length: Math.max(0, count) }, (_, i) => addDaysToKey(first, i * 7 * everyWeeks));
+}
+
+/**
+ * Le rang de chaque passage dans son mois : un passage annulé ne compte pas,
+ * et le mois se prolonge d'autant (comme une visite d'abonné à domicile).
+ */
+export function passageRanks(statuses: string[], perCycle: number): ({ cycle: number; pos: number } | null)[] {
+  let i = 0;
+  return statuses.map((s) => {
+    if (s === "cancelled") return null;
+    const r = { cycle: Math.floor(i / perCycle) + 1, pos: (i % perCycle) + 1 };
+    i++;
+    return r;
+  });
 }
 
 /* ============================ Les créneaux ============================ */

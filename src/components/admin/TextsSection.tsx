@@ -11,8 +11,13 @@ import { LoadFailure, loadErrorOf, type LoadError } from "./LoadFailure";
  * Tout se lit chez Twilio, à l'ouverture et sur « Rafraîchir » : le site n'en
  * garde rien. L'artisan choisit un client ou tape un numéro, lit la
  * conversation (ses messages, les textos automatiques, les réponses du
- * client, photos comprises) et écrit ; le texto part du numéro de la maison.
- * Les réponses lui arrivent toujours aussi sur son cellulaire.
+ * client, photos comprises, et les appels) et écrit ; le texto part du numéro
+ * de la maison. Les réponses lui arrivent toujours aussi sur son cellulaire.
+ *
+ * « Nouveau message » écrit à n'importe quel numéro canadien, client ou non,
+ * avec un nom noté pour s'y retrouver (7 décembre 2026). « Appeler » fait
+ * sonner le cellulaire de l'artisan, puis relie la personne sous le numéro
+ * de la maison.
  */
 
 type Media = { sid: string; type: string; inline: boolean };
@@ -25,9 +30,11 @@ type Summary = {
   direction: "in" | "out"; excerpt: string; awaiting: boolean;
 };
 type Client = { name: string; number: string; canText: boolean };
+type Call = { sid: string; direction: "in" | "out"; at: string; status: string; seconds: number | null };
 type Thread = {
-  number: string; name: string | null; canText: boolean; messages: Text[]; optedOut: boolean; truncated: boolean;
+  number: string; name: string | null; canText: boolean; messages: Text[]; calls: Call[]; optedOut: boolean; truncated: boolean;
 };
+type Entry = { kind: "text"; at: string; text: Text } | { kind: "call"; at: string; call: Call };
 type Inbox =
   | { configured: false }
   | { configured: true; conversations: Summary[] | null; readError: string | null; clients: Client[] };
@@ -93,6 +100,27 @@ function statusText(t: Text): string | null {
   }
 }
 
+/** « 4 min 12 s » : la durée d'un appel. */
+function callLength(seconds: number): string {
+  const m = Math.floor(seconds / 60), s = Math.round(seconds % 60);
+  return m > 0 ? (s > 0 ? `${m} min ${s} s` : `${m} min`) : `${s} s`;
+}
+
+/** Ce qu'on lit d'un appel dans la conversation. */
+function callText(c: Call): string {
+  const what = c.direction === "out" ? "Appel sortant" : "Appel reçu";
+  switch (c.status) {
+    case "completed": return c.seconds != null ? `${what} · ${callLength(c.seconds)}` : what;
+    case "no-answer": return `${what} · sans réponse`;
+    case "busy": return `${what} · occupé`;
+    case "failed": return `${what} · échoué`;
+    case "canceled": return `${what} · annulé`;
+    case "in-progress": return `${what} · en cours`;
+    case "queued": case "ringing": case "initiated": return `${what} · en cours d'appel`;
+    default: return what;
+  }
+}
+
 const mediaUrl = (t: Text, m: Media) =>
   `/api/admin/sms/media?message=${encodeURIComponent(t.sid)}&media=${encodeURIComponent(m.sid)}`;
 
@@ -107,6 +135,16 @@ export function TextsSection({ timezone }: { timezone: string }) {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const sign = useSyncExternalStore(subscribeSign, readSign, () => true);
+  /* « Nouveau message » : un numéro, un nom facultatif, le message. */
+  const [compose, setCompose] = useState(false);
+  const [newNumber, setNewNumber] = useState("");
+  const [newName, setNewName] = useState("");
+  /* Le nom noté sur une conversation ouverte. */
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameNote, setNameNote] = useState<string | null>(null);
+  /* L'appel lancé : ce qu'on dit à l'artisan, ou pourquoi il n'est pas parti. */
+  const [callNote, setCallNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [calling, setCalling] = useState(false);
   /* Le numéro ouvert : une réponse qui arrive pour un autre, plus lente, est écartée. */
   const current = useRef<string | null>(null);
   const box = useRef<HTMLOListElement | null>(null);
@@ -161,20 +199,74 @@ export function TextsSection({ timezone }: { timezone: string }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread]);
 
-  function openThread(number: string, name: string | null) {
+  function openThread(number: string, name: string | null, keepDraft = false) {
     current.current = number;
     setOpen({ number, name });
     setThread(null);
     setThreadError(null);
     setSendError(null);
-    setDraft("");
+    if (!keepDraft) setDraft("");
     setQuery("");
+    setCompose(false);
+    setNameDraft(null);
+    setNameNote(null);
+    setCallNote(null);
     loadThread(number);
+  }
+
+  /** Le bouton « Appeler » : le cellulaire sonne d'abord, puis la personne. */
+  async function call(number: string) {
+    setCalling(true);
+    setCallNote(null);
+    try {
+      const r = await fetch("/api/admin/call", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ to: number }),
+      });
+      const d = await r.json().catch(() => null);
+      if (r.ok && d?.ok) {
+        setCallNote({ ok: true, text: `Votre cellulaire va sonner. Décrochez, puis appuyez sur une touche : le ${readable(number)} sera appelé, et verra le numéro de la maison.` });
+        if (current.current === number) window.setTimeout(() => { if (current.current === number) loadThread(number); }, 30000);
+      } else if (r.status === 401) {
+        setCallNote({ ok: false, text: "Votre session a expiré : reconnectez-vous, puis recommencez." });
+      } else {
+        setCallNote({ ok: false, text: d?.reason ?? "L'appel n'est pas parti. Réessayez." });
+      }
+    } catch {
+      setCallNote({ ok: false, text: "Le site n'a pas répondu : l'appel n'est sans doute pas parti." });
+    } finally {
+      setCalling(false);
+    }
+  }
+
+  /** Le nom noté pour ce numéro : changé, ou effacé (vide). */
+  async function saveName(number: string, name: string) {
+    setNameNote(null);
+    try {
+      const r = await fetch("/api/admin/sms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "name", number, name }),
+      });
+      const d = await r.json().catch(() => null);
+      if (r.ok && d?.ok) {
+        setOpen((o) => (o && o.number === number ? { ...o, name: d.name } : o));
+        setThread((th) => (th && th.number === number ? { ...th, name: d.name } : th));
+        setNameDraft(null);
+        if (!d.name) loadThread(number);
+      } else {
+        setNameNote(d?.reason ?? "Le nom n'a pas été enregistré. Réessayez.");
+      }
+    } catch {
+      setNameNote("Le site n'a pas répondu. Réessayez.");
+    }
   }
 
   function closeThread() {
     current.current = null;
     setOpen(null);
+    setCallNote(null);
     setThread(null);
     setThreadError(null);
     loadInbox();
@@ -204,6 +296,57 @@ export function TextsSection({ timezone }: { timezone: string }) {
   const cost = smsSegments(outgoing);
   const tooLong = outgoing.length > ADMIN_TEXT_MAX;
   const canSend = Boolean(thread && thread.canText && !thread.optedOut && draft.trim() && !tooLong && !sending);
+
+  const typedNumber = toE164(newNumber);
+  const composeOutgoing = outgoingText(draft, sign);
+  const composeTooLong = composeOutgoing.length > ADMIN_TEXT_MAX;
+
+  /** « Nouveau message » : le nom d'abord (s'il y en a un), puis le texto ; la conversation s'ouvre ensuite. */
+  async function sendNew(e: React.FormEvent) {
+    e.preventDefault();
+    if (!typedNumber || !draft.trim() || composeTooLong || sending) return;
+    const number = typedNumber;
+    setSending(true);
+    setSendError(null);
+    try {
+      const r = await fetch("/api/admin/sms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ to: number, body: composeOutgoing, name: newName }),
+      });
+      const d = await r.json().catch(() => null);
+      if (r.ok && d?.ok) {
+        const name = newName.trim() || null;
+        setNewNumber("");
+        setNewName("");
+        setDraft("");
+        openThread(number, name);
+      } else if (r.status === 401) {
+        setSendError("Votre session a expiré : reconnectez-vous, puis recommencez. Le message n'est pas parti.");
+      } else {
+        setSendError(d?.reason ?? "Le message n'est pas parti. Réessayez.");
+      }
+    } catch {
+      setSendError("Le site n'a pas répondu : le message n'est sans doute pas parti. Rafraîchissez avant de réessayer.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  /** « Appeler » depuis « Nouveau message » : le nom noté d'abord, s'il y en a un. */
+  async function callNew() {
+    if (!typedNumber) return;
+    if (newName.trim()) await saveName(typedNumber, newName);
+    await call(typedNumber);
+  }
+
+  /* La conversation : textos et appels, dans l'ordre. */
+  const entries: Entry[] = thread
+    ? [
+      ...thread.messages.map((m): Entry => ({ kind: "text", at: m.at, text: m })),
+      ...(thread.calls ?? []).map((c): Entry => ({ kind: "call", at: c.at, call: c })),
+    ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    : [];
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -260,8 +403,38 @@ export function TextsSection({ timezone }: { timezone: string }) {
             ← Toutes les conversations
           </button>
           <div className="mt-4 border-b border-gold-300/50 pb-4">
-            <p className="font-display text-[1.5rem] leading-tight text-ink-800">{thread?.name ?? open.name ?? readable(open.number)}</p>
-            {(thread?.name ?? open.name) && <p className="mt-1 text-[0.85rem] text-ink-500">{readable(open.number)}</p>}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="font-display text-[1.5rem] leading-tight text-ink-800">{thread?.name ?? open.name ?? readable(open.number)}</p>
+                {(thread?.name ?? open.name) && <p className="mt-1 text-[0.85rem] text-ink-500">{readable(open.number)}</p>}
+              </div>
+              <button type="button" onClick={() => call(open.number)} disabled={calling}
+                className="btn-ghost !py-2.5 !px-5 !text-[10px] disabled:opacity-50">
+                {calling ? "Appel…" : "Appeler"}
+              </button>
+            </div>
+            {callNote && (
+              <p role={callNote.ok ? "status" : "alert"} className={`mt-3 text-[0.85rem] leading-relaxed ${callNote.ok ? "text-ink-700" : "text-[#8E332C]"}`}>
+                {callNote.text}
+              </p>
+            )}
+            {nameDraft === null ? (
+              <button type="button" onClick={() => setNameDraft(thread?.name ?? open.name ?? "")}
+                className="mt-2 text-[0.78rem] text-gold-700 underline-offset-4 hover:underline">
+                {(thread?.name ?? open.name) ? "Changer le nom" : "Noter un nom"}
+              </button>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); saveName(open.number, nameDraft); }} className="mt-3 flex flex-wrap items-end gap-3">
+                <div className="min-w-[14rem] flex-1">
+                  <label htmlFor="texto-nom" className="label">Nom</label>
+                  <input id="texto-nom" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} maxLength={80}
+                    autoComplete="off" className="field mt-2" />
+                </div>
+                <button type="submit" className="btn !py-2.5 !px-5 !text-[10px]">Enregistrer</button>
+                <button type="button" onClick={() => setNameDraft(null)} className="text-[0.8rem] text-ink-500 underline-offset-4 hover:underline">Annuler</button>
+              </form>
+            )}
+            {nameNote && <p role="alert" className="mt-2 text-[0.82rem] text-[#8E332C]">{nameNote}</p>}
             <p className="mt-2 text-[0.78rem] leading-relaxed text-ink-400">
               Ses réponses vous arrivent aussi sur votre cellulaire. Pour lui répondre, écrivez ici : une réponse
               tapée sur le cellulaire ne lui parvient pas.
@@ -276,11 +449,23 @@ export function TextsSection({ timezone }: { timezone: string }) {
               {thread.truncated && (
                 <p className="mt-4 text-[0.78rem] text-ink-400">Seuls les derniers textos sont affichés.</p>
               )}
-              {thread.messages.length === 0 ? (
-                <p className="py-8 text-[0.9rem] text-ink-400">Aucun texto échangé avec ce numéro pour l&apos;instant.</p>
+              {entries.length === 0 ? (
+                <p className="py-8 text-[0.9rem] text-ink-400">Aucun texto ni appel avec ce numéro pour l&apos;instant.</p>
               ) : (
                 <ol ref={box} aria-label="Conversation" className="mt-4 max-h-[60vh] space-y-4 overflow-y-auto pr-1">
-                  {thread.messages.map((t) => {
+                  {entries.map((entry) => {
+                    if (entry.kind === "call") {
+                      const c = entry.call;
+                      return (
+                        <li key={c.sid} className="flex flex-col items-center">
+                          <p className="border border-gold-300/60 px-4 py-2 text-[0.82rem] text-ink-600">
+                            {callText(c)}
+                          </p>
+                          <p className="mt-1 text-[0.72rem] text-ink-400">{when(c.at, timezone)}</p>
+                        </li>
+                      );
+                    }
+                    const t = entry.text;
                     const mine = t.direction === "out";
                     const state = statusText(t);
                     const failed = t.status === "failed" || t.status === "undelivered";
@@ -315,8 +500,8 @@ export function TextsSection({ timezone }: { timezone: string }) {
 
               {thread.optedOut && (
                 <p role="note" className="mt-5 text-[0.85rem] leading-relaxed text-ink-700">
-                  Ce client a répondu STOP : Twilio refuse de lui écrire tant qu&apos;il n&apos;a pas répondu START au
-                  numéro de la maison. Pour le joindre, appelez-le.
+                  Cette personne a répondu STOP : les envois vers ce numéro sont bloqués tant qu&apos;elle n&apos;a pas
+                  répondu START au numéro de la maison. Pour la joindre, appelez-la.
                 </p>
               )}
               {!thread.canText && (
@@ -357,7 +542,73 @@ export function TextsSection({ timezone }: { timezone: string }) {
         </div>
       ) : (
         <div className="mt-4">
-          <label htmlFor="texto-qui" className="label">Écrire à</label>
+          {!compose ? (
+            <button type="button" onClick={() => { setCompose(true); setDraft(""); setSendError(null); setCallNote(null); }}
+              className="btn !py-3 !px-6 !text-[10px]">
+              Nouveau message
+            </button>
+          ) : (
+            <form onSubmit={sendNew} className="border border-gold-300/60 bg-linen-50 px-5 py-5">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-[10px] uppercase tracking-[0.16em] text-gold-600">Nouveau message</p>
+                <button type="button" onClick={() => { setCompose(false); setSendError(null); setCallNote(null); }}
+                  className="text-[0.8rem] text-ink-500 underline-offset-4 hover:underline">Fermer</button>
+              </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="nouveau-numero" className="label">Numéro</label>
+                  <input id="nouveau-numero" type="tel" inputMode="tel" value={newNumber} onChange={(e) => setNewNumber(e.target.value)}
+                    placeholder="514 555-0123" autoComplete="off" className="field mt-2" />
+                  <p className="mt-1 text-[0.75rem] text-ink-400">
+                    {newNumber.trim() === "" ? "Dix chiffres : le +1 s'ajoute tout seul."
+                      : typedNumber ? `Au ${readable(typedNumber)}` : "Ce n'est pas encore un numéro à dix chiffres."}
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="nouveau-nom" className="label">Nom (facultatif)</label>
+                  <input id="nouveau-nom" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80}
+                    autoComplete="off" className="field mt-2" />
+                </div>
+              </div>
+              <label htmlFor="nouveau-texto" className="label mt-4 block">Votre message</label>
+              <textarea id="nouveau-texto" value={draft} onChange={(e) => setDraft(e.target.value)} rows={4}
+                maxLength={ADMIN_TEXT_MAX} className="field mt-2 resize-y" />
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[0.78rem] text-ink-500">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={sign} onChange={(e) => writeSign(e.target.checked)} className="h-4 w-4 accent-[#866836]" />
+                  Signer « {SMS_SIGNATURE.fr} »
+                </label>
+                <span aria-live="polite" className={composeTooLong ? "text-[#8E332C]" : ""}>
+                  {composeOutgoing.length > 0 && <>
+                    {composeOutgoing.length} caractère{composeOutgoing.length > 1 ? "s" : ""}
+                    {` · ${smsSegments(composeOutgoing).segments} texto${smsSegments(composeOutgoing).segments > 1 ? "s" : ""}`}
+                  </>}
+                </span>
+              </div>
+              {sendError && <p role="alert" className="mt-3 text-[0.85rem] text-[#8E332C]">{sendError}</p>}
+              {callNote && (
+                <p role={callNote.ok ? "status" : "alert"} className={`mt-3 text-[0.85rem] leading-relaxed ${callNote.ok ? "text-ink-700" : "text-[#8E332C]"}`}>
+                  {callNote.text}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button type="submit" disabled={!typedNumber || !draft.trim() || composeTooLong || sending}
+                  className="btn !py-3 !px-6 !text-[10px] disabled:opacity-50">
+                  {sending ? "Envoi…" : "Envoyer"}
+                </button>
+                <button type="button" onClick={callNew} disabled={!typedNumber || calling}
+                  className="btn-ghost !py-3 !px-6 !text-[10px] disabled:opacity-50">
+                  {calling ? "Appel…" : "Appeler"}
+                </button>
+              </div>
+              <p className="mt-3 text-[0.75rem] leading-relaxed text-ink-400">
+                Le texto et l&apos;appel partent du numéro de la maison. Pour un appel, votre cellulaire sonne d&apos;abord ;
+                décrochez et appuyez sur une touche pour joindre la personne.
+              </p>
+            </form>
+          )}
+
+          <label htmlFor="texto-qui" className="label mt-8 block">Écrire à</label>
           <input id="texto-qui" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
             placeholder="Nom du client, ou numéro à dix chiffres" autoComplete="off" spellCheck={false}
             className="field mt-2" />
@@ -378,10 +629,10 @@ export function TextsSection({ timezone }: { timezone: string }) {
             <p className="mt-2 text-[0.8rem] text-ink-400">Aucun client à ce nom. Tapez un numéro à dix chiffres.</p>
           )}
 
-          <h3 className="mt-10 text-[10px] uppercase tracking-[0.16em] text-ink-400">Conversations des deux derniers mois</h3>
+          <h3 className="mt-10 text-[10px] uppercase tracking-[0.16em] text-ink-400">Conversations et appels des deux derniers mois</h3>
           {inbox.readError && <p role="alert" className="mt-3 text-[0.85rem] text-[#8E332C]">{inbox.readError}</p>}
           {inbox.conversations && inbox.conversations.length === 0 && (
-            <p className="mt-3 text-[0.88rem] text-ink-400">Aucun texto échangé avec un client depuis deux mois.</p>
+            <p className="mt-3 text-[0.88rem] text-ink-400">Aucun texto ni appel depuis deux mois.</p>
           )}
           {inbox.conversations && inbox.conversations.length > 0 && (
             <ul className="mt-3 space-y-2">

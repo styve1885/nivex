@@ -1795,3 +1795,199 @@ export function pickupOwnerNotification(d: PickupEmailData & { phone: string; em
   ].join("\n");
   return { subject: `Nouvelle collecte · ${d.name} · ${d.pickupText}`, html: shell(inner, d.pickupText), text };
 }
+
+/* ============================ Abonnements collecte ============================ */
+
+/*
+ * Les abonnements collecte (7 décembre 2026) : la confirmation, le rappel de
+ * la veille d'un passage, un passage annulé, la fin de l'abonnement. Au nom
+ * de la maison, signés « L'équipe NIVEX ». Les dates arrivent déjà écrites.
+ */
+
+export type PickupPlanEmailKind = "confirmed" | "reminder" | "cancelled" | "ended";
+
+export type PickupPlanEmailData = {
+  locale: "fr" | "en";
+  name: string;
+  ref: string;
+  plan: string;
+  /** « chaque lundi, entre 17 h 30 et 21 h 30 ». */
+  rhythm: string;
+  /** Le premier passage, ou le passage dont il est question. */
+  passageText: string;
+  /** Le premier passage ne fait que ramasser. */
+  firstPassage: boolean;
+  address: string;
+  dropoff: string;
+  options: string;
+  lines: { label: string; qty: number; amount: string }[];
+  total: string;
+  /** Au rappel : le paiement du mois se fait à ce passage. */
+  payNow?: boolean;
+  today?: boolean;
+};
+
+const PP = {
+  fr: {
+    subject: {
+      confirmed: (ref: string) => `Votre abonnement collecte NIVEX est confirmé · ${ref}`,
+      reminder: (today: boolean) => (today ? "Nous passons aujourd'hui" : "Nous passons demain"),
+      cancelled: "Un passage de votre abonnement collecte est annulé",
+      ended: "Votre abonnement collecte NIVEX prend fin",
+    },
+    intro: {
+      confirmed: (plan: string, p: string) => `Merci, votre abonnement ${plan} est confirmé. Premier passage le ${p}.`,
+      reminder: (p: string, today: boolean, first: boolean) => first
+        ? `Nous passons ${today ? "aujourd'hui" : "demain"} récupérer vos vêtements ${p.replace(/^.*?(entre|between)/, "$1")}.`
+        : `Nous passons ${today ? "aujourd'hui" : "demain"} ${p.replace(/^.*?(entre|between)/, "$1")} : nous vous rapportons vos vêtements repassés et prenons les nouveaux.`,
+      cancelled: (p: string) => `Le passage du ${p} est annulé. Il ne compte pas dans votre mois : le mois se prolonge d'autant.`,
+      ended: (plan: string) => `Votre abonnement ${plan} prend fin. Les passages à venir sont annulés ; les vêtements déjà ramassés vous sont rapportés.`,
+    },
+    plan: "Formule", rhythm: "Passages", first: "Premier passage", passage: "Passage", address: "Adresse",
+    dropoff: "Lieu de dépôt", options: "Options", ref: "Référence", month: "Chaque mois (4 semaines)", total: "Total du mois",
+    how: "À chaque passage, nous vous rapportons les vêtements de la fois précédente et prenons les nouveaux. Le premier passage ne fait que ramasser.",
+    pay: "Le mois se règle au premier passage de chaque mois, par Interac ou en argent comptant.",
+    payNow: "Le mois se règle à ce passage, par Interac ou en argent comptant.",
+    prepare: "Pour chaque passage",
+    steps: [
+      "Mettez vos vêtements dans un sac fermé, les poches vidées.",
+      "Nous ne prenons pas les vêtements humides, le cuir, le suède, la fourrure, les complets, les robes de soirée ou de mariée, ni les pièces marquées « nettoyage à sec seulement ».",
+    ],
+    clean: "Sans l'option lavage, vos vêtements doivent être propres et secs : nous ne repassons pas un vêtement sale.",
+    contact: (phone: string) => `Un passage à déplacer, une question ? Écrivez-nous ou appelez-nous au ${phone}.`,
+    sign: "L'équipe NIVEX",
+  },
+  en: {
+    subject: {
+      confirmed: (ref: string) => `Your NIVEX pickup subscription is confirmed · ${ref}`,
+      reminder: (today: boolean) => (today ? "We come by today" : "We come by tomorrow"),
+      cancelled: "A pickup in your subscription is cancelled",
+      ended: "Your NIVEX pickup subscription is ending",
+    },
+    intro: {
+      confirmed: (plan: string, p: string) => `Thank you, your ${plan} subscription is confirmed. First pickup on ${p}.`,
+      reminder: (p: string, today: boolean, first: boolean) => first
+        ? `We pick up your clothes ${today ? "today" : "tomorrow"} ${p.replace(/^.*?(entre|between)/, "$1")}.`
+        : `We come by ${today ? "today" : "tomorrow"} ${p.replace(/^.*?(entre|between)/, "$1")}: we bring back your pressed clothes and take the new ones.`,
+      cancelled: (p: string) => `The pickup on ${p} is cancelled. It does not count in your month: the month is extended accordingly.`,
+      ended: (plan: string) => `Your ${plan} subscription is ending. Upcoming pickups are cancelled; clothes already picked up will be brought back to you.`,
+    },
+    plan: "Plan", rhythm: "Pickups", first: "First pickup", passage: "Pickup", address: "Address",
+    dropoff: "Drop-off place", options: "Options", ref: "Reference", month: "Each month (4 weeks)", total: "Monthly total",
+    how: "At each pickup, we bring back last time's clothes and take the new ones. The first pickup only picks up.",
+    pay: "Each month is paid at its first pickup, by Interac or in cash.",
+    payNow: "This month is paid at this pickup, by Interac or in cash.",
+    prepare: "For each pickup",
+    steps: [
+      "Put your clothes in a closed bag, pockets emptied.",
+      "We do not take damp clothes, leather, suede, fur, suits, evening or wedding dresses, or pieces marked \"dry clean only\".",
+    ],
+    clean: "Without the washing option, your clothes must be clean and dry: we do not press dirty clothes.",
+    contact: (phone: string) => `A pickup to move, a question? Write to us or call us at ${phone}.`,
+    sign: "The NIVEX team",
+  },
+} as const;
+
+export function pickupPlanEmail(d: PickupPlanEmailData, kind: PickupPlanEmailKind) {
+  const t = PP[d.locale];
+  const today = Boolean(d.today);
+  const subject = kind === "confirmed" ? t.subject.confirmed(d.ref)
+    : kind === "reminder" ? t.subject.reminder(today) : t.subject[kind];
+  const intro = kind === "confirmed" ? t.intro.confirmed(d.plan, d.passageText)
+    : kind === "reminder" ? t.intro.reminder(d.passageText, today, d.firstPassage)
+      : kind === "cancelled" ? t.intro.cancelled(d.passageText) : t.intro.ended(d.plan);
+  const colon = d.locale === "en" ? ":" : " :";
+  const full = kind === "confirmed";
+  const withPrep = kind === "confirmed" || kind === "reminder";
+  const steps = [...t.steps, ...(d.options.includes(d.locale === "en" ? "With washing" : "Avec lavage") ? [] : [t.clean])];
+  const payLine = kind === "reminder" ? (d.payNow ? t.payNow : null) : full ? t.pay : null;
+
+  const inner = `
+  <tr><td style="padding:36px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    ${opening(d.name, intro, d.locale)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${row(t.plan, `<strong>${esc(d.plan)}</strong>`)}
+      ${kind !== "ended" ? row(full ? t.first : t.passage, `<strong>${esc(d.passageText)}</strong>`) : ""}
+      ${full || kind === "reminder" ? row(t.rhythm, esc(d.rhythm)) : ""}
+      ${row(t.address, esc(d.address))}
+      ${full ? row(t.dropoff, esc(d.dropoff)) : ""}
+      ${full ? row(t.options, esc(d.options)) : ""}
+      ${row(t.ref, esc(d.ref))}
+    </table>
+  </td></tr>
+  ${full ? `<tr><td style="padding:20px 40px 0;font-family:Helvetica,Arial,sans-serif;">
+    <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:4px;">${esc(t.month)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${d.lines.map((l) => row(`${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""}`, esc(l.amount))).join("")}
+      ${row(t.total, `<strong>${esc(d.total)}</strong>`)}
+    </table>
+  </td></tr>
+  ${note(t.how)}` : ""}
+  ${payLine ? note(payLine) : ""}
+  ${withPrep ? `<tr><td style="padding:24px 40px 0;font-family:Helvetica,Arial,sans-serif;">
+    <div style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:${GOLD};margin-bottom:10px;">${esc(t.prepare)}</div>
+    <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.8;color:${INK};">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
+  </td></tr>` : ""}
+  ${note(t.contact(PHONE))}
+  <tr><td style="padding:22px 40px 30px;font-family:Helvetica,Arial,sans-serif;font-size:14px;color:${INK};">${esc(t.sign)}</td></tr>`;
+
+  const text = [
+    T[d.locale].hi(d.name.split(" ")[0]), "", intro, "",
+    `${t.plan}${colon} ${d.plan}`,
+    ...(kind !== "ended" ? [`${full ? t.first : t.passage}${colon} ${d.passageText}`] : []),
+    ...(full || kind === "reminder" ? [`${t.rhythm}${colon} ${d.rhythm}`] : []),
+    `${t.address}${colon} ${d.address}`,
+    ...(full ? [`${t.dropoff}${colon} ${d.dropoff}`, `${t.options}${colon} ${d.options}`] : []),
+    `${t.ref}${colon} ${d.ref}`,
+    ...(full
+      ? ["", `${t.month}${colon}`, ...d.lines.map((l) => `  · ${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""}${colon} ${l.amount}`),
+        `${t.total}${colon} ${d.total}`, "", t.how]
+      : []),
+    ...(payLine ? ["", payLine] : []),
+    ...(withPrep ? ["", `${t.prepare}${colon}`, ...steps.map((s) => `  · ${s}`)] : []),
+    "", t.contact(PHONE), "", t.sign,
+  ].join("\n");
+
+  return { subject, html: shell(inner, intro, CONTACT_EMAIL, d.locale), text };
+}
+
+/** L'avis de l'artisan : un nouvel abonnement collecte, en français. */
+export function pickupPlanOwnerNotification(d: PickupPlanEmailData & { phone: string; email: string; comment: string | null; partnerCode: string | null; passages: string[] }) {
+  const tel = d.phone.replace(/[^\d+]/g, "");
+  const inner = `
+  <tr><td style="padding:34px 40px 10px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.7;color:${MUTED};">Nouvel abonnement collecte pris sur le site.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      ${row("Client", `<strong>${esc(d.name)}</strong>`)}
+      ${row("Formule", `<strong>${esc(d.plan)}</strong>`)}
+      ${row("Passages", esc(d.rhythm))}
+      ${row("Premier passage", `<strong>${esc(d.passageText)}</strong>`)}
+      ${row("Passages posés", esc(d.passages.join(" · ")))}
+      ${row("Adresse", esc(d.address))}
+      ${row("Dépôt", esc(d.dropoff))}
+      ${row("Téléphone", `<a href="tel:${esc(tel)}" style="color:${GOLD};text-decoration:none;">${esc(d.phone)}</a>`)}
+      ${row("Courriel", `<a href="mailto:${esc(d.email)}" style="color:${GOLD};text-decoration:none;">${esc(d.email)}</a>`)}
+      ${row("Options", esc(d.options))}
+      ${d.lines.map((l) => row(`${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""}`, esc(l.amount))).join("")}
+      ${row("Total du mois", `<strong>${esc(d.total)}</strong>`)}
+      ${d.partnerCode ? row("Code partenaire", esc(d.partnerCode)) : ""}
+      ${d.comment ? row("Commentaire", esc(d.comment)) : ""}
+      ${row("Référence", esc(d.ref))}
+      ${row("Langue", d.locale === "en" ? "Anglais" : "Français")}
+    </table>
+  </td></tr>
+  <tr><td style="padding:24px 40px 34px;"></td></tr>`;
+  const text = [
+    "Nouvel abonnement collecte pris sur le site.", "",
+    `Client : ${d.name}`, `Formule : ${d.plan}`, `Passages : ${d.rhythm}`, `Premier passage : ${d.passageText}`,
+    `Passages posés : ${d.passages.join(" · ")}`,
+    `Adresse : ${d.address}`, `Dépôt : ${d.dropoff}`, `Téléphone : ${d.phone}`, `Courriel : ${d.email}`,
+    `Options : ${d.options}`,
+    ...d.lines.map((l) => `  · ${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""} : ${l.amount}`),
+    `Total du mois : ${d.total}`,
+    ...(d.partnerCode ? [`Code partenaire : ${d.partnerCode}`] : []),
+    ...(d.comment ? [`Commentaire : ${d.comment}`] : []),
+    `Référence : ${d.ref}`,
+  ].join("\n");
+  return { subject: `Nouvel abonnement collecte · ${d.plan} · ${d.name}`, html: shell(inner, d.passageText), text };
+}

@@ -56,7 +56,7 @@ const { en } = await import("../src/lib/i18n/en.ts");
 const { proFr, proEn } = await import("../src/lib/i18n/pro.ts");
 const { DEFAULT_PICKUP_CONFIG } = await import("../src/lib/pickup-shared.ts");
 /* Les pages dont le titre est celui de l'artisan, hors des règles des autres. */
-const OWN_TITLES = ["pro", "collecte", "collecteReserver"];
+const OWN_TITLES = ["pro", "collecte", "collecteReserver", "collecteAbonnement"];
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
@@ -1384,9 +1384,14 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
     "### Do you come to my neighbourhood?\n\nIn Montreal: Downtown,",
     "No travel fees in Montreal.", "### Subscriptions in Zone B, per cycle", "- VIP: $400 + $60 travel, i.e. 4 visits × $15",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
-  /* Par langue : sept questions, une zone payante, et la collecte (prix, refus, conditions). */
-  assert.equal((txt.match(/^### /gm) ?? []).length, 22, "sept questions, une zone payante et trois rubriques de collecte par langue");
-  for (const bit of ["### Les prix\n\nÀ la pièce, sans taxe.", "- Chemise : 5 $ (lavage : + 1,50 $)", "### Ce que nous ne prenons pas",
+  /* Par langue : sept questions, une zone payante, et la collecte (abonnements, prix, refus, conditions). */
+  assert.equal((txt.match(/^### /gm) ?? []).length, 24, "sept questions, une zone payante et quatre rubriques de collecte par langue");
+  for (const bit of ["### Abonnements collecte", "- Collecte 20 : 100 $ par mois, 20 chemises par mois, un passage par semaine",
+    "- Collecte Maison : 260 $ par mois, 40 chemises par mois et 4 parures de draps", "Collecte et livraison comprises en zone",
+    "### Pickup subscriptions", "- Pickup 10: $50 per month, 10 shirts per month, one pickup every two weeks"]) {
+    assert.ok(txt.includes(bit), `« ${bit} » manquant`);
+  }
+  for (const bit of ["### Les prix\n\nÀ la pièce, sans taxe.", "- Chemise : 4 $ (lavage : + 2,50 $)", "### Ce que nous ne prenons pas",
     "- En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.", "### Terms"]) {
     assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   }

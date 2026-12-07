@@ -569,6 +569,13 @@ function fakeTwilio(o = {}) {
       const next = page === 0 && o.paged ? `${u.pathname}?Page=1&PageSize=1&PageToken=PA1${to ? `&To=${encodeURIComponent(to)}` : ""}` : null;
       return Response.json({ messages: o.paged ? all.slice(page, page + 1) : all, next_page_uri: next });
     }
+    if (u.pathname.endsWith("/Calls.json") && (init.method ?? "GET") === "GET") {
+      const to = u.searchParams.get("To"), from = u.searchParams.get("From");
+      return Response.json({ calls: (o.calls ?? []).filter((c) => (!to || c.to === to) && (!from || c.from === from)), next_page_uri: null });
+    }
+    if (u.pathname.endsWith("/Calls.json") && init.method === "POST") {
+      return Response.json({ sid: `CA${"9".repeat(32)}`, status: "queued" }, { status: 201 });
+    }
     if (u.pathname.endsWith("/Messages.json") && init.method === "POST") {
       if (o.refuse) return new Response(JSON.stringify({ code: o.refuse, message: "Refusé +15145550123" }), { status: 400 });
       const b = new URLSearchParams(String(init.body));
@@ -638,7 +645,7 @@ await test("l'artisan écrit depuis l'onglet : le texto part du numéro de la ma
     assert.equal(ok.message.direction, "out");
     assert.equal(ok.message.status, "queued");
     assert.equal(ok.message.body, "Bonjour Marie, je serai là à 18 h.\nStyve");
-    const sent = new URLSearchParams(String(tw.calls[0].init.body));
+    const sent = new URLSearchParams(String(tw.calls.find((x) => x.init.method === "POST").init.body));
     assert.equal(sent.get("To"), "+15145550123");
     assert.equal(sent.get("From"), "+14385550000", "le numéro de la maison");
     assert.equal(sent.get("Body"), "Bonjour Marie, je serai là à 18 h.\nStyve");
@@ -674,6 +681,92 @@ await test("l'artisan écrit depuis l'onglet : le texto part du numéro de la ma
   assert.equal(off.ok, false);
   assert.equal(off.status, 503);
   delete process.env.TWILIO_ACCOUNT_SID;
+});
+
+await test("STOP bloque les envois : le site relit ses réponses chez Twilio avant d'écrire", async () => {
+  Object.assign(process.env, { TWILIO_ACCOUNT_SID: "AC123", TWILIO_AUTH_TOKEN: "jeton", TWILIO_FROM: "+14385550000" });
+  let tw = fakeTwilio({ messages: [msg({ sid: sid(5), direction: "inbound", from: MARIE, to: "+14385550000", body: "STOP", status: "received", date_sent: at(15) })] });
+  try {
+    const r = await sendText({ to: "514 555-0123", body: "Bonjour" });
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 409);
+    assert.match(r.reason, /STOP/);
+    assert.ok(!tw.calls.some((x) => x.init.method === "POST"), "rien ne part");
+  } finally {
+    tw.restore();
+  }
+  tw = fakeTwilio({ messages: [
+    msg({ sid: sid(5), direction: "inbound", from: MARIE, to: "+14385550000", body: "STOP", status: "received", date_sent: at(15) }),
+    msg({ sid: sid(6), direction: "inbound", from: MARIE, to: "+14385550000", body: "START", status: "received", date_sent: at(16) }),
+  ] });
+  try {
+    assert.equal((await sendText({ to: "514 555-0123", body: "Bonjour" })).ok, true, "START rouvre les envois");
+  } finally {
+    tw.restore();
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_FROM;
+  }
+});
+
+await test("les appels d'un numéro : une jambe par appel, la durée, et la liste des conversations les compte", async () => {
+  const { callParty, callsWith, callText, callLength } = await import("../src/lib/conversations.ts");
+  const HOUSE = "+14385550000";
+  const call = (o) => ({ status: "completed", duration: "0", start_time: at(10), ...o });
+  const calls = [
+    /* Marie appelle la maison ; la jambe qui fait sonner le cellulaire de l'artisan ne compte pas. */
+    call({ sid: "CA1", from: MARIE, to: HOUSE, direction: "inbound", duration: "252", start_time: at(9) }),
+    call({ sid: "CA2", from: MARIE, to: OWNER, direction: "outbound-dial", duration: "240", start_time: at(9) }),
+    /* La maison appelle Marie : le cellulaire d'abord (ne compte pas), puis Marie. */
+    call({ sid: "CA3", from: HOUSE, to: OWNER, direction: "outbound-api", duration: "70", start_time: at(11) }),
+    call({ sid: "CA4", from: HOUSE, to: MARIE, direction: "outbound-dial", duration: "45", start_time: at(11, 1) }),
+    call({ sid: "CA5", from: HOUSE, to: MARIE, direction: "outbound-dial", status: "no-answer", duration: "0", start_time: at(12) }),
+  ];
+  assert.equal(callParty(calls[1], [HOUSE]), null);
+  const list = callsWith(MARIE, calls, [HOUSE]);
+  assert.deepEqual(list.map((c) => [c.sid, c.direction, c.seconds]), [["CA1", "in", 252], ["CA4", "out", 45], ["CA5", "out", null]]);
+  assert.deepEqual(list.map(callText), ["Appel reçu · 4 min 12 s", "Appel sortant · 45 s", "Appel sortant · sans réponse"]);
+  assert.equal(callLength(120), "2 min");
+  /* Une personne qu'on n'a fait qu'appeler a sa conversation, sans « à répondre ». */
+  const g = groupConversations([], { exclude: [OWNER, HOUSE], names: new Map([[MARIE.slice(-10), "Marie Test"]]), calls, house: [HOUSE] });
+  assert.equal(g.length, 1);
+  assert.equal(g[0].name, "Marie Test");
+  assert.equal(g[0].excerpt, "Appel sortant · sans réponse");
+  assert.equal(g[0].awaiting, false);
+});
+
+await test("« Appeler » : le cellulaire de l'artisan sonne d'abord, sous le numéro de la maison ; la touche relie la personne", async () => {
+  const { startCall } = await import("../src/lib/conversations.ts");
+  const V = await import("../src/lib/voice.ts");
+  Object.assign(process.env, { TWILIO_ACCOUNT_SID: "AC123", TWILIO_AUTH_TOKEN: "jeton", TWILIO_FROM: "+14385550000", SMS_OWNER_TO: OWNER });
+  const tw = fakeTwilio();
+  try {
+    const r = await startCall("514 555-0123");
+    assert.equal(r.ok, true);
+    const post = tw.calls.find((x) => x.url.endsWith("/Calls.json") && x.init.method === "POST");
+    const b = new URLSearchParams(String(post.init.body));
+    assert.equal(b.get("To"), OWNER, "le cellulaire d'abord");
+    assert.equal(b.get("From"), "+14385550000", "sous le numéro de la maison");
+    assert.match(b.get("Url"), /\/api\/voice\/outbound\/15145550123$/);
+    for (const [to, why] of [["212 555 0100", /canadiens/], ["555-0123", /dix chiffres/], ["438 555-0000", /maison/]]) {
+      const no = await startCall(to);
+      assert.equal(no.ok, false);
+      assert.match(no.reason, why);
+    }
+    delete process.env.SMS_OWNER_TO;
+    assert.match((await startCall("514 555-0123")).reason, /SMS_OWNER_TO/);
+  } finally {
+    tw.restore();
+    delete process.env.TWILIO_ACCOUNT_SID;
+    delete process.env.TWILIO_FROM;
+  }
+  /* L'annonce attend une touche ; sans touche, personne n'est appelé. */
+  const screen = V.twimlOutboundScreen({ prompt: V.outboundPrompt({ to: MARIE, name: "Marie Test" }), connect: "https://www.example.com/c" });
+  assert.match(screen, /<Gather numDigits="1"/);
+  assert.match(screen, /Appel NIVEX vers Marie Test, 5 1 4, 5 5 5, 0 1 2 3/);
+  assert.match(screen, /<Hangup\/><\/Response>$/);
+  assert.match(V.twimlOutboundConnect({ digits: "", to: MARIE, house: "+14503676231" }), /<Hangup\/>/);
+  const dial = V.twimlOutboundConnect({ digits: "1", to: MARIE, house: "+14503676231" });
+  assert.match(dial, /<Dial callerId="\+14503676231" timeout="30"><Number>\+15145550123<\/Number><\/Dial>/);
 });
 
 await test("une photo jointe se lit chez Twilio, renvoi suivi sans la clé ; seules les images ordinaires s'affichent", async () => {

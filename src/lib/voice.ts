@@ -201,3 +201,47 @@ export function answeredCallAlert(o: { from: string; name: string | null; at: Da
   const minutes = Math.round((o.seconds ?? 0) / 60);
   return toGsm7(`NIVEX : appel ${who}, à ${smsTime(o.at, o.tz, "fr")}${minutes >= 1 ? `, ${minutes} min` : ""}.`);
 }
+
+/* ============================ Les appels de la maison ============================ */
+
+/*
+ * Le bouton « Appeler » de l'onglet Messages (7 décembre 2026). Twilio
+ * appelle d'abord le cellulaire de l'artisan, sous le numéro de la maison ;
+ * quand il décroche, une voix annonce qui l'on va joindre et attend une
+ * touche (/api/voice/outbound/<numéro>) ; la touche fait appeler la
+ * personne, sous le numéro de la maison, et relie les deux
+ * (/api/voice/outbound/<numéro>/connect). Sans touche, rien ne part : une
+ * boîte vocale qui décroche n'appelle jamais le client à sa place.
+ */
+
+/** Le temps laissé au cellulaire de l'artisan pour décrocher. */
+export const OUTBOUND_RING_SECONDS = 30;
+
+/** Le temps laissé à la personne appelée pour décrocher. */
+export const CALLEE_RING_SECONDS = 30;
+
+/** Au-delà de ce nombre d'appels lancés depuis l'onglet dans l'heure, les suivants ne partent pas. */
+export const ADMIN_CALLS_PER_HOUR = 30;
+
+/** Ce qu'entend l'artisan quand son cellulaire décroche. */
+export function outboundPrompt(o: { to: string; name: string | null }): string {
+  const who = o.name ? `${o.name}, ${spokenNumber(o.to)}` : `le ${spokenNumber(o.to)}`;
+  return `Appel NIVEX vers ${who}. Appuyez sur une touche pour lancer l'appel.`;
+}
+
+/** L'annonce, puis la touche attendue ; sans touche, on raccroche et personne n'est appelé. */
+export function twimlOutboundScreen(o: { prompt: string; connect: string; seconds?: number }): string {
+  return `${XML}<Response><Gather numDigits="1" timeout="${o.seconds ?? 8}" `
+    + `action="${xmlEscape(o.connect)}" method="POST"><Say ${FR_VOICE}>${xmlEscape(o.prompt)}</Say></Gather>`
+    + `<Hangup/></Response>`;
+}
+
+/**
+ * La touche de l'artisan : on appelle la personne sous le numéro de la
+ * maison, et on relie. Rien : on raccroche.
+ */
+export function twimlOutboundConnect(o: { digits: string | null | undefined; to: string; house: string; seconds?: number }): string {
+  if (!(o.digits ?? "").trim()) return `${XML}<Response><Hangup/></Response>`;
+  return `${XML}<Response><Dial callerId="${xmlEscape(o.house)}" timeout="${o.seconds ?? CALLEE_RING_SECONDS}">`
+    + `<Number>${xmlEscape(o.to)}</Number></Dial></Response>`;
+}

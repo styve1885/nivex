@@ -19,7 +19,7 @@ import { firstSessionPriceCents } from "@/lib/pricing";
  */
 
 /** Date de dernière révision des deux documents. */
-export const LEGAL_UPDATED = "2026-12-06";
+export const LEGAL_UPDATED = "2026-12-07";
 
 /*
  * Les noms d'accolades ne portent que des lettres : `fill` ne reconnaît rien

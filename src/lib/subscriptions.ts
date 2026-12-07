@@ -2051,7 +2051,7 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
      (lib/pickups.ts). Chargé à la demande : le module importe celui-ci. */
   const pickups = await import("./pickups").then((m) => m.runPickupDaily(now, settings)).catch(async (e) => {
     await logEvent("pickup_daily_failed", { error: describe(e) });
-    return { pickupReminders: 0, pickupSmsReminders: 0 };
+    return { pickupReminders: 0, pickupSmsReminders: 0, pickupPassagesAdded: 0 };
   });
 
   /* — Texto de deux heures avant — retiré le 14 novembre 2026 : plus rien

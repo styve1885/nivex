@@ -163,7 +163,7 @@ try {
     const m0 = g.mails.length, t0 = texts.length;
     dry = await pk.createPickup({ ...base, counts: { chemise: 8, pantalon: 2 }, wash: false, cleanDry: true, slot: { date: MON, start: "17:30", end: "21:30" } });
     assert.deepEqual(slotOf(dry), { pickup: { date: MON, start: "17:30", end: "21:30" }, delivery: { date: TUE, start: "17:30", end: "21:30" } });
-    assert.equal(dry.estimateCents, 8 * 500 + 2 * 600 + 800);
+    assert.equal(dry.estimateCents, 8 * 400 + 2 * 600 + 800);
     const m = clientMails(m0)[0];
     assert.match(m.subject, /Votre collecte NIVEX est confirmée/);
     assert.match(m.text, /L'équipe NIVEX/);
@@ -178,8 +178,8 @@ try {
       slot: { date: FRI, start: "09:00", end: "13:00" } });
     const mon = addDaysToKey(FRI, 3);
     assert.deepEqual(slotOf(wet).delivery, { date: mon, start: "17:30", end: "21:30" });
-    /* 10 × 5 $ + 15 $ + lavage 11 pièces (10 × 1,50 $ + 1,50 $) + cintre 10 × 1 $ = 91,50 $, + 8 $ de zone A. */
-    assert.equal(wet.estimateCents, 5000 + 1500 + 1650 + 1000 + 800);
+    /* Prix du 7 décembre 2026 : 10 × 4 $ + 15 $ + lavage 11 pièces × 2,50 $ + cintre 10 × 1 $ = 92,50 $, + 8 $ de zone A. */
+    assert.equal(wet.estimateCents, 4000 + 1500 + 2750 + 1000 + 800);
   });
 
   await step("le créneau de collecte ferme la séance à domicile qui le croise, premier arrivé, premier servi", async () => {
@@ -211,16 +211,16 @@ try {
     assert.deepEqual(fri.map((s) => s.leg), ["pickup"]);
   });
 
-  /* 10 chemises reçues au lieu de 8, 2 pantalons : 62 $ + 8 $ de zone A = 70 $. */
-  await walk(dry, "Sans lavage", { chemise: 10, pantalon: 2 }, ["Chemise", "Pantalon", "Bordereau n° B-001", "70,00"]);
-  /* 12 chemises lavées et 1 nappe : 60 + 15 + lavage 19,50 + cintre 10 = 104,50 $ ; plus de 100 $ : collecte offerte. */
-  await walk(wet, "Avec lavage", { chemise: 12, "nappe-grande": 1 }, ["Chemise", "Lavage", "Sur cintre", "104,50"]);
+  /* 10 chemises reçues au lieu de 8, 2 pantalons : 52 $ + 8 $ de zone A = 60 $. */
+  await walk(dry, "Sans lavage", { chemise: 10, pantalon: 2 }, ["Chemise", "Pantalon", "Bordereau n° B-001", "60,00"]);
+  /* 12 chemises lavées et 1 nappe : 48 + 15 + lavage 32,50 + cintre 10 = 105,50 $ ; plus de 100 $ : collecte offerte. */
+  await walk(wet, "Avec lavage", { chemise: 12, "nappe-grande": 1 }, ["Chemise", "Lavage", "Sur cintre", "105,50"]);
 
   await step("le montant final suit les pièces reçues ; dès 100 $, la collecte et la livraison sont offertes", async () => {
     const a = await pk.findPickup(dry.id), b = await pk.findPickup(wet.id);
-    assert.equal(pk.pickupQuote(a).totalCents, 7000);
+    assert.equal(pk.pickupQuote(a).totalCents, 6000);
     assert.equal(pk.pickupQuote(b).feeCents, 0);
-    assert.equal(pk.pickupQuote(b).totalCents, 10450);
+    assert.equal(pk.pickupQuote(b).totalCents, 10550);
   });
 
   await step("une commande annulée, « Avertir le client » cochée : courriel et texto, le créneau se libère", async () => {

@@ -116,6 +116,9 @@ export type Pickup = {
   clientEmailKind: string | null;
   createdAt: Date;
   photos: number;
+  /** Un passage d'abonnement collecte (lib/pickup-plans.ts), et son rang dans la série. */
+  subscriptionId: string | null;
+  seq: number | null;
 };
 
 const date = (v: unknown) => (v ? new Date(v as string) : null);
@@ -149,8 +152,12 @@ function hydrate(r: Row): Pickup {
     clientEmailedAt: date(r.client_emailed_at), clientEmailKind: (r.client_email_kind as string) ?? null,
     createdAt: new Date(r.created_at as string),
     photos: Number(r.photos ?? 0),
+    subscriptionId: r.subscription_id ? String(r.subscription_id) : null,
+    seq: r.seq == null ? null : Number(r.seq),
   };
 }
+
+export { hydrate as hydratePickup };
 
 export async function findPickup(id: string): Promise<Pickup | null> {
   await ensureSchema();
@@ -519,6 +526,8 @@ export async function setPickupStatus(raw: z.input<typeof StatusInput>): Promise
   const p = await findPickup(i.id);
   if (!p) throw new PickupError("not_found");
   if (p.status === "cancelled") throw new PickupError("cancelled");
+  /* Un passage d'abonné se règle au mois, dans l'onglet Abonnés : jamais de facture à la pièce. */
+  if (p.subscriptionId && i.status === "paid") throw new PickupError("subscription");
   const stamp = STATUS_STAMP[i.status];
   if (stamp === "picked_at") await sql()`UPDATE nivex_pickups SET status = ${i.status}, picked_at = coalesce(picked_at, now()), updated_at = now() WHERE id = ${p.id}`;
   else if (stamp === "ready_at") await sql()`UPDATE nivex_pickups SET status = ${i.status}, ready_at = coalesce(ready_at, now()), updated_at = now() WHERE id = ${p.id}`;
@@ -532,7 +541,7 @@ export async function setPickupStatus(raw: z.input<typeof StatusInput>): Promise
     out.notified = await notifyClient(out.pickup, "ready", settings);
   }
   const inv = await import("./invoices");
-  if (i.status === "delivered" && out.pickup.invoiceAuto) {
+  if (i.status === "delivered" && out.pickup.invoiceAuto && !out.pickup.subscriptionId) {
     try {
       const draft = await inv.draftFor({ kind: "pickup", pickupId: p.id });
       if (draft.status === "draft") await inv.refillDraft(draft.id);
@@ -600,6 +609,11 @@ export async function cancelPickup(raw: z.input<typeof CancelInput>): Promise<St
   const p = await findPickup(i.id);
   if (!p) throw new PickupError("not_found");
   if (p.status === "cancelled") return { pickup: p };
+  if (p.subscriptionId) {
+    /* Un passage d'abonné : le mois se prolonge, la livraison suit (lib/pickup-plans.ts). */
+    const r = await (await import("./pickup-plans")).cancelPassage({ id: p.id, notify: i.notify });
+    return { pickup: (await findPickup(p.id))!, notified: r.notified };
+  }
   await sql()`UPDATE nivex_pickups SET status = 'cancelled', cancelled_at = now(), updated_at = now() WHERE id = ${p.id}`;
   const settings = await getSettings();
   await removeEvents(p.id, settings);
@@ -615,6 +629,7 @@ export async function cancelPickup(raw: z.input<typeof CancelInput>): Promise<St
 export async function resendToClient(id: string): Promise<{ email: boolean }> {
   const p = await findPickup(id);
   if (!p) throw new PickupError("not_found");
+  if (p.subscriptionId) return { email: false };
   const settings = await getSettings();
   const kind: PickupEmailKind = p.status === "cancelled" ? "cancelled" : p.status === "ready" ? "ready" : "confirmed";
   const at = settings.connected ? await ownerAccessToken().catch(() => null) : null;
@@ -704,7 +719,7 @@ export async function deletePhoto(id: string): Promise<void> {
  * Le rappel de la veille d'une collecte, par courriel et par texto, réservé
  * en base avant l'envoi : un second passage ne renvoie rien.
  */
-export async function runPickupDaily(now: Date, settings: Settings): Promise<{ pickupReminders: number; pickupSmsReminders: number }> {
+export async function runPickupDaily(now: Date, settings: Settings): Promise<{ pickupReminders: number; pickupSmsReminders: number; pickupPassagesAdded: number }> {
   await ensureSchema();
   const tz = settings.timezone;
   const tomorrow = dateKey(new Date(now.getTime() + 86_400_000), tz);
@@ -715,9 +730,28 @@ export async function runPickupDaily(now: Date, settings: Settings): Promise<{ p
       AND pickup_start > ${now.toISOString()}
       AND pickup_start < ${new Date(now.getTime() + 2 * 86_400_000).toISOString()}`) as Row[];
   const at = settings.connected ? await ownerAccessToken().catch(() => null) : null;
+  const plans = await import("./pickup-plans");
   for (const r of rows) {
     const p = hydrate(r);
     if (dateKey(p.pickupStart, tz) !== tomorrow) continue;
+    if (p.subscriptionId) {
+      /* Un passage d'abonné : son propre texte, et le paiement au premier passage du mois. */
+      if (at && !r.reminder_sent_at) {
+        const claimed = (await sql()`UPDATE nivex_pickups SET reminder_sent_at = now() WHERE id = ${p.id} AND reminder_sent_at IS NULL RETURNING id`) as Row[];
+        if (claimed[0]) {
+          if (await plans.passageReminder(p, settings, "email").catch(() => false)) pickupReminders++;
+          else await sql()`UPDATE nivex_pickups SET reminder_sent_at = NULL WHERE id = ${p.id}`;
+        }
+      }
+      if (!r.sms_reminded_at) {
+        const claimed = (await sql()`UPDATE nivex_pickups SET sms_reminded_at = now() WHERE id = ${p.id} AND sms_reminded_at IS NULL RETURNING id`) as Row[];
+        if (claimed[0]) {
+          if (await plans.passageReminder(p, settings, "sms").catch(() => false)) pickupSmsReminders++;
+          else await sql()`UPDATE nivex_pickups SET sms_reminded_at = NULL WHERE id = ${p.id}`;
+        }
+      }
+      continue;
+    }
     const d = emailData(p, tz, settings.currency || "CAD", { today: false });
     if (at && !r.reminder_sent_at) {
       const claimed = (await sql()`UPDATE nivex_pickups SET reminder_sent_at = now() WHERE id = ${p.id} AND reminder_sent_at IS NULL RETURNING id`) as Row[];
@@ -743,7 +777,11 @@ export async function runPickupDaily(now: Date, settings: Settings): Promise<{ p
       }
     }
   }
-  return { pickupReminders, pickupSmsReminders };
+  const { passagesAdded } = await plans.runPickupPlansDaily(now, settings).catch((e) => {
+    console.error("[nivex] passages d'abonnés non posés :", e);
+    return { passagesAdded: 0 };
+  });
+  return { pickupReminders, pickupSmsReminders, pickupPassagesAdded: passagesAdded };
 }
 
 /* ============================ La tournée du jour ============================ */
@@ -762,7 +800,7 @@ export function roundOf(list: Pickup[], key: string, tz: string): RoundStop[] {
     const base = {
       pickupId: p.id, ref: p.ref, name: p.clientName, phone: p.clientPhone, address: p.address, postalCode: p.postalCode,
       dropoff: p.dropoff, dropoffNote: p.dropoffNote, wash: p.wash, status: p.status,
-      pieces: Object.values(countsOf(p)).reduce((s, n) => s + n, 0), totalCents: pickupQuote(p).totalCents,
+      pieces: Object.values(countsOf(p)).reduce((s, n) => s + n, 0), totalCents: p.subscriptionId ? 0 : pickupQuote(p).totalCents,
     };
     if (dateKey(p.pickupStart, tz) === key) out.push({ ...base, leg: "pickup", start: p.pickupStart, end: p.pickupEnd });
     if (dateKey(p.deliveryStart, tz) === key) out.push({ ...base, leg: "delivery", start: p.deliveryStart, end: p.deliveryEnd });

@@ -5,7 +5,7 @@ import { siteOrigin } from "./google";
 import { formatMoney, minutesToText } from "./time";
 import { feeTable, feeZones, montrealTravelFree, servedText, type FeeRow } from "./travel";
 import { delayFill, pageDescription } from "./seo";
-import { DEFAULT_PICKUP_CONFIG, servedPlaces, type PickupConfig } from "./pickup-shared";
+import { DEFAULT_PICKUP_CONFIG, planMonthPieces, servedPlaces, type PickupConfig } from "./pickup-shared";
 import { getPickupText } from "./i18n/pickup";
 import { areasSentence } from "./areas";
 import { faqFill } from "@/components/home/faq-fill";
@@ -66,6 +66,7 @@ function pickupLines(c: PickupConfig, s: Settings, lang: "fr" | "en", full: bool
     `- ${p.prices.zoneA.replace("{fee}", fee(c.feeACents))}`,
     `- ${p.prices.zoneB.replace("{fee}", fee(c.feeBCents))}`,
     `- ${p.prices.freeFrom.replace("{amount}", money(c.freeFromCents))}`,
+    ...(full ? planLines(c, p, money, lang) : []),
     ...(full ? [
       "",
       `### ${p.prices.title}`,
@@ -85,6 +86,27 @@ function pickupLines(c: PickupConfig, s: Settings, lang: "fr" | "en", full: bool
       ...p.conditions.items.map((x) => `- ${x}`),
     ] : []),
     "",
+  ];
+}
+
+/* Les abonnements collecte (7 décembre 2026) : chaque formule et son prix,
+   puis les frais par passage, depuis l'onglet Collectes. */
+function planLines(c: PickupConfig, p: ReturnType<typeof getPickupText>, money: (x: number) => string, lang: "fr" | "en"): string[] {
+  const plans = c.plans.filter((x) => x.active);
+  if (plans.length === 0) return [];
+  const t = p.plans;
+  const n = (x: string, v: number) => x.replace("{n}", String(v)).replace(/\u00a0/g, " ");
+  const feeA = c.planFeeACents > 0 ? t.feeZone.replace("{fee}", money(c.planFeeACents)) : t.feesIncluded;
+  const feeB = c.planFeeBCents > 0 ? money(c.planFeeBCents) : t.feesIncluded;
+  return [
+    "",
+    `### ${t.eyebrow}`,
+    "",
+    ...plans.map((x) => {
+      const m = planMonthPieces(x);
+      return `- ${lang === "en" ? x.en : x.fr} : ${money(x.monthCents)} ${t.perMonth}, ${n(t.shirtsMonth, m.shirts)}${m.sheets ? ` ${n(t.sheetsMonth, m.sheets)}` : ""}, ${(x.everyWeeks === 2 ? t.biweekly : t.weekly).toLowerCase()}`;
+    }),
+    `- ${t.fees.replace("{feeA}", feeA).replace("{feeB}", feeB)}`,
   ];
 }
 
