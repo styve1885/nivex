@@ -9,6 +9,7 @@ import { moneyRange } from "@/lib/items";
 import type { HeardFrom } from "@/lib/attribution";
 import type { ZoneStatus } from "@/lib/travel";
 import { arrivalHint, readAttribution } from "../SiteMeasurement";
+import { reportConversion } from "@/lib/google-ads";
 import { Stepper } from "./Stepper";
 import { HeardFromField } from "./HeardFromField";
 import { PartnerCodeField, partnerHint } from "./PartnerCodeField";
@@ -347,6 +348,14 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
           setError(data.error === "rate_limited" ? t.booking.errors.tooMany : t.booking.errors.generic);
         }
         return;
+      }
+      /* La séance est enregistrée : la conversion Google Ads part, une fois
+         pour ce numéro. Le montant : la séance et les pièces, plus les frais
+         de déplacement, sans taxe (la maison n'en perçoit pas). */
+      if (!data.demo) {
+        reportConversion(data.ref, typeof data.estimateCents === "number"
+          ? data.estimateCents + (typeof data.travelFeeCents === "number" ? data.travelFeeCents : 0)
+          : null);
       }
       setDone({
         ref: data.ref,

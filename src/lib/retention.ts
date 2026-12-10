@@ -130,7 +130,8 @@ export async function purgeExpired(): Promise<Purged> {
         client_name = ${ERASED_NAME}, client_email = r.erased, client_phone = '',
         address = '', city = '', postal_code = '', notes = NULL,
         referrer = substring(x.referrer from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]+'),
-        landing_page = NULL, first_seen_at = NULL, visit_count = NULL, referred_by = NULL
+        landing_page = NULL, first_seen_at = NULL, visit_count = NULL, referred_by = NULL,
+        gclid = NULL
       FROM jsonb_to_recordset(${JSON.stringify(list)}::jsonb) AS r(id uuid, erased text)
       WHERE x.id = r.id`;
   }
@@ -155,7 +156,7 @@ export async function purgeExpired(): Promise<Purged> {
     await q`
       UPDATE nivex_pickups x SET
         client_name = ${ERASED_NAME}, client_email = r.erased, client_phone = '',
-        address = '', dropoff_note = NULL, comment = NULL, defects = NULL
+        address = '', dropoff_note = NULL, comment = NULL, defects = NULL, gclid = NULL
       FROM jsonb_to_recordset(${JSON.stringify(list)}::jsonb) AS r(id uuid, erased text)
       WHERE x.id = r.id`;
   }
@@ -173,7 +174,7 @@ export async function purgeExpired(): Promise<Purged> {
     await q`
       UPDATE nivex_pickup_subscriptions x SET
         client_name = ${ERASED_NAME}, client_email = r.erased, client_phone = '',
-        address = '', dropoff_note = NULL, comment = NULL
+        address = '', dropoff_note = NULL, comment = NULL, gclid = NULL
       FROM jsonb_to_recordset(${JSON.stringify(list)}::jsonb) AS r(id uuid, erased text)
       WHERE x.id = r.id`;
   }

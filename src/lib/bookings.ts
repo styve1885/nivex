@@ -3,7 +3,7 @@ import { ensureSchema, sql, logEvent } from "./db";
 import { bookingRef, token } from "./crypto";
 import { getSettingsStrict, type Settings } from "./settings";
 import {
-  bookingGroup, clip, heardFromText, isHeardFrom, isStoredHeardFrom, referrerHost, refName,
+  bookingGroup, cleanGclid, clip, heardFromText, isHeardFrom, isStoredHeardFrom, referrerHost, refName,
   type SourceGroup, type StoredHeardFrom,
 } from "./attribution";
 import { estimateCents, loadBusy, slotIsFree } from "./availability";
@@ -149,6 +149,8 @@ export type BookingOrigin = {
   landing: string | null;
   firstSeenAt: Date | null;
   visits: number | null;
+  /** L'identifiant de clic de Google Ads : la réservation suit une annonce. */
+  gclid: string | null;
 };
 
 type Row = Record<string, unknown>;
@@ -182,6 +184,7 @@ export function hydrate(r: Row): Booking {
       landing: (r.landing_page as string) ?? null,
       firstSeenAt: r.first_seen_at ? new Date(r.first_seen_at as string) : null,
       visits: r.visit_count == null ? null : Number(r.visit_count),
+      gclid: (r.gclid as string) ?? null,
     },
     subscriptionId: (r.subscription_id as string) ?? null,
     seriesNo: r.series_no == null ? null : Number(r.series_no),
@@ -319,7 +322,7 @@ export async function createBooking(input: BookingInputType, host?: string | nul
         travel_fee_cents, travel_zone,
         heard_from, utm_source, utm_medium, utm_campaign,
         referrer, landing_page, first_seen_at, visit_count, referral, referred_by,
-        ironing_board
+        ironing_board, gclid
       ) VALUES (
         ${ref}, ${manageToken}, ${input.locale}, 'confirmed', ${input.name}, ${input.email}, ${input.phone},
         ${input.address}, ${input.city}, ${input.postalCode.toUpperCase()}, ${input.notes || null},
@@ -329,7 +332,7 @@ export async function createBooking(input: BookingInputType, host?: string | nul
         ${p.heardFrom}, ${p.source}, ${p.medium}, ${p.campaign},
         ${p.referrer}, ${p.landing}, ${p.firstSeenAt}, ${p.visits},
         ${p.referral}, ${p.referredBy},
-        ${isBoardAnswer(input.board) ? input.board : null}
+        ${isBoardAnswer(input.board) ? input.board : null}, ${p.gclid}
       ) RETURNING *`) as Row[];
 
   let rows: Row[];
@@ -527,7 +530,7 @@ const FIRST_SEEN_FLOOR = Date.UTC(2020, 0, 1);
 
 const NO_ORIGIN: ReturnType<typeof cleanOrigin> = {
   heardFrom: null, referredBy: null, referral: null, source: null, medium: null,
-  campaign: null, referrer: null, landing: null, firstSeenAt: null, visits: null,
+  campaign: null, referrer: null, landing: null, firstSeenAt: null, visits: null, gclid: null,
 };
 
 /** Une erreur de donnée de Postgres (classe 22) : valeur hors bornes, octet invalide, syntaxe. */
@@ -550,7 +553,7 @@ export function cleanOrigin(input: Pick<BookingInputType, "heardFrom" | "referre
   heardFrom: string | null; referredBy: string | null; referral: string | null;
   source: string | null; medium: string | null;
   campaign: string | null; referrer: string | null; landing: string | null;
-  firstSeenAt: string | null; visits: number | null;
+  firstSeenAt: string | null; visits: number | null; gclid: string | null;
 } {
   /* Rien n'est garanti : ni que `attribution` soit un objet, ni qu'un de ses
      champs soit du bon type. `clip` renvoie null pour tout ce qui n'est pas
@@ -596,6 +599,7 @@ export function cleanOrigin(input: Pick<BookingInputType, "heardFrom" | "referre
     landing: clip(a.landing, 400),
     firstSeenAt,
     visits,
+    gclid: cleanGclid(a.gclid),
   };
 }
 

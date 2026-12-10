@@ -265,6 +265,13 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
             {when(b.startsAt, tz)} · {duration(b.durationMinutes)}
           </p>
         </div>
+        {/* Une réservation venue d'une annonce Google se voit sans ouvrir la fiche. */}
+        {b.origin.googleAds && (
+          <span title="Arrivée par un clic sur une annonce Google Ads"
+            className="flex-none border border-gold-300 px-2 py-1 text-[9px] uppercase tracking-[0.14em] text-gold-600">
+            Google Ads
+          </span>
+        )}
         {/* La planche à repasser : « À contacter » se voit sans ouvrir la fiche. */}
         {toContact && (
           <span title={`Planche à repasser : ${BOARD_LABELS_FR[b.ironingBoard!]}`}
@@ -498,13 +505,14 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
  */
 function Origin({ origin, tz }: { origin: AdminBooking["origin"]; tz: string }) {
   const source = [origin.source, origin.campaign].filter(Boolean).join(" · ");
-  const known = origin.heardFromLabel || origin.referral || source || origin.firstSeenAt || origin.visits;
+  const known = origin.heardFromLabel || origin.referral || source || origin.firstSeenAt || origin.visits || origin.googleAds;
   if (!known) return null;
 
   return (
     <div className="!mt-5 border-t border-gold-300/30 pt-4">
       <p className="mb-3 text-[9px] uppercase tracking-[0.2em] text-gold-600">Provenance</p>
       <div className="space-y-3">
+        {origin.googleAds && <Line label="Google Ads">Clic sur une annonce (gclid)</Line>}
         {origin.heardFromLabel && <Line label="Nous a connus par">{origin.heardFromLabel}</Line>}
         {origin.referral && <Line label="Lien de recommandation">{origin.referral}</Line>}
         {source && (

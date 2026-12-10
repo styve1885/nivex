@@ -6,6 +6,7 @@ import { ArrowIcon, CheckIcon } from "../Icons";
 import type { HeardFrom } from "@/lib/attribution";
 import type { ZoneStatus } from "@/lib/travel";
 import { arrivalHint, readAttribution } from "../SiteMeasurement";
+import { reportConversion } from "@/lib/google-ads";
 import { HeardFromField } from "./HeardFromField";
 import { PartnerCodeField, partnerHint } from "./PartnerCodeField";
 import { Stepper } from "./Stepper";
@@ -284,6 +285,9 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
         }
         return;
       }
+      /* L'abonnement est enregistré : la conversion Google Ads part, une
+         fois pour ce numéro, au montant du premier cycle, frais compris. */
+      if (!data.demo) reportConversion(data.ref, typeof data.cycleTotalCents === "number" ? data.cycleTotalCents : null);
       setDone({ ref: data.ref, manageToken: data.manageToken, first: when(data.firstAt ?? slot), emailSent: data.emailSent === true });
     } catch {
       setError(t.booking.errors.generic);

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import {
   ARRIVAL_KEY, ATTRIBUTION_KEY, EMPTY_ATTRIBUTION, OPT_OUT_KEY,
-  clip, heardFromHint, isPrivatePath, refName, type Attribution, type HeardFrom,
+  clip, cleanGclid, heardFromHint, isPrivatePath, refName, type Attribution, type HeardFrom,
 } from "@/lib/attribution";
 
 /**
@@ -109,6 +109,7 @@ export function readAttribution(): Attribution {
       landing: clip(o.landing, 300),
       firstSeen: clip(o.firstSeen, 40),
       visits: Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 10_000) : 1,
+      gclid: cleanGclid(o.gclid),
     };
   } catch {
     return EMPTY_ATTRIBUTION;
@@ -118,7 +119,7 @@ export function readAttribution(): Attribution {
 /** La provenance d'une arrivée : le lien suivi, ou le site d'où l'on vient. */
 type Arrival = {
   source: string | null; medium: string | null; campaign: string | null;
-  ref: string | null; referrer: string | null;
+  ref: string | null; referrer: string | null; gclid: string | null;
 };
 
 const isDirect = (a: Pick<Arrival, "source" | "ref" | "referrer">) => !a.source && !a.ref && !a.referrer;
@@ -137,7 +138,7 @@ function arrival(): [Arrival, boolean] {
       const o = JSON.parse(held) as Record<string, unknown>;
       return [{
         source: clip(o.source, 60), medium: clip(o.medium, 60), campaign: clip(o.campaign, 120),
-        ref: refName(o.ref), referrer: clip(o.referrer, 400),
+        ref: refName(o.ref), referrer: clip(o.referrer, 400), gclid: cleanGclid(o.gclid),
       }, false];
     } catch {
       /* une valeur abîmée se remplace comme une absence */
@@ -157,6 +158,7 @@ function arrival(): [Arrival, boolean] {
     campaign: clip(p.get("utm_campaign"), 120),
     ref: refName(p.get("ref")),
     referrer,
+    gclid: cleanGclid(p.get("gclid")),
   };
   write("session", ARRIVAL_KEY, JSON.stringify(a));
   return [a, true];
@@ -190,7 +192,11 @@ function rememberOrigin(path: string, a: Arrival, fresh: boolean): void {
   if (!fresh) return;
   const cur = readAttribution();
   const known = isDirect(cur) && !isDirect(a) ? { ...a, landing: clip(path, 300) } : {};
-  write("local", ATTRIBUTION_KEY, JSON.stringify({ ...cur, ...known, visits: cur.visits + 1 }));
+  /* Le premier clic sur une annonce Google se retient même après une
+     première visite venue d'ailleurs : sans lui, l'admin ne saurait pas
+     qu'une réservation suit une annonce. Le premier gardé ne change plus. */
+  const ad = !cur.gclid && a.gclid ? { gclid: a.gclid } : {};
+  write("local", ATTRIBUTION_KEY, JSON.stringify({ ...cur, ...known, ...ad, visits: cur.visits + 1 }));
 }
 
 /**

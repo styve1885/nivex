@@ -253,6 +253,9 @@ async function bootstrap() {
      écrit elle-même sous « Qui vous a recommandé ? ». */
   await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS referral       text`;
   await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS referred_by    text`;
+  /* L'identifiant de clic de Google Ads (`?gclid=`), de la première visite
+     qui en portait un (10 décembre 2026). Effacé à l'anonymisation. */
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS gclid          text`;
 
   /* Frais de déplacement.
    *
@@ -1040,6 +1043,16 @@ async function bootstrap() {
       WHEN unique_violation THEN NULL;
       WHEN duplicate_table  THEN NULL;
     END $$`;
+  /* La provenance d'une collecte et d'un abonnement collecte (10 décembre
+     2026) : la campagne de la première visite, et l'identifiant de clic de
+     Google Ads (`gclid`), pour savoir quelles commandes viennent d'une
+     annonce. Facultatives : les commandes d'avant n'en ont pas. */
+  await q`ALTER TABLE nivex_pickups ADD COLUMN IF NOT EXISTS utm_source text`;
+  await q`ALTER TABLE nivex_pickups ADD COLUMN IF NOT EXISTS utm_campaign text`;
+  await q`ALTER TABLE nivex_pickups ADD COLUMN IF NOT EXISTS gclid text`;
+  await q`ALTER TABLE nivex_pickup_subscriptions ADD COLUMN IF NOT EXISTS utm_source text`;
+  await q`ALTER TABLE nivex_pickup_subscriptions ADD COLUMN IF NOT EXISTS utm_campaign text`;
+  await q`ALTER TABLE nivex_pickup_subscriptions ADD COLUMN IF NOT EXISTS gclid text`;
   /* La facture d'une collecte : une seule en cours par commande. */
   await q`ALTER TABLE nivex_invoices ADD COLUMN IF NOT EXISTS pickup_id uuid`;
   await q`

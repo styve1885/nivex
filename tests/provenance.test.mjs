@@ -467,4 +467,148 @@ test("le courriel du client ne parle pas de provenance", async () => {
   assert.doesNotMatch(flat(mail.html), /Accroche-porte/);
 });
 
+console.log("\nGoogle Ads : le tag, le consentement, la conversion et le gclid");
+
+const ads = await import("../src/lib/google-ads.ts");
+const { cleanGclid, shortOrigin, PRIVATE_PATH } = await import("../src/lib/attribution.ts");
+const { readFileSync } = await import("node:fs");
+
+test("le gclid n'est retenu que s'il en a la forme", () => {
+  assert.equal(cleanGclid("Cj0KCQiA_abc-123XYZ"), "Cj0KCQiA_abc-123XYZ");
+  assert.equal(cleanGclid("  Cj0KCQiA_abc-123XYZ "), "Cj0KCQiA_abc-123XYZ");
+  for (const bad of [null, 42, "", "court", "a b c d e f g h", "<script>alert(1)</script>", "x".repeat(300)]) {
+    assert.equal(cleanGclid(bad), null, String(bad));
+  }
+});
+
+test("la provenance d'une réservation garde le gclid, sans jamais échouer", () => {
+  const o = cleanOrigin({ attribution: { source: "google", campaign: "hiver", gclid: "Cj0KCQiA_abc-123XYZ" } });
+  assert.equal(o.gclid, "Cj0KCQiA_abc-123XYZ");
+  assert.equal(o.source, "google");
+  assert.equal(o.campaign, "hiver");
+  assert.equal(cleanOrigin({ attribution: { gclid: "pas un gclid !" } }).gclid, null);
+  assert.equal(cleanOrigin({ attribution: "saleté" }).gclid, null);
+});
+
+test("la collecte garde source, campagne et gclid ; le référent remplace une source absente", () => {
+  assert.deepEqual(shortOrigin({ source: "google", campaign: "collecte-hiver", gclid: "Cj0KCQiA_abc-123XYZ" }),
+    { source: "google", campaign: "collecte-hiver", gclid: "Cj0KCQiA_abc-123XYZ" });
+  assert.deepEqual(shortOrigin({ referrer: "https://www.google.com/" }), { source: "google.com", campaign: null, gclid: null });
+  assert.deepEqual(shortOrigin(null), { source: null, campaign: null, gclid: null });
+  assert.deepEqual(shortOrigin({ source: 7, gclid: ["x"] }), { source: null, campaign: null, gclid: null });
+});
+
+test("le gclid ne part jamais dans le journal des visites", () => {
+  const src = readFileSync("src/components/SiteMeasurement.tsx", "utf8");
+  const body = src.slice(src.indexOf('fetch("/api/visit"', src.indexOf("export function SiteMeasurement")));
+  assert.doesNotMatch(body.slice(0, body.indexOf("}).catch")), /gclid/);
+});
+
+test("le script du head : consentement refusé d'abord, puis la configuration, puis gtag.js", () => {
+  const js = ads.headScript(PRIVATE_PATH);
+  const at = (x) => { const i = js.indexOf(x); assert.ok(i >= 0, x); return i; };
+  assert.ok(at('"consent","default"') < at('"config","AW-18571050575"'));
+  assert.ok(at('"config","AW-18571050575"') < at("googletagmanager.com/gtag/js?id=AW-18571050575"));
+  for (const k of ["ad_storage", "ad_user_data", "ad_personalization", "analytics_storage"]) {
+    assert.match(js, new RegExp(`"${k}":"denied"`));
+    assert.match(js, new RegExp(`"${k}":"granted"`));
+  }
+  assert.ok(at('"nivex.optout"') < at('"consent","default"'), "l'appareil de l'artisan s'arrête avant tout");
+  assert.ok(at("ads_data_redaction") > 0);
+  assert.doesNotMatch(js, /GTM-/);
+});
+
+test("le script s'arrête sur les pages privées, l'appareil retiré, et suit le choix gardé", () => {
+  const run = (path, store) => {
+    const pushed = [];
+    const appended = [];
+    const window = {
+      location: { pathname: path },
+      localStorage: { getItem: (k) => store[k] ?? null },
+      dataLayer: pushed,
+    };
+    const document = { createElement: () => ({}), head: { appendChild: (x) => appended.push(x) } };
+    new Function("window", "document", ads.headScript(PRIVATE_PATH))(window, document);
+    return { calls: pushed.map((a) => [...a]), appended, gtag: typeof window.gtag };
+  };
+  const pub = run("/fr/collecte", {});
+  assert.equal(pub.gtag, "function");
+  assert.equal(pub.appended.length, 1);
+  assert.match(pub.appended[0].src, /gtag\/js\?id=AW-18571050575$/);
+  assert.equal(pub.calls.some((c) => c[0] === "consent" && c[1] === "update"), false, "rien d'accordé sans choix");
+  const ok = run("/en", { "nivex.consent": "granted" });
+  assert.deepEqual(ok.calls.find((c) => c[1] === "update")?.[2]?.ad_storage, "granted");
+  const no = run("/fr", { "nivex.consent": "denied" });
+  assert.equal(no.calls.some((c) => c[1] === "update"), false);
+  for (const p of ["/fr/reservation/abc123", "/en/abonnement/xyz789", "/fr/ne-pas-compter", "/admin"]) {
+    const r = run(p, {});
+    assert.equal(r.gtag, "undefined", p);
+    assert.equal(r.appended.length, 0, p);
+  }
+  const me = run("/fr", { "nivex.optout": "1" });
+  assert.equal(me.appended.length, 0);
+});
+
+test("la conversion part une seule fois par numéro, avec son montant, sinon 1", () => {
+  const store = {};
+  const sent = [];
+  globalThis.window = {
+    gtag: (...a) => sent.push(a),
+    localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
+  };
+  try {
+    assert.equal(ads.reportConversion("NVX-ABC123", 16500), true);
+    assert.equal(ads.reportConversion("NVX-ABC123", 16500), false, "un rechargement ne la renvoie pas");
+    assert.equal(ads.reportConversion("CLA-XYZ", null), true);
+    assert.equal(ads.reportConversion("", 100), false);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[0], ["event", "conversion", {
+      send_to: "AW-18571050575/dxcZCNOizbwdEM_8rpdF", value: 165, currency: "CAD", transaction_id: "NVX-ABC123",
+    }]);
+    assert.equal(sent[1][2].value, 1);
+    delete globalThis.window.gtag;
+    assert.equal(ads.reportConversion("ABO-NEW", 40000), false, "sans tag chargé, rien ne part");
+  } finally {
+    delete globalThis.window;
+  }
+  assert.equal(ads.conversionValue(21850), 218.5);
+  assert.equal(ads.conversionValue(0), 1);
+  assert.equal(ads.conversionValue(undefined), 1);
+});
+
+test("la conversion n'est appelée qu'après une réponse acceptée, dans les quatre tunnels", () => {
+  for (const f of ["src/components/booking/BookingWizard.tsx", "src/components/booking/SubscriptionWizard.tsx",
+    "src/components/pickup/PickupForm.tsx", "src/components/pickup/PickupPlanForm.tsx"]) {
+    const src = readFileSync(f, "utf8");
+    assert.equal(src.split("reportConversion(").length - 1, 1, `${f} : un seul appel`);
+    const call = src.indexOf("reportConversion(");
+    const guard = src.lastIndexOf("!res.ok", call);
+    assert.ok(guard > 0 && call - guard < 4000, `${f} : l'appel suit le contrôle de la réponse`);
+    assert.match(src.slice(guard, call), /return;/, `${f} : un échec sort avant`);
+  }
+});
+
+test("le tag vit dans la racine de la vitrine, jamais dans l'espace artisan", () => {
+  assert.match(readFileSync("src/app/[locale]/layout.tsx", "utf8"), /headScript\(PRIVATE_PATH\)/);
+  assert.match(readFileSync("src/app/[locale]/layout.tsx", "utf8"), /<ConsentBanner/);
+  assert.doesNotMatch(readFileSync("src/app/admin/layout.tsx", "utf8"), /google-ads|gtag|ConsentBanner/);
+});
+
+test("la bannière et la politique, dans les deux langues", () => {
+  assert.equal(fr.consent.accept, "Accepter");
+  assert.equal(fr.consent.refuse, "Refuser");
+  assert.equal(en.consent.accept, "Accept");
+  for (const d of [fr, en]) {
+    for (const v of Object.values(d.consent)) assert.doesNotMatch(v, /!|\bje\b|\bmon\b|\bma\b/i);
+  }
+  const pf = JSON.stringify(fr.legal.privacy), pe = JSON.stringify(en.legal.privacy);
+  assert.match(pf, /Témoins publicitaires de Google/);
+  assert.match(pf, /gclid/);
+  assert.doesNotMatch(pf, /ne dépose aucun témoin publicitaire/);
+  assert.doesNotMatch(pf, /n'appelle aucun serveur tiers/);
+  assert.match(pe, /Google advertising cookies/);
+  assert.match(pe, /gclid/);
+  assert.doesNotMatch(pe, /drops no advertising cookie/);
+});
+
 console.log(`\n${n} réussis, 0 échoués\n`);

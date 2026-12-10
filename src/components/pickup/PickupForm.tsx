@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowIcon, CheckIcon } from "../Icons";
 import { EMAIL_RE, formatPhone, isPhoneValid } from "../booking/Stepper.helpers";
 import { PartnerCodeField, partnerHint } from "../booking/PartnerCodeField";
+import { readAttribution } from "../SiteMeasurement";
+import { reportConversion } from "@/lib/google-ads";
 import type { PickupFormText } from "@/lib/i18n/pickup";
 import {
   DROPOFFS, DROPOFF_LABELS, hmText, normalizePostal, pickupZone, quotePickup, slotDay, slotText,
@@ -130,6 +132,8 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
           wash, hanger, perfume, starch, cleanDry: wash ? true : cleanDry, accept: true,
           partnerCode: partnerCode.trim(), comment: comment.trim(),
           slot: { date: slot.date, start: slot.start, end: slot.end }, hp,
+          /* La provenance quitte le navigateur ici, avec la commande. */
+          attribution: readAttribution(),
         }),
       });
       const d = await res.json().catch(() => null);
@@ -148,6 +152,9 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
         else setError(t.errors.generic);
         return;
       }
+      /* La commande est enregistrée : la conversion Google Ads part, une
+         fois pour ce numéro, au montant estimé (frais compris, sans taxe). */
+      reportConversion(d.ref, typeof d.estimateCents === "number" ? d.estimateCents : null);
       setDone({ ref: d.ref, pickup: slotText(slot, L), delivery: slotText(slot.delivery, L) });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {

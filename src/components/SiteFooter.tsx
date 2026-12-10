@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConsentLink } from "./ConsentBanner";
 import { Wordmark } from "./Logo";
 import type { Dict } from "@/lib/i18n";
 import { adminHours, type Settings } from "@/lib/settings";
@@ -94,6 +95,8 @@ export function SiteFooter({ t, locale, settings }: { t: Dict; locale: "fr" | "e
             <Link href={`${home}/tarifs`} className="transition-colors hover:text-gold-300">{t.nav.pricing}</Link>
             <Link href={`${home}/confidentialite`} className="transition-colors hover:text-gold-300">{t.footer.legal}</Link>
             <Link href={`${home}/conditions`} className="transition-colors hover:text-gold-300">{t.footer.terms}</Link>
+            {/* Rouvre la bannière des témoins publicitaires, pour changer d'avis. */}
+            <ConsentLink label={t.footer.cookies} />
             {/* NIVEX Pro, pour les nettoyeurs : ici seulement, jamais au menu. */}
             <Link href={`${home}/pro`} className="transition-colors hover:text-gold-300">{t.footer.pro}</Link>
             <Link href="/admin" className="transition-colors hover:text-gold-300">{t.footer.admin}</Link>

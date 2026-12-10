@@ -57,14 +57,17 @@ export type PublicPage = {
    et gardent leur date. Le 6 décembre, la collecte et livraison entre au plan
    du site (`/collecte`) ; toutes les pages avancent : le menu l'ouvre et la
    fiche de la maison l'offre partout, l'accueil change de héros, Montréal de
-   description, les conditions et la politique la décrivent. */
+   description, les conditions et la politique la décrivent. Le 10 décembre,
+   la politique décrit le tag Google Ads et ses témoins : elle avance, et les
+   conditions avec elle, qui affichent la même date ; les autres pages ne
+   gagnent qu'une bannière et un lien de pied de page, et gardent leur date. */
 export const PUBLIC_PAGES: PublicPage[] = [
   { path: "", updated: "2026-12-06", changeFrequency: "weekly", priority: 1 },
   { path: "/tarifs", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.8 },
   { path: "/montreal", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.7 },
   { path: "/presentation", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.6, video: true },
-  { path: "/conditions", updated: "2026-12-07", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/confidentialite", updated: "2026-12-07", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/conditions", updated: "2026-12-10", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/confidentialite", updated: "2026-12-10", changeFrequency: "yearly", priority: 0.3 },
   { path: "/pro", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.5 },
   { path: "/collecte", updated: "2026-12-07", changeFrequency: "monthly", priority: 0.9 },
 ];

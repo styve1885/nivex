@@ -44,7 +44,7 @@ const privacy: LegalDoc = {
     {
       title: "Ce que nous recueillons",
       body: [
-        "Ce que vous nous donnez vous-même, au moment où vous le donnez, et quelques mesures techniques, décrites une à une ci-dessous. Ce site ne suit personne à la trace et n'achète aucune donnée à qui que ce soit.",
+        "Ce que vous nous donnez vous-même, au moment où vous le donnez, et quelques mesures techniques, décrites une à une ci-dessous. Ce site n'achète aucune donnée à qui que ce soit, et les témoins publicitaires de Google n'y sont déposés qu'avec votre accord.",
       ],
       list: [
         "Réservation — votre nom, votre courriel, votre téléphone, l'adresse de la séance (rue, ville, code postal), la séance et les pièces à l'unité choisies, le créneau retenu, votre réponse à la question de la planche à repasser, et les précisions que vous écrivez vous-même.",
@@ -54,7 +54,7 @@ const privacy: LegalDoc = {
         "Journal technique — la nature et l'heure des opérations du site\u00a0: une réservation créée, un courriel parti, une erreur survenue. Sans adresse IP, sans identifiant de navigateur, sans empreinte d'appareil.",
         "Mesure de fréquentation — le nombre de pages vues, la page regardée, le site d'où vous arrivez, votre pays et le type d'appareil. Ces données sont agrégées\u00a0: elles disent combien de personnes sont passées, jamais lesquelles. Aucun témoin n'est déposé et aucun identifiant ne vous suit d'une visite à l'autre.",
         "Journal des visites — pour chaque page affichée\u00a0: la date et l'heure, la page et sa langue, le site ou la campagne d'où vous êtes arrivé au début de votre visite, avec l'adresse de provenance telle que votre navigateur la transmet, le prénom inscrit dans le lien de recommandation si vous en avez suivi un, le type d'appareil, et la ville approximative, avec sa région et son pays, que notre hébergeur déduit du réseau. Votre adresse IP n'y est jamais inscrite\u00a0: elle sert à deviner la ville, puis elle est oubliée avec la requête. Pour écarter les robots, le serveur regarde aussi le nom que se donne votre navigateur, s'il est piloté par un programme et le fuseau de son horloge\u202f; il n'en garde rien, sinon la mention «\u00a0robot\u00a0» quand c'en est un. Aucun identifiant ne relie deux lignes entre elles — deux de vos visites y figurent comme deux inconnus. Les pages de l'espace réservé à l'artisan ne sont jamais comptées, ni les liens personnels «\u00a0Gérer ma réservation\u00a0» et «\u00a0Gérer mes visites\u00a0», ni les visites de l'artisan lui-même. Quand vous lancez la vidéo de présentation, le journal le note aussi\u00a0: la date et l'heure, la page et le type d'appareil, sans rien d'autre, avec les mêmes exclusions.",
-        "Provenance d'une réservation — à votre première visite, votre navigateur retient pour lui seul l'étiquette de campagne du lien suivi, le prénom inscrit dans un lien de recommandation, le site d'où vous veniez, la page d'arrivée, la date de cette première visite et le nombre de fois que vous êtes revenu. Ces informations restent dans votre navigateur et n'en sortent que si vous réservez\u00a0: elles accompagnent alors votre réservation, pour que nous sachions quel moyen vous a fait connaître la maison. Si vous ne réservez pas, nous n'en savons rien, et vider les données de votre navigateur les efface.",
+        "Provenance d'une réservation — à votre première visite, votre navigateur retient pour lui seul l'étiquette de campagne du lien suivi, le prénom inscrit dans un lien de recommandation, le site d'où vous veniez, la page d'arrivée, la date de cette première visite et le nombre de fois que vous êtes revenu\u202f; et, si vous êtes arrivé par une annonce Google, l'identifiant de clic que Google ajoute au lien («\u00a0gclid\u00a0»), le premier reçu. Ces informations restent dans votre navigateur et n'en sortent que si vous réservez\u00a0: elles accompagnent alors votre réservation, pour que nous sachions quel moyen vous a fait connaître la maison. Si vous ne réservez pas, nous n'en savons rien, et vider les données de votre navigateur les efface.",
         "Comment vous nous avez connus — la réponse que vous donnez, si vous le souhaitez, à la question facultative du formulaire de réservation, et le nom de la personne qui vous a recommandé si vous choisissez de l'écrire. Une visite à votre porte ou une carte remise en main propre ne laissent aucune trace technique\u00a0: cette réponse est le seul moyen de le savoir. Elle est proposée d'avance quand vous arrivez par un lien de recommandation ou par le code d'une carte, et vous restez libre de la changer ou de l'effacer.",
         "Collecte et livraison — votre nom, votre courriel, votre téléphone, l'adresse de collecte et de livraison, l'endroit où déposer vos vêtements et vos précisions, les pièces déclarées, les options choisies, les créneaux retenus, puis, à la réception, le numéro de bordereau, les pièces réellement reçues, les défauts constatés et leurs photos, et le paiement. Pour un abonnement collecte, s'y ajoutent la formule, le jour et le créneau des passages, et le paiement de chaque mois.",
         "Code partenaire — le code d'un partenaire de la maison (une boutique, par exemple), si vous le saisissez au formulaire de réservation ou si vous arrivez par son lien. Il relie votre dossier à ce partenaire, sans rien changer au prix. Le partenaire apprend votre prénom et l'initiale de votre nom, et le service réservé, pour le calcul de sa prime\u00a0; jamais votre adresse, votre courriel ni votre téléphone.",
@@ -87,13 +87,14 @@ const privacy: LegalDoc = {
     {
       title: "Qui d'autre y a accès",
       body: [
-        "Cinq fournisseurs, chacun pour une tâche précise, et aucun n'a le droit de s'en servir à ses propres fins.",
+        "Six fournisseurs, chacun pour une tâche précise. Hormis Google Ads, qui applique ses propres règles aux témoins que vous acceptez, aucun n'a le droit de s'en servir à ses propres fins.",
       ],
       list: [
         "Vercel — héberge le site, le sert à votre navigateur, et en compte la fréquentation de façon agrégée.",
         "Neon — la base de données où vivent les rendez-vous, les collectes, les photos de leurs défauts et les messages.",
         "Google — l'agenda de votre artisan, où votre rendez-vous est inscrit avec votre nom, votre adresse et vos coordonnées, et Gmail, d'où partent la confirmation et l'invitation que vous recevez.",
         "Twilio — achemine les textos que vous recevez (confirmation, rappel, annulation ou changement de rendez-vous, messages que l'artisan vous écrit depuis le numéro de NIVEX) et les avis envoyés à l'artisan, qui portent votre nom, la date du rendez-vous et, selon le cas, la ville ou la formule. Il transmet aussi à l'artisan le texte de vos réponses\u202f; les photos que vous y joindriez restent chez Twilio. L'artisan relit vos échanges, photos comprises, dans son espace, qui les lit chez Twilio sans en garder de copie. Vos appels au numéro de NIVEX passent eux aussi par Twilio, qui les fait sonner sur le cellulaire de l'artisan, où s'affiche votre numéro\u202f; une voix le lui annonce, avec votre nom si vous avez déjà réservé\u202f; après chaque appel, répondu ou non, il reçoit un texto avec les mêmes renseignements. NIVEX peut aussi vous appeler depuis ce numéro : Twilio fait d'abord sonner le cellulaire de l'artisan, puis le vôtre, où s'affiche le numéro de NIVEX. L'espace de l'artisan montre la date et la durée de ces appels, lues chez Twilio. Le site n'en conserve rien, sauf, si vous n'avez jamais réservé, le nom que l'artisan a noté pour votre numéro, effacé deux ans après sa dernière modification. Twilio garde une trace des appels et une copie des messages qu'il achemine.",
+        "Google Ads — mesure, sur les pages publiques, les réservations qui suivent nos annonces\u00a0: une page vue, et, quand une réservation est enregistrée, son numéro et son montant, sans votre nom ni vos coordonnées. Avec votre accord seulement, il dépose ses témoins publicitaires (décrits plus bas).",
         "ImprovMX — fait suivre vers la boîte de votre artisan les courriels que vous écrivez à notre adresse du domaine.",
       ],
     },
@@ -117,7 +118,7 @@ const privacy: LegalDoc = {
         "Les copies\u00a0: l'événement d'un rendez-vous dans l'agenda de la maison s'efface quand le rendez-vous est anonymisé. Les courriels échangés avec vous — confirmations, rappels, copie de vos messages — restent dans la boîte de courriel de la maison\u202f; nous les supprimons selon les mêmes durées, ou plus tôt si vous le demandez.",
         "Le journal technique\u00a0: douze mois, après quoi ses entrées sont supprimées d'elles-mêmes.",
         "Le journal des visites\u00a0: douze mois, après quoi les entrées sont supprimées d'elles-mêmes.",
-        "La provenance jointe à une réservation\u00a0: elle suit le sort de cette réservation. Une réservation anonymisée n'en garde que la famille — l'étiquette de campagne, votre réponse à «\u00a0Comment avez-vous connu NIVEX\u202f?\u00a0», le prénom inscrit dans un lien de recommandation et le nom du site d'où vous veniez —, de quoi compter les sources sans désigner personne.",
+        "La provenance jointe à une réservation\u00a0: elle suit le sort de cette réservation. Une réservation anonymisée n'en garde que la famille — l'étiquette de campagne, votre réponse à «\u00a0Comment avez-vous connu NIVEX\u202f?\u00a0», le prénom inscrit dans un lien de recommandation et le nom du site d'où vous veniez —, de quoi compter les sources sans désigner personne. L'identifiant de clic d'une annonce Google est effacé.",
       ],
     },
     {
@@ -133,10 +134,11 @@ const privacy: LegalDoc = {
     {
       title: "Témoins de connexion",
       body: [
-        "Ce site ne dépose aucun témoin publicitaire, aucun témoin de mesure d'audience, aucun bouton de réseau social. Un visiteur ordinaire n'en reçoit aucun. Le comptage des visites se fait sans témoin ni identifiant\u00a0: le journal envoyé au serveur ne permet pas de reconnaître un visiteur d'un passage à l'autre. Ce que votre navigateur garde pour lui-même est décrit plus bas.",
+        "Le site ne dépose lui-même aucun témoin publicitaire ni de mesure d'audience, et aucun bouton de réseau social. Le comptage des visites se fait sans témoin ni identifiant\u00a0: le journal envoyé au serveur ne permet pas de reconnaître un visiteur d'un passage à l'autre. Ce que votre navigateur garde pour lui-même est décrit plus bas.",
         "Deux témoins existent, et ils ne concernent que l'artisan\u00a0: celui qui maintient sa session ouverte dans son espace, et un témoin temporaire qui protège sa connexion Google contre la fraude. Tous deux expirent d'eux-mêmes.",
-        "Les polices de caractères sont servies depuis notre propre domaine\u00a0: afficher cette page n'appelle aucun serveur tiers.",
-        "Votre navigateur retient en revanche deux choses pour lui-même, dans son espace de stockage local\u00a0: la provenance décrite plus haut, qui ne nous parvient que si vous réservez, et, le temps de votre session, la provenance de votre arrivée, qui sert à rapporter chaque page lue à la même source et à ne compter qu'une visite pour plusieurs pages lues\u202f; celle-ci s'efface quand l'onglet se ferme. Ni l'une ni l'autre n'est un identifiant, aucune n'est lisible par un autre site, et vider les données de navigation les efface.",
+        "Témoins publicitaires de Google — pour mesurer les réservations qui suivent nos annonces, les pages publiques chargent la balise de Google Ads. Une bannière vous demande votre accord. Tant que vous n'avez pas cliqué «\u00a0Accepter\u00a0», cette balise ne dépose aucun témoin\u00a0: Google ne reçoit que des signaux sans témoin, sans l'identifiant de clic, qui disent qu'une page a été vue ou qu'une réservation a été enregistrée. Si vous acceptez, Google dépose des témoins publicitaires, qui relient une réservation au clic sur l'annonce, selon ses propres règles. Votre choix se garde dans votre navigateur et se modifie en tout temps par le lien «\u00a0Témoins\u00a0» au pied de chaque page. Ni l'espace de l'artisan ni les liens personnels ne chargent cette balise.",
+        "Les polices de caractères sont servies depuis notre propre domaine\u00a0: le seul serveur tiers qu'appelle une page publique est celui de Google, pour la balise décrite ci-dessus.",
+        "Votre navigateur retient en revanche deux choses pour lui-même, dans son espace de stockage local\u00a0: la provenance décrite plus haut, qui ne nous parvient que si vous réservez, et, le temps de votre session, la provenance de votre arrivée, qui sert à rapporter chaque page lue à la même source et à ne compter qu'une visite pour plusieurs pages lues\u202f; celle-ci s'efface quand l'onglet se ferme. Il retient aussi votre choix dans la bannière des témoins, et les numéros des réservations déjà signalées à Google Ads, pour ne jamais les signaler deux fois. Rien de cela n'est lisible par un autre site, et vider les données de navigation l'efface.",
       ],
     },
     {
@@ -906,6 +908,17 @@ export const fr = {
     /* NIVEX Pro, le pressage en atelier : au pied de page seulement, jamais
        au menu (30 novembre 2026). */
     pro: "Pour les nettoyeurs",
+    /* Rouvre la bannière des témoins publicitaires (10 décembre 2026). */
+    cookies: "Témoins",
+  },
+  /* La bannière des témoins publicitaires de Google (Loi 25, 10 décembre
+     2026) : refusés tant que le visiteur n'a pas accepté. */
+  consent: {
+    label: "Témoins publicitaires",
+    text: "Avec votre accord, Google dépose des témoins qui nous aident à mesurer l'efficacité de nos annonces. Sans votre accord, aucun témoin publicitaire n'est déposé.",
+    accept: "Accepter",
+    refuse: "Refuser",
+    policy: "Politique de confidentialité",
   },
   contact: {
     eyebrow: "Nous écrire",

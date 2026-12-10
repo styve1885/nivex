@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteMeasurement } from "@/components/SiteMeasurement";
+import { ConsentBanner } from "@/components/ConsentBanner";
+import { PRIVATE_PATH } from "@/lib/attribution";
+import { headScript } from "@/lib/google-ads";
 import { cormorant, jost } from "@/lib/fonts";
 import { getDict, isLocale, locales } from "@/lib/i18n";
 import { getSettings } from "@/lib/settings";
@@ -79,6 +82,16 @@ export default async function LocaleLayout({
 
   return (
     <html lang={t.htmlLang} className={`${cormorant.variable} ${jost.variable}`}>
+      <head>
+        {/*
+          Le tag Google Ads (10 décembre 2026), sur toutes les pages de la
+          vitrine et nulle part ailleurs : l'espace artisan a sa propre
+          racine. Le consentement part refusé ; le script charge gtag.js
+          lui-même, après l'avoir posé (lib/google-ads.ts). Ni une page
+          privée ni l'appareil de l'artisan ne le chargent.
+        */}
+        <script dangerouslySetInnerHTML={{ __html: headScript(PRIVATE_PATH) }} />
+      </head>
       <body>
         {/* Les sections se révèlent au défilement, par un script. Sans
             JavaScript, elles restaient invisibles : l'accueil s'arrêtait
@@ -115,6 +128,11 @@ export default async function LocaleLayout({
           vit dans le composant, là où le chemin est connu.
         */}
         <SiteMeasurement />
+        {/* La bannière des témoins publicitaires : un objet neuf, rien de
+            plus que ce qu'elle affiche. */}
+        <ConsentBanner
+          t={{ label: t.consent.label, text: t.consent.text, accept: t.consent.accept, refuse: t.consent.refuse, policy: t.consent.policy }}
+          policyHref={`/${locale}/confidentialite`} />
       </body>
     </html>
   );
