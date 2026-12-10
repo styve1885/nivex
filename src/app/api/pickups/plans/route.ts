@@ -43,6 +43,8 @@ export async function POST(req: NextRequest) {
     const { subscription: s, passages } = await createPickupSubscription(parsed.data);
     return NextResponse.json({
       ok: true, ref: s.ref,
+      /* Le montant du mois, frais compris : la valeur de la conversion. */
+      cycleCents: s.cycleCents,
       passages: passages.map((p) => ({ start: p.pickupStart.toISOString(), end: p.pickupEnd.toISOString() })),
     }, { status: 201 });
   } catch (e) {

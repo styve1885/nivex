@@ -26,7 +26,7 @@ const privacy: LegalDoc = {
     {
       title: "What we collect",
       body: [
-        "What you hand us yourself, at the moment you hand it over, and a few technical measurements, each described below. This site follows no one around and buys data from no one.",
+        "What you hand us yourself, at the moment you hand it over, and a few technical measurements, each described below. This site buys data from no one, and Google's advertising cookies are set only with your consent.",
       ],
       list: [
         "Booking — your name, your email, your phone number, the address of the session (street, city, postal code), the session and any single pieces you chose, the time slot you kept, your answer to the ironing board question, and the notes you write yourself.",
@@ -36,7 +36,7 @@ const privacy: LegalDoc = {
         "Technical log — the nature and time of the site's operations: a booking created, an email sent, an error raised. No IP address, no browser identifier, no device fingerprint.",
         "Audience measurement — the number of page views, which page was viewed, the site you arrived from, your country and your device type. This data is aggregated: it says how many people came by, never which ones. No cookie is set and no identifier follows you from one visit to the next.",
         "Visit log — for each page displayed: the date and time, the page and its language, the site or campaign you arrived from at the start of your visit, with the referring address as your browser sends it, the first name in the referral link if you followed one, the device type, and the approximate city, with its region and country, that our host infers from the network. Your IP address is never written down: it serves to infer the city, then it is forgotten along with the request. To set robots aside, the server also looks at the name your browser gives itself, whether it is driven by a program, and the time zone of its clock; it keeps none of it, except the mention “robot” when it is one. No identifier ties two entries together — two of your visits appear there as two strangers. Pages in the craftsman's own area are never counted, nor are the personal “Manage my booking” and “Manage my visits” links, nor the craftsman's own visits. When you start the introduction video, the log notes that too: the date and time, the page and the device type, nothing more, with the same exclusions.",
-        "Where a booking came from — on your first visit, your browser keeps to itself the campaign tag of the link you followed, the first name in a referral link, the site you came from, the page you landed on, the date of that first visit, and the number of times you came back. This stays in your browser and leaves it only if you book: it then travels with your booking, so that we know which means made the house known to you. If you do not book, we know none of it, and clearing your browser data erases it.",
+        "Where a booking came from — on your first visit, your browser keeps to itself the campaign tag of the link you followed, the first name in a referral link, the site you came from, the page you landed on, the date of that first visit, and the number of times you came back; and, if you arrived through a Google ad, the click identifier Google adds to the link (“gclid”), the first one received. This stays in your browser and leaves it only if you book: it then travels with your booking, so that we know which means made the house known to you. If you do not book, we know none of it, and clearing your browser data erases it.",
         "How you heard about us — the answer you give, if you wish to, to the optional question in the booking form, and the name of the person who recommended us if you choose to write it. A visit at your door or a card handed to you in person leaves no technical trace: that answer is the only way to know. It is suggested in advance when you arrive through a referral link or a card's code, and you remain free to change or clear it.",
         "Pickup and delivery — your name, email and phone number, the pickup and delivery address, where to leave your clothes and your notes, the pieces declared, the options chosen, the time windows booked, then, on receipt, the slip number, the pieces actually received, the defects noted and their photos, and the payment. For a pickup subscription, also the plan, the day and time window of the pickups, and the payment of each month.",
         "Partner code — the code of one of our partners (a shop, for example), if you enter it in the booking form or arrive through their link. It links your file to that partner, without changing the price. The partner learns your first name and the initial of your last name, and the service booked, to calculate their commission; never your address, email or phone number.",
@@ -69,13 +69,14 @@ const privacy: LegalDoc = {
     {
       title: "Who else has access",
       body: [
-        "Five providers, each for one precise task, and none of them may use any of it for their own ends.",
+        "Six providers, each for one precise task. Apart from Google Ads, which applies its own rules to the cookies you accept, none of them may use any of it for their own ends.",
       ],
       list: [
         "Vercel — hosts the site, serves it to your browser, and counts its traffic in aggregate.",
         "Neon — the database where bookings, pickups, photos of their defects and messages live.",
         "Google — your artisan's calendar, where your appointment is written down with your name, your address and your contact details, and Gmail, from which your confirmation and invitation are sent.",
         "Twilio — carries the text messages you receive (confirmation, reminder, cancellation or change of appointment, messages the artisan writes to you from the NIVEX number) and the notices sent to the artisan, which carry your name, the date of the appointment and, depending on the case, the city or the plan. It also passes the text of your replies on to the artisan; any photos you attach stay with Twilio. Your exchanges, photos included, can be reread in the artisan's workspace, which reads them from Twilio without keeping a copy. Your calls to the NIVEX number also go through Twilio, which rings them through to the artisan's mobile phone, where your number is displayed; a voice announces it, with your name if you have booked before; after each call, answered or not, the artisan receives a text with the same details. NIVEX may also call you from this number: Twilio first rings the artisan's mobile phone, then yours, where the NIVEX number is displayed. The artisan's workspace shows the date and length of these calls, read from Twilio. The site keeps none of it, except, if you have never booked, the name the artisan noted for your number, erased two years after it was last changed. Twilio keeps a record of the calls and a copy of the messages it carries.",
+        "Google Ads — measures, on the public pages, the bookings that follow our ads: a page viewed and, when a booking is recorded, its number and amount, without your name or contact details. Only with your consent does it set its advertising cookies (described below).",
         "ImprovMX — forwards the emails you write to our domain address to your artisan's inbox.",
       ],
     },
@@ -99,7 +100,7 @@ const privacy: LegalDoc = {
         "Copies: the event for an appointment in our calendar is deleted when the appointment is anonymised. The emails exchanged with you — confirmations, reminders, the copy of your messages — stay in our mailbox; we delete them on the same schedule, or sooner if you ask.",
         "The technical log: twelve months, after which its entries are deleted of their own accord.",
         "The visit log: twelve months, after which entries are deleted of their own accord.",
-        "The origin attached to a booking: it follows the fate of that booking. An anonymised booking keeps only its family — the campaign label, your answer to “How did you hear about NIVEX?”, the first name in a referral link and the name of the site you came from —, enough to count sources without pointing to anyone.",
+        "The origin attached to a booking: it follows the fate of that booking. An anonymised booking keeps only its family — the campaign label, your answer to “How did you hear about NIVEX?”, the first name in a referral link and the name of the site you came from —, enough to count sources without pointing to anyone. The click identifier of a Google ad is erased.",
       ],
     },
     {
@@ -115,10 +116,11 @@ const privacy: LegalDoc = {
     {
       title: "Cookies",
       body: [
-        "This site drops no advertising cookie, no analytics cookie, no social network button. An ordinary visitor receives none at all. Visit counting uses neither a cookie nor an identifier: the log sent to the server cannot recognise a visitor from one visit to the next. What your browser keeps for itself is described below.",
+        "The site itself drops no advertising or analytics cookie, and no social network button. Visit counting uses neither a cookie nor an identifier: the log sent to the server cannot recognise a visitor from one visit to the next. What your browser keeps for itself is described below.",
         "Two cookies exist, and they concern the artisan only: the one that keeps his session open in his own area, and a temporary one that protects his Google sign-in against fraud. Both expire on their own.",
-        "Typefaces are served from our own domain: displaying this page calls no third-party server.",
-        "Your browser does, however, keep two things for itself, in its local storage: the origin described above, which reaches us only if you book, and, for the length of your session, where you arrived from, which serves to relate every page read to the same source and to count one visit rather than one per page read; it is erased when the tab closes. Neither is an identifier, neither is readable by another site, and clearing your browsing data erases both.",
+        "Google advertising cookies — to measure the bookings that follow our ads, the public pages load the Google Ads tag. A banner asks for your consent. Until you click “Accept”, this tag sets no cookie: Google receives only cookieless signals, without the click identifier, saying that a page was viewed or a booking recorded. If you accept, Google sets advertising cookies that link a booking to the ad click, under its own rules. Your choice is kept in your browser and can be changed at any time through the “Cookies” link at the foot of every page. Neither the artisan's area nor personal links load this tag.",
+        "Typefaces are served from our own domain: the only third-party server a public page calls is Google's, for the tag described above.",
+        "Your browser does, however, keep two things for itself, in its local storage: the origin described above, which reaches us only if you book, and, for the length of your session, where you arrived from, which serves to relate every page read to the same source and to count one visit rather than one per page read; it is erased when the tab closes. It also keeps your choice in the cookie banner, and the numbers of the bookings already reported to Google Ads, so that none is ever reported twice. None of this is readable by another site, and clearing your browsing data erases it.",
       ],
     },
     {
@@ -809,6 +811,14 @@ export const en: Dict = {
     admin: "Craftsman login",
     craft: "Made with care on the South Shore",
     pro: "For dry cleaners",
+    cookies: "Cookies",
+  },
+  consent: {
+    label: "Advertising cookies",
+    text: "With your consent, Google sets cookies that help us measure how well our ads work. Without your consent, no advertising cookie is set.",
+    accept: "Accept",
+    refuse: "Decline",
+    policy: "Privacy policy",
   },
   contact: {
     eyebrow: "Get in touch",

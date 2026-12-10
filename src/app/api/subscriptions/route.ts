@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, logEvent, sql } from "@/lib/db";
 import { isDemo } from "@/lib/demo";
 import { bookingRef, token } from "@/lib/crypto";
-import { createSubscription, onlineSubscriptionAllowed, SubscriptionError, SubscriptionInput } from "@/lib/subscriptions";
+import { amountOf, createSubscription, onlineSubscriptionAllowed, SubscriptionError, SubscriptionInput } from "@/lib/subscriptions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,6 +55,8 @@ export async function POST(req: NextRequest) {
       manageToken: full.sub.manageToken,
       firstAt: kept[0]?.startsAt.toISOString() ?? null,
       visits: kept.length,
+      /* Le montant d'un cycle, frais compris : la valeur de la conversion. */
+      cycleTotalCents: amountOf(full.sub).totalCents,
       emailSent: kept.some((v) => v.emailSent),
     }, { status: 201 });
   } catch (e) {

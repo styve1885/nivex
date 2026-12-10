@@ -37,6 +37,8 @@ export type AdminBooking = {
   origin: {
     heardFrom: string | null;
     heardFromLabel: string | null;
+    /** La réservation suit un clic sur une annonce Google Ads (`gclid`). */
+    googleAds?: boolean;
     /** Le prénom du lien de recommandation suivi (?ref=). */
     referral: string | null;
     source: string | null;

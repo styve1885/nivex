@@ -8,6 +8,7 @@ import { contactEmail, REQUEST_INBOX } from "./brand";
 import { loadBusy, overlaps, type Interval } from "./availability";
 import { dateKey, formatMoney, toWall } from "./time";
 import { linkFromCode } from "./partners";
+import { shortOrigin, type ShortOrigin } from "./attribution";
 import type { InvoiceLine } from "./invoice-shared";
 import {
   cleanCounts, cleanPickupConfig, deliveryFor, DROPOFF_LABELS, DROPOFFS, isPickupWindow, pickupConfigProblems, pickupSlots,
@@ -119,6 +120,8 @@ export type Pickup = {
   /** Un passage d'abonnement collecte (lib/pickup-plans.ts), et son rang dans la série. */
   subscriptionId: string | null;
   seq: number | null;
+  /** D'où vient la commande : source, campagne, clic Google Ads (`gclid`). */
+  origin: ShortOrigin;
 };
 
 const date = (v: unknown) => (v ? new Date(v as string) : null);
@@ -154,6 +157,11 @@ function hydrate(r: Row): Pickup {
     photos: Number(r.photos ?? 0),
     subscriptionId: r.subscription_id ? String(r.subscription_id) : null,
     seq: r.seq == null ? null : Number(r.seq),
+    origin: {
+      source: (r.utm_source as string) ?? null,
+      campaign: (r.utm_campaign as string) ?? null,
+      gclid: (r.gclid as string) ?? null,
+    },
   };
 }
 
@@ -277,6 +285,8 @@ export const PickupInput = z.object({
   comment: z.string().trim().max(1000).optional().default(""),
   slot: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), start: z.string(), end: z.string() }),
   hp: z.string().max(200).optional().default(""),
+  /* La provenance retenue par le navigateur, nettoyée par `shortOrigin`. */
+  attribution: z.unknown().optional(),
 });
 export type PickupInputType = z.infer<typeof PickupInput>;
 
@@ -420,17 +430,19 @@ export async function createPickup(input: PickupInputType, now = new Date()): Pr
   const quote = quotePickup(counts, products, { wash: input.wash, hanger: input.hanger, zone }, prices, input.locale);
   const pick = slotSpan(slot, tz), deliv = slotSpan(slot.delivery, tz);
   const postal = input.postalCode.toUpperCase().replace(/\s+/g, "").replace(/^(.{3})(.+)$/, "$1 $2");
+  const origin = shortOrigin(input.attribution);
 
   await ensureSchema();
   const rows = (await sql()`
     INSERT INTO nivex_pickups (ref, locale, client_name, client_email, client_phone, address, postal_code, zone,
       dropoff, dropoff_note, wash, hanger, perfume, starch, comment, prices, estimate, estimate_cents,
-      pickup_start, pickup_end, delivery_start, delivery_end)
+      pickup_start, pickup_end, delivery_start, delivery_end, utm_source, utm_campaign, gclid)
     VALUES (${ref()}, ${input.locale}, ${input.name}, ${input.email}, ${input.phone}, ${input.address}, ${postal}, ${zone},
       ${input.dropoff}, ${input.dropoffNote || null}, ${input.wash}, ${input.hanger}, ${input.perfume}, ${input.starch},
       ${input.comment || null}, ${JSON.stringify(prices)}::jsonb, ${JSON.stringify(counts)}::jsonb, ${quote.totalCents},
       ${new Date(pick.start).toISOString()}, ${new Date(pick.end).toISOString()},
-      ${new Date(deliv.start).toISOString()}, ${new Date(deliv.end).toISOString()})
+      ${new Date(deliv.start).toISOString()}, ${new Date(deliv.end).toISOString()},
+      ${origin.source}, ${origin.campaign}, ${origin.gclid})
     RETURNING *`) as Row[];
   let p = hydrate(rows[0]);
   await logEvent("pickup_created", { ref: p.ref, zone, pieces, wash: p.wash });

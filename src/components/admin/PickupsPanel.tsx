@@ -40,6 +40,8 @@ type Pickup = {
   createdAt: string; photos: number;
   /** Un passage d'abonnement collecte : il se gère dans l'onglet Abonnés, et se règle au mois. */
   subscriptionId: string | null; seq: number | null;
+  /** D'où vient la commande ; `gclid` : arrivée par une annonce Google Ads. */
+  origin?: { source: string | null; campaign: string | null; gclid: string | null };
 };
 type Data = { config: PickupConfig; pickups: Pickup[]; timezone: string; currency: string; photoMax: number; photoBytes: number };
 
@@ -203,6 +205,12 @@ function Order({ p, data, invoice, reload }: {
             <span className="font-display text-[1.2rem] text-ink-800">{p.clientName}</span>
             <StatusChip status={p.status} />
             <span className="text-[0.75rem] text-ink-500">{p.ref}{p.slipNo ? ` · bordereau ${p.slipNo}` : ""}</span>
+            {p.origin?.gclid && (
+              <span title="Arrivée par un clic sur une annonce Google Ads"
+                className="border border-gold-300 px-2 py-0.5 text-[9px] uppercase tracking-[0.14em] text-gold-600">
+                Google Ads
+              </span>
+            )}
           </span>
           <span className="mt-1 block text-[0.83rem] text-ink-600">
             Collecte : {slotText(leg(p.pickupStart, p.pickupEnd, tz), "fr")}
@@ -277,6 +285,10 @@ function OrderDetails({ p, data, invoice, reload }: {
         <Info k="Adresse">{p.address}, {p.postalCode} · zone {p.zone}</Info>
         <Info k="Langue">{p.locale === "en" ? "anglais" : "français"}</Info>
         {p.partnerCode && <Info k="Code partenaire">{p.partnerCode}</Info>}
+        {p.origin?.gclid && <Info k="Google Ads">Clic sur une annonce (gclid)</Info>}
+        {(p.origin?.source || p.origin?.campaign) && (
+          <Info k="Source">{[p.origin.source, p.origin.campaign].filter(Boolean).join(" · ")}</Info>
+        )}
         {p.comment && <Info k="Commentaire du client">{p.comment}</Info>}
         <Info k="Dernier courriel au client">
           {p.clientEmailedAt

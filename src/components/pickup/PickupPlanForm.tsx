@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowIcon, CheckIcon } from "../Icons";
 import { EMAIL_RE, formatPhone, isPhoneValid } from "../booking/Stepper.helpers";
 import { PartnerCodeField, partnerHint } from "../booking/PartnerCodeField";
+import { readAttribution } from "../SiteMeasurement";
+import { reportConversion } from "@/lib/google-ads";
 import type { PickupFormText, PlanFormText } from "@/lib/i18n/pickup";
 import {
   DROPOFFS, DROPOFF_LABELS, hmText, normalizePostal, passageDates, pickupZone, planMonthPieces, quotePlan, slotDay, slotText,
@@ -139,6 +141,8 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
           pants, wash, hanger, perfume, starch, cleanDry: wash ? true : cleanDry, accept: true,
           partnerCode: partnerCode.trim(), comment: comment.trim(),
           slot: { date: slot.date, start: slot.start, end: slot.end }, hp,
+          /* La provenance quitte le navigateur ici, avec la commande. */
+          attribution: readAttribution(),
         }),
       });
       const d = await res.json().catch(() => null);
@@ -156,6 +160,9 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
         else setError(tp.errors.generic);
         return;
       }
+      /* L'abonnement est enregistré : la conversion Google Ads part, une
+         fois pour ce numéro, au montant du premier mois. */
+      reportConversion(d.ref, typeof d.cycleCents === "number" ? d.cycleCents : null);
       setDone({ plan: L === "en" ? plan.en : plan.fr, first: slotText(slot, L), rhythm: rhythm(slot) });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {

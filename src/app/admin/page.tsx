@@ -81,6 +81,7 @@ export default async function AdminPage({
         landing: b.origin.landing,
         firstSeenAt: b.origin.firstSeenAt?.toISOString() ?? null,
         visits: b.origin.visits,
+        googleAds: Boolean(b.origin.gclid),
       },
     }));
 

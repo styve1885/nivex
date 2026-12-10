@@ -146,6 +146,8 @@ function PlanCard({ s, when, money, reload }: {
               ))}
             </Line>
             {s.partnerCode && <Line label="Code partenaire">{s.partnerCode}</Line>}
+            {s.googleAds && <Line label="Google Ads">Clic sur une annonce (gclid)</Line>}
+            {s.source && <Line label="Source">{s.source}</Line>}
             {s.comment && <Line label="Commentaire">{s.comment}</Line>}
             <Line label="Référence">{s.ref}</Line>
           </div>

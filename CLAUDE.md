@@ -241,6 +241,7 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/subscriptions.ts` | Les abonnements en base, dans l'agenda et par courriel ; la tâche quotidienne |
 | `lib/attribution.ts` | D'où vient un client, la question qu'on lui pose, les familles de sources, les robots |
 | `lib/visits.ts` | Le journal anonyme des pages vues |
+| `lib/google-ads.ts` | Google Ads : le script du `<head>` (consentement refusé d'abord), le choix de la bannière, la conversion « Book appointment » une fois par réservation |
 | `lib/google.ts` | OAuth, agenda et Gmail, en `fetch` pur ; un événement déplacé sans jamais le doubler (`moveEvent`) |
 | `lib/sms.ts` | Les textos par Twilio, et leurs messages |
 | `lib/phone.ts` | Les numéros (E.164, canadiens, lisibles) et la longueur d'un texto en tranches, sans dépendance : l'onglet Messages les importe dans le navigateur |
@@ -1550,6 +1551,47 @@ L'artisan ne compte jamais, quel que soit l'appareil :
   Elle n'est jamais comptée (`isPrivatePath`), ni indexée, et `robots.txt`
   l'écarte.
 
+**Google Ads** (10 décembre 2026, demande de l'artisan). Le compte
+`AW-18571050575`, la conversion « Book appointment »
+(`AW-18571050575/dxcZCNOizbwdEM_8rpdF`), dans `lib/google-ads.ts`. Aucun
+conteneur Tag Manager : le site n'en chargeait aucun (relevé en production le
+10 décembre), et n'en ajoutez pas un qui enverrait aussi à Google Ads — les
+conversions compteraient deux fois.
+- **Le tag** : un script en tête de la racine de la vitrine
+  (`headScript`, `app/[locale]/layout.tsx`), jamais dans l'espace artisan. Il
+  pose le mode de consentement **refusé** pour `ad_storage`, `ad_user_data`,
+  `ad_personalization` et `analytics_storage`, masque l'identifiant de clic
+  (`ads_data_redaction`), reprend le choix gardé (`nivex.consent`), configure
+  le compte, puis ajoute gtag.js au `<head>` : rien ne part avant l'état du
+  consentement. Il s'arrête avant tout sur une page privée (`PRIVATE_PATH`,
+  le jeton d'un lien personnel ne part pas chez Google) et sur l'appareil
+  retiré du décompte (`nivex.optout`) : `gtag` n'y existe pas. La page reste
+  préparée à la construction (aucun `headers()`).
+- **La bannière** (`ConsentBanner`, `t.consent`) : Accepter ou Refuser, de
+  même poids, en bas de l'écran, tant qu'aucun choix n'est gardé ; « Témoins »
+  (« Cookies ») au pied de page la rouvre (`ConsentLink`). Accepter passe les
+  quatre signaux à `granted`. Elle ne paraît que là où le tag est chargé.
+- **La conversion** (`reportConversion`) part dans les quatre tunnels
+  (séance, abonnement, collecte, abonnement collecte), seulement après une
+  réponse `ok` du serveur et hors mode démonstration, avec le numéro de la
+  réservation pour `transaction_id`, en CAD, sans taxe : séance et pièces plus
+  frais de déplacement (`estimateCents + travelFeeCents`), premier cycle de
+  l'abonnement frais compris (`cycleTotalCents`, `amountOf`), estimation de la
+  collecte, premier mois de l'abonnement collecte (`cycleCents`) ; 1 si le
+  montant manque. Le numéro se garde dans le navigateur
+  (`nivex.conversions`) : un rechargement ne la renvoie pas, et Google écarte
+  de lui-même un second `transaction_id`.
+- **Le gclid** : retenu avec la provenance de la première visite
+  (`cleanGclid`, le premier reçu, même après une première visite venue
+  d'ailleurs), jamais envoyé au journal des visites. Il part avec la
+  réservation : `nivex_bookings.gclid` (la première visite d'un abonnement),
+  et, pour la collecte et ses abonnements, `utm_source`, `utm_campaign` et
+  `gclid` (`shortOrigin`). L'admin marque « Google Ads » ces réservations
+  (Rendez-vous, Collectes, abonnés collecte). L'anonymisation l'efface.
+- La politique de confidentialité le décrit (« Témoins publicitaires de
+  Google », Google Ads parmi les fournisseurs, le gclid dans la provenance) ;
+  elle ne dit plus que le site ne dépose aucun témoin publicitaire.
+
 Les **familles de sources** (`groupOfSource`) rangent la colonne `source`,
 étiquette `utm_source` ou domaine référent : Facebook, Instagram, LinkedIn,
 IA, Google, Porte-à-porte, Recommandation, Direct pour tout le reste. Un
@@ -1656,7 +1698,8 @@ manqué, numéro du client sur le cellulaire et nouvel essai, longueur d'un
 texto, conversations lues chez Twilio, envoi depuis l'onglet, photos
 jointes), `provenance` (zone
 desservie, journal, provenance, familles de sources, robots, bilan,
-lectures de la vidéo),
+lectures de la vidéo, Google Ads : script du head joué sur un faux
+navigateur, conversion unique, gclid, bannière et politique),
 `travel` (secteurs, zones, frais,
 conflits de préfixes, historique, Montréal, les quartiers de l'artisan et
 leur migration, l'horaire daté dans la ligne, la fiche et llms.txt, titres et descriptions de chaque

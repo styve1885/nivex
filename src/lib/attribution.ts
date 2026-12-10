@@ -52,12 +52,26 @@ export type Attribution = {
   landing: string | null;       // la page d'arrivée
   firstSeen: string | null;     // date et heure de la première visite (ISO)
   visits: number;               // nombre de visites avant la réservation
+  gclid?: string | null;        // l'identifiant de clic de Google Ads (?gclid=)
 };
 
 export const EMPTY_ATTRIBUTION: Attribution = {
   source: null, medium: null, campaign: null,
-  referrer: null, ref: null, landing: null, firstSeen: null, visits: 0,
+  referrer: null, ref: null, landing: null, firstSeen: null, visits: 0, gclid: null,
 };
+
+/**
+ * L'identifiant de clic qu'ajoute Google Ads à l'adresse (`?gclid=`), quand
+ * il en a la forme : des lettres, des chiffres, des tirets et des soulignés.
+ * Toute autre chose se lit comme une absence. Il dit qu'une réservation vient
+ * d'une annonce ; il ne part nulle part ailleurs qu'avec elle, et jamais dans
+ * le journal anonyme des visites.
+ */
+export function cleanGclid(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return /^[A-Za-z0-9_-]{10,250}$/.test(t) ? t : null;
+}
 
 /* ====================== Comment avez-vous connu NIVEX ? ====================== */
 
@@ -393,6 +407,9 @@ export function isPrivatePath(path: string): boolean {
     || PERSONAL.test(path);
 }
 
+/** Le même filtre, en une expression : le script du tag Google la relit dans la page. */
+export const PRIVATE_PATH = `^/admin(/|$)|^/(fr|en)/ne-pas-compter(/|$)|${PERSONAL_PATH}`;
+
 /** Catégorie d'appareil, assez grossière pour ne distinguer personne. */
 export function deviceType(userAgent: string | null | undefined): "mobile" | "tablette" | "ordinateur" {
   const ua = (userAgent ?? "").toLowerCase();
@@ -411,4 +428,22 @@ export function clip(v: unknown, max: number): string | null {
     .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : ""))
     .trim();
   return s || null;
+}
+
+/**
+ * La provenance qu'une collecte ou un abonnement collecte garde (10 décembre
+ * 2026) : la source de la première visite (l'étiquette `utm_source`, sinon le
+ * domaine référent), sa campagne, et l'identifiant de clic de Google Ads.
+ * Tout vient du navigateur : bornée champ par champ, une saleté se lit comme
+ * une absence, et rien de cela ne peut faire échouer une commande.
+ */
+export type ShortOrigin = { source: string | null; campaign: string | null; gclid: string | null };
+
+export function shortOrigin(attribution: unknown): ShortOrigin {
+  const a = (typeof attribution === "object" && attribution !== null ? attribution : {}) as Record<string, unknown>;
+  return {
+    source: clip(a.source, 120) ?? referrerHost(clip(a.referrer, 500)),
+    campaign: clip(a.campaign, 200),
+    gclid: cleanGclid(a.gclid),
+  };
 }

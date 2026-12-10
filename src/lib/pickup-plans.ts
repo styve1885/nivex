@@ -8,6 +8,7 @@ import { contactEmail, REQUEST_INBOX } from "./brand";
 import { loadBusy, overlaps } from "./availability";
 import { addDaysToKey, dateKey, formatMoney } from "./time";
 import { linkFromCode } from "./partners";
+import { shortOrigin, type ShortOrigin } from "./attribution";
 import { getPickupConfig, hydratePickup, legSlot, PickupError, type Pickup } from "./pickups";
 import {
   DROPOFF_LABELS, DROPOFFS, hmText, isPickupWindow, passageDates, passagePieces, passageRanks, passagesPerCycle, pickupSlots,
@@ -76,6 +77,8 @@ export type PickupSubscription = {
   paidCycles: number[];
   endedAt: Date | null;
   createdAt: Date;
+  /** D'où vient l'abonnement : source, campagne, clic Google Ads (`gclid`). */
+  origin: ShortOrigin;
 };
 
 function hydrateSub(r: Row): PickupSubscription {
@@ -96,6 +99,11 @@ function hydrateSub(r: Row): PickupSubscription {
     paidCycles: Array.isArray(r.paid_cycles) ? (r.paid_cycles as unknown[]).map(Number).filter(Number.isFinite) : [],
     endedAt: r.ended_at ? new Date(r.ended_at as string) : null,
     createdAt: new Date(r.created_at as string),
+    origin: {
+      source: (r.utm_source as string) ?? null,
+      campaign: (r.utm_campaign as string) ?? null,
+      gclid: (r.gclid as string) ?? null,
+    },
   };
 }
 
@@ -232,6 +240,8 @@ export const PlanInput = z.object({
   comment: z.string().trim().max(1000).optional().default(""),
   slot: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), start: z.string(), end: z.string() }),
   hp: z.string().max(200).optional().default(""),
+  /* La provenance retenue par le navigateur, nettoyée par `shortOrigin`. */
+  attribution: z.unknown().optional(),
 });
 export type PlanInputType = z.infer<typeof PlanInput>;
 
@@ -362,14 +372,17 @@ export async function createPickupSubscription(input: PlanInputType, now = new D
   const q = quotePlan(plan, { pants, wash: input.wash, hanger: input.hanger }, zone, prices, input.locale);
   const postal = input.postalCode.toUpperCase().replace(/\s+/g, "").replace(/^(.{3})(.+)$/, "$1 $2");
   const weekday = new Date(`${slot.date}T12:00:00Z`).getUTCDay();
+  const origin = shortOrigin(input.attribution);
 
   await ensureSchema();
   const rows = (await sql()`
     INSERT INTO nivex_pickup_subscriptions (ref, locale, plan_key, plan, client_name, client_email, client_phone, address,
-      postal_code, zone, dropoff, dropoff_note, pants, wash, hanger, perfume, starch, comment, weekday, window_start, window_end, cycle_cents)
+      postal_code, zone, dropoff, dropoff_note, pants, wash, hanger, perfume, starch, comment, weekday, window_start, window_end, cycle_cents,
+      utm_source, utm_campaign, gclid)
     VALUES (${newRef()}, ${input.locale}, ${plan.key}, ${JSON.stringify(snapshot)}::jsonb, ${input.name}, ${input.email}, ${input.phone},
       ${input.address}, ${postal}, ${zone}, ${input.dropoff}, ${input.dropoffNote || null}, ${pants}, ${input.wash}, ${input.hanger},
-      ${input.perfume}, ${input.starch}, ${input.comment || null}, ${weekday}, ${slot.start}, ${slot.end}, ${q.cycleCents})
+      ${input.perfume}, ${input.starch}, ${input.comment || null}, ${weekday}, ${slot.start}, ${slot.end}, ${q.cycleCents},
+      ${origin.source}, ${origin.campaign}, ${origin.gclid})
     RETURNING *`) as Row[];
   let sub = hydrateSub(rows[0]);
 
@@ -602,6 +615,8 @@ export type PickupSubscriptionView = {
   planKey: string; planName: string; rhythm: string; perCycle: number;
   clientName: string; clientEmail: string; clientPhone: string; address: string; postalCode: string; zone: PickupZone;
   dropoff: string; options: string; comment: string | null; partnerCode: string | null;
+  /** Source et campagne de la première visite ; `googleAds` : arrivé par une annonce. */
+  source: string | null; googleAds: boolean;
   cycleCents: number; lines: { label: string; qty: number; amountCents: number }[];
   paidCycles: number[]; currentCycle: number; done: number; endedAt: string | null; createdAt: string;
   passages: PassageView[];
@@ -618,6 +633,7 @@ export function viewSubscription(s: PickupSubscription, passages: Pickup[], now 
     clientName: s.clientName, clientEmail: s.clientEmail, clientPhone: s.clientPhone, address: s.address, postalCode: s.postalCode, zone: s.zone,
     dropoff: DROPOFF_LABELS.fr[s.dropoff] + (s.dropoffNote ? ` (${s.dropoffNote})` : ""), options: optionsText(s, "fr"),
     comment: s.comment, partnerCode: s.partnerCode,
+    source: [s.origin.source, s.origin.campaign].filter(Boolean).join(" · ") || null, googleAds: Boolean(s.origin.gclid),
     cycleCents: s.cycleCents, lines: subQuote(s, "fr").lines.map((l) => ({ label: l.label, qty: l.qty, amountCents: l.amountCents })),
     paidCycles: s.paidCycles, currentCycle: current,
     done: passages.filter((p) => p.pickedAt && p.status !== "cancelled").length,
