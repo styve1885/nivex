@@ -67,6 +67,7 @@ const privacy: LegalDoc = {
       ],
       list: [
         "Votre adresse sert à venir chez vous, et à vérifier que vous êtes dans la zone desservie.",
+        "Pour la sécurité de notre personnel, l'adresse et l'heure de chaque visite sont communiquées à une personne-ressource désignée, uniquement à cette fin.",
         "Votre courriel et votre téléphone servent à confirmer, à prévenir d'un retard, à vous répondre et, pour une séance à la carte, à vous la rappeler la veille\u202f; un abonné ne reçoit ces rappels que s'il les demande. Le lendemain de votre première séance, votre courriel peut aussi recevoir, une seule fois, un mot de remerciement qui vous invite à laisser un avis sur Google\u202f; répondre à ce courriel suffit pour ne plus en recevoir de ce genre. Si votre numéro est canadien, il reçoit aussi, par texto, la confirmation, tout changement de rendez-vous et les messages que l'artisan vous écrit lui-même, et, quand les rappels sont actifs, le rappel de la veille\u202f; répondez STOP à l'un de ces textos pour ne plus en recevoir. Toute réponse, STOP compris, est transmise en texte au cellulaire de l'artisan, qui peut aussi la relire dans son espace\u202f; le site ne la conserve pas.",
         "La séance et les pièces à l'unité choisies servent à réserver le bon créneau dans l'agenda et à préparer le matériel.",
         "Vos précisions servent à ne pas abîmer une pièce fragile et à savoir comment entrer chez vous.",

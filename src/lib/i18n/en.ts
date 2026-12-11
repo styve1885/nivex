@@ -49,6 +49,7 @@ const privacy: LegalDoc = {
       ],
       list: [
         "Your address is how we come to you, and how we check that you are inside the service area.",
+        "For the safety of our staff, the address and time of each visit are shared with a designated contact person, solely for that purpose.",
         "Your email and phone number are how we confirm, warn you of a delay, answer you and, for a single session, remind you of it the day before; a subscriber receives these reminders only on request. The day after your first session, your email may also receive, once only, a thank-you note inviting you to leave a review on Google; replying to it is enough to receive no more of this kind. If your number is Canadian, it also receives, by text message, the confirmation, any change to an appointment and the messages the artisan writes to you directly, and, when reminders are on, the reminder the day before; reply STOP to any of those texts to receive no more. Every reply, STOP included, is passed on as text to the artisan's mobile phone, and can also be reread in the artisan's workspace; the site does not keep it.",
         "The session and any single pieces you chose are how we book the right time slot and pack the right equipment.",
         "Your notes are how we avoid ruining a fragile piece, and how we get into your building.",

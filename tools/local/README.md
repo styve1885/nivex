@@ -101,6 +101,16 @@ Pour un outil qui lance des commandes en arrière-plan, lancer le relais et
   l'annulation sans avertir et son remplacement, une page d'avant la case,
   un déplacement fait par l'abonnée et une séance annulée sans avertir. Il
   efface ce qu'il a écrit.
+- **Le suivi de sécurité, par le vrai code** :
+  `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-suivi.mjs'`
+  (relais lancé). Une séance à domicile, une collecte et une visite ajoutée,
+  fictives (514 555-0123) : programme de 7 h, visite ajoutée, « J'arrive »,
+  « Prolonger », l'alerte et la seconde, la fin d'alerte, « Tester
+  l'alerte » (la fausse visite s'efface), le code (bcrypt, verrou après 5
+  codes faux), un nouvel appareil, « Déconnecter tous les appareils ».
+  Chaque courriel va à `SAFETY_INBOX` et à elle seule. Il efface ce qu'il a
+  écrit ; `KEEP=1` garde tout (le code d'essai est alors
+  `nouveau-code-2026`).
 - **Les séances NIVEX Pro, par le vrai code** :
   `bash -c 'source tools/local/env.sh && npx tsx tools/local/scenario-entreprises.mjs'`
   (relais lancé). Une entreprise test (test@example.com) et une série de

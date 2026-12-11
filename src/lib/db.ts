@@ -1222,6 +1222,113 @@ async function bootstrap() {
     }
   }
 
+  /* Le suivi de sécurité (11 décembre 2026, lib/safety.ts) : la personne
+     qui fait chaque visite (`nivex_staff`, l'artisan seul pour l'instant),
+     les visites ajoutées à la main, les gestes posés sur chaque visite
+     (« J'arrive », « Prolonger », « Terminé », alertes envoyées), le réglage
+     de la page /suivi (empreinte bcrypt du code, verrou, versions des
+     sessions, programme du jour), les appareils connus et le journal des
+     accès. Les visites du site ne sont pas copiées : elles se lisent dans
+     leurs tables, et les gestes s'y rattachent par une clé (`b:<id>`…). */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_staff (
+        id         text PRIMARY KEY,
+        name       text NOT NULL,
+        active     boolean NOT NULL DEFAULT true,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`INSERT INTO nivex_staff (id, name) VALUES ('owner', 'Styve') ON CONFLICT (id) DO NOTHING`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_safety_visits (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        kind         text        NOT NULL,
+        starts_at    timestamptz NOT NULL,
+        ends_at      timestamptz NOT NULL,
+        address      text        NOT NULL,
+        client_name  text        NOT NULL,
+        client_phone text        NOT NULL,
+        note         text,
+        staff_id     text        NOT NULL DEFAULT 'owner',
+        is_test      boolean     NOT NULL DEFAULT false,
+        cancelled_at timestamptz,
+        created_at   timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_safety_marks (
+        key              text PRIMARY KEY,
+        staff_id         text        NOT NULL DEFAULT 'owner',
+        arrived_at       timestamptz,
+        extended_minutes integer     NOT NULL DEFAULT 0,
+        done_at          timestamptz,
+        alert1_at        timestamptz,
+        alert2_at        timestamptz,
+        end_alert_at     timestamptz,
+        announced_at     timestamptz,
+        updated_at       timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_safety (
+        id             integer PRIMARY KEY DEFAULT 1,
+        code_hash      text,
+        code_set_at    timestamptz,
+        failed_count   integer     NOT NULL DEFAULT 0,
+        locked_until   timestamptz,
+        admin_version  integer     NOT NULL DEFAULT 1,
+        suivi_version  integer     NOT NULL DEFAULT 1,
+        programme_on   date,
+        last_tick_at   timestamptz,
+        started_at     timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT nivex_safety_singleton CHECK (id = 1)
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`INSERT INTO nivex_safety (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_devices (
+        id         text        NOT NULL,
+        area       text        NOT NULL,
+        label      text        NOT NULL,
+        first_seen timestamptz NOT NULL DEFAULT now(),
+        last_seen  timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (id, area)
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_safety_access (
+        id      bigserial PRIMARY KEY,
+        at      timestamptz NOT NULL DEFAULT now(),
+        area    text        NOT NULL,
+        outcome text        NOT NULL,
+        device  text        NOT NULL
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+
   /* Le 1er novembre 2026 (`formules-2026-11`), les formules changent de nom
      sans changer de clé (lib/pricing.ts) : un abonné garde sa formule, son
      prix et son rythme, figés dans sa ligne, et prend le nom nouveau. Son

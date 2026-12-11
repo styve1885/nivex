@@ -60,14 +60,17 @@ export type PublicPage = {
    description, les conditions et la politique la décrivent. Le 10 décembre,
    la politique décrit le tag Google Ads et ses témoins : elle avance, et les
    conditions avec elle, qui affichent la même date ; les autres pages ne
-   gagnent qu'une bannière et un lien de pied de page, et gardent leur date. */
+   gagnent qu'une bannière et un lien de pied de page, et gardent leur date.
+   Le 11 décembre, la politique dit que l'adresse et l'heure de chaque visite
+   vont à une personne-ressource (suivi de sécurité) : elle avance, et les
+   conditions avec elle. */
 export const PUBLIC_PAGES: PublicPage[] = [
   { path: "", updated: "2026-12-06", changeFrequency: "weekly", priority: 1 },
   { path: "/tarifs", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.8 },
   { path: "/montreal", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.7 },
   { path: "/presentation", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.6, video: true },
-  { path: "/conditions", updated: "2026-12-10", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/confidentialite", updated: "2026-12-10", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/conditions", updated: "2026-12-11", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/confidentialite", updated: "2026-12-11", changeFrequency: "yearly", priority: 0.3 },
   { path: "/pro", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.5 },
   { path: "/collecte", updated: "2026-12-07", changeFrequency: "monthly", priority: 0.9 },
 ];

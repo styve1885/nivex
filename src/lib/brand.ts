@@ -134,6 +134,15 @@ export const NEQ = "2282362666";
 export const REQUEST_INBOX = "nivexrepassage@gmail.com";
 
 /**
+ * La seule adresse du suivi de sécurité (11 décembre 2026, décision de
+ * l'artisan) : programme du jour, alertes, fin d'alerte, nouvel appareil.
+ * Fixée ici, et nulle part réglable depuis l'admin : quelqu'un qui prendrait
+ * la main sur l'espace artisan ne pourrait pas détourner les alertes. La
+ * personne-ressource lit cette boîte.
+ */
+export const SAFETY_INBOX = "nivexrepassage@gmail.com";
+
+/**
  * Installation et rangement du matériel, en minutes, compris dans la séance.
  *
  * Depuis le 22 octobre 2026, l'artisan arrive à l'heure du début : les cinq
