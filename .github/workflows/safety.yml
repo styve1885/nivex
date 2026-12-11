@@ -1,0 +1,52 @@
+# Suivi de sécurité (11 décembre 2026) : toutes les 5 minutes, appelle la
+# vérification du site (/api/cron/safety) — programme du jour à 7 h, visites
+# ajoutées, alertes « séance non validée », fins d'alerte. Le travail se fait
+# dans src/lib/safety.ts ; ce fichier ne fait que l'appeler.
+#
+# GitHub ne garantit pas l'heure exacte d'une tâche programmée : quelques
+# minutes de retard sont courantes. La vérification tourne aussi chaque jour
+# par Vercel (vercel.json) et pendant que l'admin ou la page de suivi est
+# ouverte. Chaque envoi est réservé en base : un appel de trop ne double rien.
+#
+# Demande le secret CRON_SECRET (le même que pour IndexNow). Le journal ne
+# montre que des nombres.
+#
+# GitHub suspend les tâches programmées d'un dépôt public sans activité
+# depuis 60 jours : un courriel de GitHub le dit, et « Enable workflow »
+# (onglet Actions) les relance.
+name: Suivi de sécurité
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: safety
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Vérifier les visites
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Secret CRON_SECRET absent : la vérification du suivi ne peut pas tourner."
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            code=$(curl -sS --connect-timeout 10 --max-time 50 -o response.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "https://www.nivexrepassage.ca/api/cron/safety") || true
+            cat response.json 2>/dev/null || true; echo
+            [ "$code" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "::error::La vérification du suivi a répondu $code."
+          exit 1

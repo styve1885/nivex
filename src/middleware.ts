@@ -19,6 +19,7 @@ export function middleware(req: NextRequest) {
   if (
     pathname.startsWith("/api") ||
     pathname.startsWith("/admin") ||
+    pathname === "/suivi" ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/_vercel") ||
     pathname === "/avis" ||

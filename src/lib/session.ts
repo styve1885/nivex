@@ -5,7 +5,13 @@ import { safeEqual } from "./crypto";
 
 const COOKIE = "nivex_session";
 const STATE_COOKIE = "nivex_oauth_state";
-const MAX_AGE = 60 * 60 * 24 * 30; // 30 jours
+/* 180 jours depuis le suivi de sécurité (11 décembre 2026) : les boutons
+   « J'arrive » et « Terminé » marchent du téléphone sans se reconnecter.
+   « Déconnecter tous les appareils » les annule tous d'un coup, en avançant
+   la version (`sv`) que chaque session porte. */
+const MAX_AGE = 60 * 60 * 24 * 180;
+/** Le témoin qui reconnaît un appareil (nouvel appareil → courriel). */
+export const DEVICE_COOKIE = "nivex_device";
 
 export type Session = { email: string; name: string | null; picture: string | null };
 
@@ -15,8 +21,8 @@ function secret(): Uint8Array {
   return new TextEncoder().encode(s);
 }
 
-export async function sign(session: Session): Promise<string> {
-  return new SignJWT({ ...session })
+export async function sign(session: Session, sv = 1): Promise<string> {
+  return new SignJWT({ ...session, sv })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setIssuer("nivex")
@@ -25,11 +31,12 @@ export async function sign(session: Session): Promise<string> {
     .sign(secret());
 }
 
-export async function verify(token: string): Promise<Session | null> {
+export async function verify(token: string): Promise<(Session & { sv: number }) | null> {
   try {
     const { payload } = await jwtVerify(token, secret(), { issuer: "nivex", audience: "nivex-admin" });
     if (typeof payload.email !== "string") return null;
     return {
+      sv: typeof payload.sv === "number" ? payload.sv : 1,
       email: payload.email,
       name: (payload.name as string) ?? null,
       picture: (payload.picture as string) ?? null,
@@ -41,7 +48,9 @@ export async function verify(token: string): Promise<Session | null> {
 
 export async function setSession(session: Session) {
   const jar = await cookies();
-  jar.set(COOKIE, await sign(session), {
+  const { sessionVersions } = await import("./safety");
+  const sv = (await sessionVersions().catch(() => ({ admin: 1 }))).admin;
+  jar.set(COOKIE, await sign(session, sv), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -53,7 +62,17 @@ export async function setSession(session: Session) {
 export async function getSession(): Promise<Session | null> {
   const jar = await cookies();
   const raw = jar.get(COOKIE)?.value;
-  return raw ? verify(raw) : null;
+  const v = raw ? await verify(raw) : null;
+  if (!v) return null;
+  /* « Déconnecter tous les appareils » avance la version : une session
+     d'avant ne vaut plus rien. Une base muette ne ferme pas la porte pour
+     autant : rien de l'admin ne marche sans elle de toute façon. */
+  const { sessionVersions } = await import("./safety");
+  const current = await sessionVersions().then((x) => x.admin, () => v.sv);
+  if (v.sv !== current) return null;
+  const { sv: _sv, ...session } = v;
+  void _sv;
+  return session;
 }
 
 export async function clearSession() {

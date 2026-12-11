@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { exchangeCode, userInfo, clearTokenCache } from "@/lib/google";
 import { setSession, takeOAuthState } from "@/lib/session";
+import { deviceCookie } from "@/lib/device";
 import { getSettingsStrict, NotOwnerError, saveConnection } from "@/lib/settings";
 import { logEvent } from "@/lib/db";
 
@@ -73,6 +74,9 @@ export async function GET(req: NextRequest) {
   clearTokenCache();
   await setSession({ email: profile.email, name: profile.name ?? null, picture: profile.picture ?? null });
   await logEvent("owner_connected", { email: profile.email, missingScopes: missing });
+  /* Suivi de sécurité : chaque connexion à l'admin s'inscrit au journal, et
+     un appareil jamais vu vaut un courriel à SAFETY_INBOX. */
+  await deviceCookie(jar, req.headers.get("user-agent"), "admin");
 
   const dest = missing.length
     ? `/admin?warn=missing_scopes&scopes=${encodeURIComponent(missing.join(","))}`

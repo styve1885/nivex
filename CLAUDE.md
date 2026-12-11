@@ -270,6 +270,10 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/pickups.ts` | La collecte en base : réglages, commandes, créneaux libres, gestes de l'artisan, photos, messages, facture, rappel de la veille |
 | `lib/pickup-plans.ts` | Les abonnements collecte : souscription, passages posés quatre semaines d'avance, livraison au passage suivant, annulation, fin, paiement du mois, rappel |
 | `lib/i18n/pickup.ts` | Les textes de `/collecte` et de son formulaire, hors des dictionnaires |
+| `lib/safety-shared.ts` | Le suivi de sécurité, sans dépendance : statut d'une visite, heures des alertes, règle du code, nom d'un appareil |
+| `lib/safety.ts` | Le suivi en base : toutes les visites lues de leurs tables, gestes, visites ajoutées, code, appareils, journal, courriels, la vérification (`tick`) |
+| `lib/suivi-session.ts` | La session de la page `/suivi` (10 minutes, prolongée à l'activité) |
+| `lib/device.ts` | Le témoin d'appareil, l'avis d'un nouvel appareil et le journal des accès |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_subscriptions`, `nivex_messages`, `nivex_visits`, `nivex_video_plays`,
@@ -277,7 +281,9 @@ Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_public_content`, `nivex_pro_clients`, `nivex_pro_sessions`, `nivex_invoices`,
 `nivex_invoice_counters`, `nivex_invoice_settings`, `nivex_partners`,
 `nivex_partner_clients`, `nivex_pickups`, `nivex_pickup_photos`,
-`nivex_pickup_settings`, `nivex_pickup_subscriptions`, `nivex_contacts`. Le schéma se pose tout
+`nivex_pickup_settings`, `nivex_pickup_subscriptions`, `nivex_contacts`, `nivex_staff`,
+`nivex_safety`, `nivex_safety_visits`, `nivex_safety_marks`, `nivex_devices`,
+`nivex_safety_access`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -403,7 +409,8 @@ description, dictés par l'artisan, échappent aux règles des autres pages
 
 ### L'espace artisan
 
-`/admin`, derrière une session Google. Onze onglets : Rendez-vous,
+`/admin`, derrière une session Google. Douze onglets : Sécurité (plus bas,
+« Le suivi de sécurité »), Rendez-vous,
 Collectes, Abonnés, Entreprises, Factures, Partenaires, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
 tout ce qui est commercial s'y règle — tarifs, horaire, prestations,
 secteurs, zones et frais. L'onglet Messages porte en haut les textos
@@ -815,6 +822,70 @@ premier passage ; « Paiement reçu » par mois (`paid_cycles`).
 - **Conservation** : un abonnement terminé est anonymisé trois ans après son
   dernier passage (`purgeExpired`) ; la politique et les conditions le
   disent.
+
+## Le suivi de sécurité
+
+Décidé le 11 décembre 2026 (demande de l'artisan) : il va chez des inconnus,
+et son père doit savoir où il est, quand, et être prévenu s'il ne donne pas
+de nouvelles. Rien de ce que voient les clients ne change, sauf une phrase de
+la politique de confidentialité (« Pour la sécurité de notre personnel,
+l'adresse et l'heure de chaque visite sont communiquées à une
+personne-ressource désignée, uniquement à cette fin. »).
+
+- **Toutes les visites**, lues dans leurs tables à chaque affichage, rien de
+  recopié (`loadVisits`) : séances à domicile et visites d'abonné
+  (`b:<id>`), collectes et passages d'abonnement collecte (`pk:<id>`),
+  livraisons (`pd:<id>`, la fenêtre de livraison ; pas pour un passage, qui
+  livre en ramassant), séances NIVEX Pro (`pro:<id>`) et visites ajoutées à
+  la main dans l'admin (`m:<id>`, `nivex_safety_visits` : prospect,
+  boutique, nettoyeur, autre). La fin prévue d'une collecte est la fin de sa
+  fenêtre. Les gestes vivent à part (`nivex_safety_marks`, par clé) ;
+  « Visite effectuée », « Séance terminée », « Ramassée », « Livrée » et le
+  départ réel d'une séance entreprise valent « Terminé ». Chaque visite porte
+  qui la fait (`nivex_staff`, Styve seul pour l'instant), pour les embauches.
+- **Onglet Sécurité** et `/admin/securite` (la même chose seule, à mettre en
+  favori au téléphone, la session admin dure 180 jours) : les visites du
+  jour avec « J'arrive », « Prolonger de 30 min », « Terminé » ;
+  « Ajouter une visite » ; les sept prochains jours ; « Tester l'alerte » ;
+  le code de la page de suivi ; l'expéditeur des courriels ; les appareils
+  et « Déconnecter tous les appareils » ; le journal des accès.
+- **La page `/suivi`**, une troisième racine (`app/suivi`), hors des
+  langues, `noindex`, sans mesure ni tag, refusée par robots.txt. Lecture
+  seule : aujourd'hui, à venir (60 jours), historique (180 jours). Le code
+  (10 caractères au moins) se crée et se change dans l'onglet, l'ancien
+  exigé ; seule son empreinte bcrypt (coût 12) est gardée. Cinq codes faux
+  ferment la page 15 minutes, pour tout le monde. Sans activité pendant 10
+  minutes, elle se reverrouille (témoin `nivex_suivi` de 10 minutes, reposé
+  seulement à l'activité). Chaque ouverture et chaque code faux vont au
+  journal (`nivex_safety_access` : date, appareil, jamais l'adresse IP).
+- **Les courriels**, à `SAFETY_INBOX` (`nivexrepassage@gmail.com`, fixé dans
+  `lib/brand.ts`, aucun réglage) et à elle seule, jamais de texto, jamais le
+  code ; envoyés par le compte Google branché (`sendGmail`), sous le nom
+  « NIVEX Sécurité » : programme du jour à 7 h s'il y a des visites ; « Visite
+  ajoutée aujourd'hui » pour une visite du jour posée après ; « ALERTE NIVEX –
+  séance non validée » une heure après la fin prévue (prolongations
+  comprises) sans « Terminé », une seconde fois une heure plus tard, pas
+  davantage ; « Fin d'alerte – séance validée à … » ; un nouvel appareil sur
+  l'admin ou la page de suivi. Chaque envoi est réservé en base avant de
+  partir. Une visite finie avant la mise en service (`started_at`) n'alerte
+  jamais. Compte Google débranché : l'onglet le dit en tête.
+- **La vérification** (`tick`, une fois par 50 secondes au plus) : le
+  workflow GitHub `.github/workflows/safety.yml` toutes les 5 minutes
+  (`/api/cron/safety`, `CRON_SECRET`, le secret du dépôt déjà posé pour
+  IndexNow ; GitHub peut retarder de quelques minutes et suspend un cron
+  après 60 jours sans activité du dépôt), le cron Vercel une fois par jour en
+  filet, et chaque ouverture de l'onglet ou de la page.
+- **« Tester l'alerte »** pose une fausse visite (« Client fictif (essai) »,
+  adresse fictive) dont l'alerte « [ESSAI] » part cinq minutes plus tard ;
+  la fausse visite s'efface dès l'envoi. L'onglet relance la vérification
+  toutes les 20 secondes pendant l'essai.
+- **« Déconnecter tous les appareils »** avance `admin_version` et
+  `suivi_version` : chaque session porte sa version (`sv`), et une version
+  dépassée ne s'ouvre plus. Changer le code referme aussi les pages de suivi.
+- **Conservation** : journal des accès douze mois, visites ajoutées et gestes
+  trois ans (`purgeExpired`).
+- Les sauvegardes de la base sont celles de Neon (« Restore window » dans la
+  console) : rien n'en part vers GitHub, le dépôt est public.
 
 ## Le tunnel de réservation
 
@@ -1689,7 +1760,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Dix fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
+Onze fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1720,7 +1791,9 @@ atelier, dates en clair, courriel, PDF relu par `pdftotext`, totaux de
 l'année, filtres, CSV, les pièces repassées et leur encadré, la
 confirmation de paiement), `partner` (le code, le prénom et l'initiale, le
 barème par clé de formule, la prime d'un client, le lien partenaire, le
-bilan PDF sans nom complet ni coordonnées, la politique). Plus un
+bilan PDF sans nom complet ni coordonnées, la politique), `safety` (le
+suivi de sécurité : statuts, heures des alertes, essai, code, appareils,
+courriels sans code). Plus un
 contrôle de contraste en Python, qui doit rester à 27/27.
 
 Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
@@ -1803,6 +1876,13 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   rappel avec le paiement, « Paiement reçu », la fin sans avertir
   (`tools/local/scenario-abonnement-collecte.mjs`, relais lancé ; tout
   s'efface, `KEEP=1` garde tout).
+- **Le suivi de sécurité, par le vrai code** : une séance à domicile, une
+  collecte et une visite ajoutée, fictives ; le programme de 7 h, « Visite
+  ajoutée aujourd'hui », les gestes, l'alerte, la seconde, la fin d'alerte,
+  « Tester l'alerte » (la fausse visite s'efface), le code et son verrou, un
+  nouvel appareil, « Déconnecter tous les appareils » ; chaque courriel à
+  `SAFETY_INBOX` seulement (`tools/local/scenario-suivi.mjs`, relais lancé ;
+  tout s'efface, `KEEP=1` garde tout).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

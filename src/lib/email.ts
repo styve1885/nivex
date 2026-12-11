@@ -1,4 +1,4 @@
-import { formatDateTime, minutesToText, formatMoney } from "./time";
+import { formatDateTime, formatLongDate, minutesToText, formatMoney } from "./time";
 import { CANCEL_WINDOW_HOURS, CONTACT_EMAIL, PHONE, PHONE_HREF } from "./brand";
 import { estimateRange, itemText, moneyRange, type ItemLike } from "./items";
 import { BOARD_LABELS_FR, boardNeedsContact, type BoardAnswer } from "./board";
@@ -1990,4 +1990,117 @@ export function pickupPlanOwnerNotification(d: PickupPlanEmailData & { phone: st
     `Référence : ${d.ref}`,
   ].join("\n");
   return { subject: `Nouvel abonnement collecte · ${d.plan} · ${d.name}`, html: shell(inner, d.passageText), text };
+}
+
+/* ============================ Suivi de sécurité ============================ */
+
+/*
+ * Les courriels du suivi de sécurité (11 décembre 2026), tous à
+ * SAFETY_INBOX et à elle seule : programme du jour, visite ajoutée, alerte,
+ * fin d'alerte, nouvel appareil. Jamais de code secret dedans : le lien mène
+ * à la page /suivi, qui le demande.
+ */
+
+export type SafetyMailVisit = {
+  kindLabel: string;
+  startsAt: Date;
+  endsAt: Date;
+  extendedMinutes: number;
+  address: string;
+  clientName: string;
+  clientPhone: string;
+  staffName: string;
+  arrivedAt: Date | null;
+};
+
+const SAFETY_TZ = "America/Toronto";
+
+/** « 18 h », « 18 h 30 », à l'heure de Montréal. */
+export function safetyHour(d: Date): string {
+  return new Intl.DateTimeFormat("fr-CA", { timeZone: SAFETY_TZ, hour: "numeric", minute: "2-digit" })
+    .format(d).replace(/\s?h\s?00$/, " h").replace(/ /g, " ");
+}
+
+function safetyEnd(v: SafetyMailVisit): Date {
+  return new Date(v.endsAt.getTime() + v.extendedMinutes * 60_000);
+}
+
+function safetyLines(v: SafetyMailVisit, withDate = false): string[] {
+  const day = withDate ? `${formatLongDate(v.startsAt, SAFETY_TZ, "fr")}, ` : "";
+  const ext = v.extendedMinutes ? ` (prolongée de ${v.extendedMinutes} min)` : "";
+  return [
+    `${day}${safetyHour(v.startsAt)} – ${safetyHour(safetyEnd(v))}${ext} · ${v.kindLabel}`,
+    `Adresse : ${v.address}`,
+    `Client : ${v.clientName} · ${v.clientPhone}`,
+    `Sur place : ${v.staffName}`,
+  ];
+}
+
+function safetyMail(subject: string, paragraphs: string[], blocks: string[][], url: string, label: string) {
+  const p = (t: string, strong = false) =>
+    `<p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:${strong ? INK : MUTED};">${strong ? `<strong>${esc(t)}</strong>` : esc(t)}</p>`;
+  const block = (lines: string[]) =>
+    `<div style="margin:0 0 18px;padding:14px 16px;border:1px solid #E8D9B5;background:${LINEN};">${
+      lines.map((l, i) => `<p style="margin:0 0 4px;font-size:15px;line-height:1.6;color:${i === 0 ? INK : MUTED};">${esc(l)}</p>`).join("")}</div>`;
+  const inner = `
+  <tr><td style="padding:34px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
+    ${paragraphs.map((t, i) => p(t, i === 0)).join("")}
+    ${blocks.map(block).join("")}
+  </td></tr>
+  <tr><td style="padding:12px 40px 34px;text-align:center;">${button(url, label)}</td></tr>`;
+  const text = [...paragraphs, "", ...blocks.flatMap((b) => [...b, ""]), `${label} : ${url}`].join("\n");
+  return { subject, html: shell(inner, paragraphs[0], CONTACT_EMAIL), text };
+}
+
+/** Le programme du jour, à 7 h. */
+export function safetyProgramme(d: { day: Date; visits: SafetyMailVisit[]; url: string }) {
+  const n = d.visits.length;
+  return safetyMail(
+    `Programme du jour – ${formatLongDate(d.day, SAFETY_TZ, "fr")}`,
+    [`${n} visite${n > 1 ? "s" : ""} prévue${n > 1 ? "s" : ""} aujourd'hui.`,
+      "Chaque visite se valide par « Terminé ». Sans validation une heure après la fin prévue, une alerte part à cette adresse."],
+    d.visits.map((v) => safetyLines(v)), d.url, "Ouvrir le suivi");
+}
+
+/** Une visite ajoutée après l'envoi du programme. */
+export function safetyAdded(d: { visit: SafetyMailVisit; url: string }) {
+  return safetyMail("Visite ajoutée aujourd'hui",
+    ["Une visite a été ajoutée au programme d'aujourd'hui."], [safetyLines(d.visit)], d.url, "Ouvrir le suivi");
+}
+
+/** L'alerte : « Terminé » n'a pas été touché une heure après la fin prévue. */
+export function safetyAlert(d: { visit: SafetyMailVisit; second: boolean; test: boolean; url: string }) {
+  const v = d.visit;
+  const arrived = v.arrivedAt ? `Arrivée indiquée à ${safetyHour(v.arrivedAt)}.` : "Aucune heure d'arrivée indiquée.";
+  return safetyMail(
+    `${d.test ? "[ESSAI] " : ""}ALERTE NIVEX – séance non validée`,
+    [
+      d.test ? "Ceci est un essai, déclenché depuis l'espace artisan. Aucune visite réelle n'est concernée."
+        : `${v.staffName} n'a pas validé la fin de sa visite, prévue à ${safetyHour(safetyEnd(v))}.`,
+      d.second ? "Seconde alerte : toujours aucune validation une heure après la première."
+        : "Aucune validation une heure après la fin prévue.",
+      arrived,
+    ],
+    [safetyLines(v, true)], d.url, "Ouvrir le suivi");
+}
+
+/** La fin d'alerte : la visite vient d'être validée. */
+export function safetyAlertEnd(d: { visit: SafetyMailVisit; doneAt: Date; test: boolean; url: string }) {
+  return safetyMail(
+    `${d.test ? "[ESSAI] " : ""}Fin d'alerte – séance validée à ${safetyHour(d.doneAt)}`,
+    [`${d.visit.staffName} a validé la fin de la visite à ${safetyHour(d.doneAt)}.`],
+    [safetyLines(d.visit, true)], d.url, "Ouvrir le suivi");
+}
+
+/** Un appareil inconnu vient d'ouvrir l'admin ou la page de suivi. */
+export function safetyNewDevice(d: { area: "admin" | "suivi"; device: string; at: Date; url: string }) {
+  const where = d.area === "admin" ? "l'espace artisan (admin)" : "la page de suivi de sécurité";
+  return safetyMail(
+    `Nouvel appareil – ${d.area === "admin" ? "espace artisan" : "page de suivi"}`,
+    [
+      `Un nouvel appareil vient d'ouvrir ${where}.`,
+      `Appareil : ${d.device}. Le ${formatDateTime(d.at, SAFETY_TZ, "fr")}.`,
+      "Si ce n'est pas vous, ouvrez l'admin, onglet Sécurité, et touchez « Déconnecter tous les appareils », puis changez le code de la page de suivi.",
+    ],
+    [], d.url, "Ouvrir l'admin");
 }

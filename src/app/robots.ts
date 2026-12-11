@@ -11,7 +11,7 @@ import { siteOrigin } from "@/lib/google";
  */
 const PRIVATE = [
   "/admin", "/api/", "/fr/reservation/", "/en/reservation/", "/fr/abonnement/", "/en/abonnement/",
-  "/fr/ne-pas-compter", "/en/ne-pas-compter",
+  "/fr/ne-pas-compter", "/en/ne-pas-compter", "/suivi",
 ];
 
 const NAMED = ["Googlebot", "Bingbot", "OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"];

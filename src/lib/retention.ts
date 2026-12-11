@@ -86,6 +86,13 @@ export async function purgeExpired(): Promise<Purged> {
      clients : deux ans sans y toucher, comme les messages. */
   await q`DELETE FROM nivex_contacts WHERE updated_at < now() - make_interval(years => ${MESSAGES_RETENTION_YEARS})`;
 
+  /* Le suivi de sécurité : le journal des accès à douze mois, comme le
+     journal technique ; les visites ajoutées à la main et les gestes notés
+     sur chaque visite, trois ans après la visite, comme un rendez-vous. */
+  await q`DELETE FROM nivex_safety_access WHERE at < now() - make_interval(months => ${EVENTS_RETENTION_MONTHS})`;
+  await q`DELETE FROM nivex_safety_visits WHERE ends_at < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS})`;
+  await q`DELETE FROM nivex_safety_marks WHERE updated_at < now() - make_interval(years => ${BOOKINGS_RETENTION_YEARS})`;
+
   /* Le journal des visites s'efface aussi au passage d'une visite sur
      cinquante ; ici, il tient ses douze mois même quand personne ne vient. */
   const visits = await purgeOldVisits();

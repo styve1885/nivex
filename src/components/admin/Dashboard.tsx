@@ -15,11 +15,13 @@ import { BusinessPanel } from "./BusinessPanel";
 import { InvoicesPanel } from "./InvoicesPanel";
 import { PartnersPanel } from "./PartnersPanel";
 import { PickupsPanel } from "./PickupsPanel";
+import { SafetyPanel } from "../safety/SafetyPanel";
 import { PLANS } from "@/lib/pricing";
 import type { AdminBooking, AdminInvoices, AdminPartners, AdminPro, AdminStats, GoogleLink } from "./types";
 import type { Settings } from "@/lib/settings";
 
 const TABS = [
+  { key: "safety", label: "Sécurité" },
   { key: "bookings", label: "Rendez-vous" },
   { key: "pickups", label: "Collectes" },
   { key: "subscribers", label: "Abonnés" },
@@ -220,6 +222,7 @@ export function Dashboard({
           <BookingsPanel upcoming={upcoming} past={past} stats={stats} timezone={settings.timezone} pro={pro}
             invoices={invoices} slotStep={settings.slotStep} partners={partners} />
         )}
+        {tab === "safety" && <SafetyPanel />}
         {tab === "pickups" && <PickupsPanel invoices={invoices} />}
         {tab === "pro" && <BusinessPanel pro={pro} timezone={settings.timezone} invoices={invoices} />}
         {tab === "invoices" && <InvoicesPanel invoices={invoices} />}

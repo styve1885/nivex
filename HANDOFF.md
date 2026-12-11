@@ -241,6 +241,12 @@ défaut du code. Changer une constante ne change rien en production
 
 À lui rappeler s'il en parle, sans insister.
 
+- **Le suivi de sécurité, en production** (11 décembre 2026) : après la
+  mise en ligne, Styve crée le code de `/suivi` dans l'onglet Sécurité, le
+  donne à son père, puis clique « Tester l'alerte » et vérifie que
+  « [ESSAI] ALERTE NIVEX » arrive à nivexrepassage@gmail.com dans les cinq à
+  dix minutes, et que la fausse visite disparaît. Les sauvegardes de Neon
+  (durée de « Restore window ») restent à vérifier par lui dans la console.
 - **Essai réel du texto et de l'appel** (7 décembre 2026) : le conteneur
   n'a pas les clés Twilio, l'essai s'est fait sur Twilio simulé. Après la
   mise en ligne, Styve l'éprouve depuis l'onglet Messages : « Nouveau
