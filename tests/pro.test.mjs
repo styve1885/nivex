@@ -16,7 +16,7 @@ const { weeklyKeys, sessionTimes, proChanges, proEmailKind, rateFor, ProSessionE
 const { proBehind, weeklyTotals, weekOf, amountCents, actualMinutes } = await import("../src/lib/pro-shared.ts");
 const { proSessionEmail, proSpan } = await import("../src/lib/email.ts");
 const { SMS } = await import("../src/lib/sms.ts");
-const { PRO_RATES, PRO_TRAVEL_MINUTES, proTravelOf } = await import("../src/lib/brand.ts");
+const { PRO_RATES, PRO_FIRST_RATE, PRO_TRAVEL_MINUTES, proTravelOf } = await import("../src/lib/brand.ts");
 const { fromWall } = await import("../src/lib/time.ts");
 
 const TZ = "America/Toronto";
@@ -65,8 +65,10 @@ test("les tarifs de la fiche sont ceux du texte de l'artisan", () => {
   const text = readFileSync(new URL("../src/lib/i18n/pro.ts", import.meta.url), "utf8").replace(/\u00a0/g, " ");
   assert.ok(text.includes(`${PRO_RATES.ponctuel / 100} $ de l'heure`));
   assert.ok(text.includes(`${PRO_RATES.contrat / 100} $ de l'heure`));
-  assert.equal(rateFor("ponctuel"), 3500);
-  assert.equal(rateFor("contrat"), 3200);
+  assert.ok(text.includes(`${PRO_FIRST_RATE / 100} $ de l'heure, une seule fois`));
+  assert.equal(rateFor("ponctuel"), 3000);
+  assert.equal(rateFor("contrat"), 2800);
+  assert.equal(PRO_FIRST_RATE, 2500);
   assert.equal(rateFor("autre", 3375), 3375);
   assert.throws(() => rateFor("autre"), (e) => e.code === "rate");
 });

@@ -191,11 +191,20 @@ export function proTravelOf(v: unknown): number {
 
 /**
  * Les tarifs de NIVEX Pro, ceux du texte de l'artisan (`lib/i18n/pro.ts`) :
- * besoin ponctuel et contrat, en cents de l'heure. Ils ne suivent pas le taux
- * des réglages. La fiche d'une entreprise part de l'un d'eux, ou d'un autre
- * montant convenu ; un test les compare au texte.
+ * besoin ponctuel et contrat, en cents de l'heure (13 décembre 2026 : 30 $ et
+ * 28 $, au lieu de 35 $ et 32 $). Ils ne suivent pas le taux des réglages. La
+ * fiche d'une entreprise part de l'un d'eux, ou d'un autre montant convenu ;
+ * les fiches et les séances déjà inscrites gardent le leur. Un test les
+ * compare au texte.
  */
-export const PRO_RATES = { ponctuel: 3500, contrat: 3200 } as const;
+export const PRO_RATES = { ponctuel: 3000, contrat: 2800 } as const;
+
+/**
+ * La première séance d'un nouvel atelier, une seule fois (13 décembre 2026).
+ * Ce n'est pas un tarif de fiche : l'artisan l'inscrit sur la séance, dont le
+ * tarif se modifie.
+ */
+export const PRO_FIRST_RATE = 2500;
 
 /**
  * La capacité annoncée, en pièces par heure de séance : jusqu'à 18 pièces

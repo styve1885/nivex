@@ -102,7 +102,7 @@ export const seoFr: Record<SeoPage, SeoText> = {
   },
   pro: {
     title: "Presseur en renfort pour nettoyeurs à Montréal | NIVEX Pro",
-    description: "Presseur expérimenté en atelier, le soir et la fin de semaine. 35\u00a0$/h ponctuel, 32\u00a0$/h en contrat. Montréal et Rive-Sud.",
+    description: "Presseur expérimenté en atelier, le soir, le vendredi et le dimanche. 30\u00a0$/h ponctuel, 28\u00a0$/h en contrat, 1re séance à 25\u00a0$/h. Montréal et Rive-Sud.",
   },
   collecte: {
     title: "Collecte et livraison de repassage à Montréal et sur la Rive-Sud | NIVEX",
@@ -170,7 +170,7 @@ export const seoEn: Record<SeoPage, SeoText> = {
   },
   pro: {
     title: "Pressing staff for dry cleaners in Montreal | NIVEX Pro",
-    description: "Experienced presser in your plant, evenings and weekends. $35/h on demand, $32/h on contract. Montreal and South Shore.",
+    description: "Experienced presser in your plant, evenings, Fridays and Sundays. $30/h on demand, $28/h on contract, first session at $25/h. Montreal and South Shore.",
   },
   collecte: {
     title: "Ironing pickup and delivery in Montreal and the South Shore | NIVEX",

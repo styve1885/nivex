@@ -123,7 +123,7 @@ try {
       business: BUSINESS, address: "123, rue de l'Essai, Longueuil (Québec) J4K 1A1", contactName: "Marie Essai",
       phone: CONTACT.phone, email: CONTACT.email, rateKind: "ponctuel", notes: "Fiche d'essai du banc local.",
     }));
-    assert.equal(client.rateCents, 3500);
+    assert.equal(client.rateCents, 3000);
   });
 
   await step("une série de deux mardis, 18 h 15 – 22 h 15, « Avertir le client » cochée", async () => {
