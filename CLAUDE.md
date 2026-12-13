@@ -366,10 +366,18 @@ pour une autre clientèle : seul le pied de page y mène (« Pour les
 nettoyeurs », « For dry cleaners »), jamais le menu, et l'accueil reste aux
 clients à domicile. Le texte est celui de l'artisan, mot pour mot
 (`lib/i18n/pro.ts`, hors des dictionnaires) ; un test le compare au texte
-qu'il a donné. Ses tarifs (35 $ et 32 $ de l'heure) sont les siens, écrits
-dans ce texte : ils ne suivent pas le taux des réglages, et rien de la page
-ne touche aux prix de la maison. Les tarifs et les disponibilités se lisent
-en deux cartes. Le formulaire du bas (`ProForm`, `/api/pro`, `lib/pro.ts`)
+qu'il a donné. Ses tarifs sont les siens (13 décembre 2026 : première séance
+à 25 $ de l'heure, une fois par nouvel atelier, `PRO_FIRST_RATE` ; ponctuel
+à 30 $, quatre heures au moins ; contrat à 28 $, dès dix heures confirmées
+par semaine ; au lieu de 35 $ et 32 $), écrits dans ce texte : ils ne
+suivent pas le taux des réglages, et rien de la page ne touche aux prix de
+la maison. Les tarifs et les disponibilités (les soirs de 18 h à 22 h, le
+vendredi et le dimanche toute la journée, en semaine de jour dès janvier
+2027) se lisent en deux cartes, puis « Notre cadence » : pièces à l'heure
+par équipement et coût par pièce à chaque tarif, calculé depuis les tarifs
+(`perPieceCents`), jamais écrit à la main. Ce sont les seuls chiffres de
+quantité hors de la capacité des séances à domicile, et ils ne valent que
+pour cette page. Le formulaire du bas (`ProForm`, `/api/pro`, `lib/pro.ts`)
 ne crée aucune réservation : il envoie un courriel « Demande NIVEX Pro »
 (`proRequestNotification`) à `contact@nivexrepassage.ca`, en copie cachée à
 `REQUEST_INBOX`, réponse au demandeur, sans accusé de réception ; la page

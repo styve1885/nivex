@@ -71,7 +71,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/presentation", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.6, video: true },
   { path: "/conditions", updated: "2026-12-11", changeFrequency: "yearly", priority: 0.3 },
   { path: "/confidentialite", updated: "2026-12-11", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/pro", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/pro", updated: "2026-12-13", changeFrequency: "monthly", priority: 0.5 },
   { path: "/collecte", updated: "2026-12-07", changeFrequency: "monthly", priority: 0.9 },
 ];
 

@@ -87,8 +87,61 @@ export default async function ProPage({ params }: { params: Promise<{ locale: st
         </div>
       </section>
 
-      {/* — Comment ça marche — */}
+      {/* — Notre cadence : pièces à l'heure et coût par pièce à chaque tarif
+           (calculés depuis les tarifs, lib/i18n/pro.ts). Un tableau à partir
+           de la tablette ; au téléphone, une fiche par équipement, les trois
+           prix côte à côte. — */}
       <section className="bg-linen-50 px-7 py-20 sm:px-10 sm:py-24">
+        <div className="mx-auto max-w-4xl">
+          <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.cadence.title}</h2>
+          <p className="mt-5 max-w-2xl text-[0.97rem] leading-[1.8] text-ink-700">{p.cadence.intro}</p>
+          <ul className="mt-8 border-t border-gold-400/60 sm:hidden">
+            {p.cadence.rows.map((r) => (
+              <li key={r.label} className="border-b border-gold-300/40 py-5">
+                <p className="font-display text-[1.15rem] leading-snug text-ink-800">{r.label}</p>
+                <p className="mt-1 text-[0.9rem] leading-[1.6] text-ink-700">{r.pace}</p>
+                <dl className="mt-3 grid grid-cols-3 gap-3">
+                  {r.prices.map((x, i) => (
+                    <div key={i}>
+                      <dt className="text-[9px] uppercase tracking-[0.18em] text-gold-600">{p.cadence.headers[i + 2]}</dt>
+                      <dd className="mt-1 whitespace-nowrap text-[0.93rem] text-ink-800">{x}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-10 hidden overflow-x-auto sm:block">
+            <table className="w-full min-w-[34rem] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-gold-400/60">
+                  {p.cadence.headers.map((h, i) => (
+                    <th key={h} scope="col"
+                      className={`pb-3 pr-4 text-[10px] font-normal uppercase tracking-[0.22em] text-gold-600 ${i >= 2 ? "text-right" : ""}`}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {p.cadence.rows.map((r) => (
+                  <tr key={r.label} className="border-b border-gold-300/40 align-top">
+                    <th scope="row" className="py-4 pr-4 font-display text-[1.1rem] font-normal leading-snug text-ink-800">{r.label}</th>
+                    <td className="py-4 pr-4 text-[0.93rem] leading-[1.7] text-ink-700">{r.pace}</td>
+                    {r.prices.map((x, i) => (
+                      <td key={i} className="whitespace-nowrap py-4 pr-4 text-right text-[0.93rem] leading-[1.7] text-ink-800 last:pr-0">{x}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-6 text-[0.88rem] italic leading-[1.7] text-ink-600">{p.cadence.note}</p>
+        </div>
+      </section>
+
+      {/* — Comment ça marche — */}
+      <section className="px-7 py-20 sm:px-10 sm:py-24">
         <div className="mx-auto max-w-4xl">
           <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.how.title}</h2>
           <ol className="mt-10 grid gap-8 md:grid-cols-3">
@@ -105,7 +158,7 @@ export default async function ProPage({ params }: { params: Promise<{ locale: st
       </section>
 
       {/* — Questions — */}
-      <section className="px-7 py-20 sm:px-10 sm:py-24">
+      <section className="bg-linen-50 px-7 py-20 sm:px-10 sm:py-24">
         <div className="mx-auto max-w-4xl">
           <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.faq.title}</h2>
           <dl className="mt-10 border-t border-gold-300/40">
@@ -120,7 +173,7 @@ export default async function ProPage({ params }: { params: Promise<{ locale: st
       </section>
 
       {/* — Parlons de votre besoin : le téléphone, le courriel, puis le formulaire — */}
-      <section id="demande" className="scroll-mt-24 bg-linen-50 px-7 py-20 sm:px-10 sm:py-24">
+      <section id="demande" className="scroll-mt-24 px-7 py-20 sm:px-10 sm:py-24">
         <div className="mx-auto max-w-4xl">
           <h2 className="font-display text-3xl font-light leading-tight text-ink-800 sm:text-4xl">{p.contact.title}</h2>
           <p className="mt-5 text-[1rem] text-ink-700">

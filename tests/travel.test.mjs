@@ -637,10 +637,10 @@ test("la collecte et livraison : les titres de l'artisan, la description reprend
 test("NIVEX Pro : le titre et la description de l'artisan, mot pour mot, dans les deux langues", () => {
   assert.equal(seoFr.pro.title, "Presseur en renfort pour nettoyeurs à Montréal | NIVEX Pro");
   assert.equal(flat(pageDescription("pro", "fr", FALLBACK_SETTINGS)),
-    "Presseur expérimenté en atelier, le soir et la fin de semaine. 35 $/h ponctuel, 32 $/h en contrat. Montréal et Rive-Sud.");
+    "Presseur expérimenté en atelier, le soir, le vendredi et le dimanche. 30 $/h ponctuel, 28 $/h en contrat, 1re séance à 25 $/h. Montréal et Rive-Sud.");
   assert.equal(seoEn.pro.title, "Pressing staff for dry cleaners in Montreal | NIVEX Pro");
   assert.equal(pageDescription("pro", "en", FALLBACK_SETTINGS),
-    "Experienced presser in your plant, evenings and weekends. $35/h on demand, $32/h on contract. Montreal and South Shore.");
+    "Experienced presser in your plant, evenings, Fridays and Sundays. $30/h on demand, $28/h on contract, first session at $25/h. Montreal and South Shore.");
   const pro = PUBLIC_PAGES.find((x) => x.path === "/pro");
   assert.ok(pro, "au plan du site, dans les deux langues");
   assert.equal(publicUrls("https://www.nivexrepassage.ca").filter((u) => u.page === pro).map((u) => u.url).join(" "),
@@ -648,22 +648,35 @@ test("NIVEX Pro : le titre et la description de l'artisan, mot pour mot, dans le
 });
 
 /* Le texte de la page NIVEX Pro, tel que l'artisan l'a donné le 30 novembre
-   2026, mis au « nous » de la maison le 6 décembre 2026 : la page le rend mot
-   pour mot (les tarifs en cartes : « libellé : valeur »). */
+   2026, mis au « nous » de la maison le 6 décembre 2026, nouvelle offre le
+   13 décembre 2026 : la page le rend mot pour mot (les tarifs en cartes :
+   « libellé : valeur » ; la cadence, une ligne par rangée du tableau). */
 const PRO_TEXT = {
   fr: `NIVEX Pro · Pressage en atelier pour les nettoyeurs
 Un presseur expérimenté, quand votre volume déborde.
-Nous venons dans votre atelier le soir et la fin de semaine pour absorber vos surplus : fêtes, ouverture d'un comptoir, absence d'un employé. Vous payez seulement les heures dont vous avez besoin, sans embauche ni charges sociales.
+Nous venons dans votre atelier le soir, ou toute la journée le vendredi et le dimanche, pour absorber vos surplus : fêtes, ouverture d'un comptoir, absence d'un employé. Vous payez seulement les heures dont vous avez besoin, sans embauche ni charges sociales.
 Pourquoi faire appel à nous
 Six ans d'expérience en nettoyage à sec : nous connaissons vos machines, vos tissus et vos standards.
 Chemises, complets, pantalons, robes, linge de maison : nous sommes efficaces dès la première heure.
 Une facture NIVEX chaque semaine, simple à comptabiliser.
 Nous travaillons pour vous, jamais auprès de vos clients : nous ne sollicitons aucun client de votre commerce.
 Tarifs
-Besoin ponctuel : 35 $ de l'heure, visite de 4 heures minimum.
-Contrat : 32 $ de l'heure, à partir de 10 heures garanties par semaine.
+Première séance : 25 $ de l'heure, une seule fois, pour un nouvel atelier.
+Besoin ponctuel : 30 $ de l'heure, visite de 4 heures minimum.
+Contrat : 28 $ de l'heure, à partir de 10 heures confirmées par semaine.
+Facturation : Au nom de NIVEX.
+Notre cadence
+Ce que représente une heure de notre travail, en pièces et en coût par pièce.
+Équipement · Cadence · 1re séance · Ponctuel · Contrat
+Système de presse industriel · 50 pièces à l'heure · 0,50 $ · 0,60 $ · 0,56 $
+Presse simple, chemises · 16 à l'heure · 1,56 $ · 1,88 $ · 1,75 $
+Presse simple, pantalons · 20 à l'heure · 1,25 $ · 1,50 $ · 1,40 $
+Presse simple, autres vêtements · Jusqu'à 25 à l'heure, selon le type · dès 1,00 $ · dès 1,20 $ · dès 1,12 $
+Cadences moyennes : elles varient selon le tissu et l'état des vêtements.
 Disponibilités
-Le soir en semaine et la fin de semaine, selon vos besoins.
+Les soirs, de 18 h à 22 h.
+Le vendredi et le dimanche, toute la journée.
+À partir de janvier 2027, aussi en semaine, de jour.
 Les horaires sont fixés avec chaque atelier, d'un commun accord.
 Idéalement 48 heures à l'avance ; nous faisons notre possible pour les urgences.
 Comment ça marche
@@ -681,17 +694,29 @@ Parlons de votre besoin
 450-367-6231 · contact@nivexrepassage.ca`,
   en: `NIVEX Pro · In-plant pressing for dry cleaners
 An experienced presser, when your volume overflows.
-We come to your plant in the evening and on weekends to handle your overflow: the holidays, a new counter opening, a staff absence. You only pay for the hours you need, with no hiring and no payroll costs.
+We come to your plant in the evening, or all day on Fridays and Sundays, to handle your overflow: the holidays, a new counter opening, a staff absence. You only pay for the hours you need, with no hiring and no payroll costs.
 Why work with us
 Six years of dry-cleaning experience: we know your equipment, your fabrics and your standards.
 Shirts, suits, trousers, dresses, household linen: we are efficient from the very first hour.
 One NIVEX invoice per week, easy to process.
 We work for you, never with your customers: we never solicit any of your clients.
 Rates
-On-demand: $35 per hour, 4-hour minimum per visit.
-Contract: $32 per hour, with at least 10 guaranteed hours per week.
+First session: $25 per hour, once, for a new plant.
+On-demand: $30 per hour, 4-hour minimum per visit.
+Contract: $28 per hour, with at least 10 confirmed hours per week.
+Invoicing: Issued in the name of NIVEX.
+Our pace
+What one hour of our work represents, in pieces and in cost per piece.
+Equipment · Pace · First session · On-demand · Contract
+Industrial pressing system · 50 pieces per hour · $0.50 · $0.60 · $0.56
+Single press, shirts · 16 per hour · $1.56 · $1.88 · $1.75
+Single press, trousers · 20 per hour · $1.25 · $1.50 · $1.40
+Single press, other garments · Up to 25 per hour, depending on the type · from $1.00 · from $1.20 · from $1.12
+Average pace: it varies with the fabric and the condition of the garments.
 Availability
-Weekday evenings and weekends, based on your needs.
+Evenings, from 6 pm to 10 pm.
+Fridays and Sundays, all day.
+Starting in January 2027, also on weekdays, during the day.
 Schedules are set with each plant, by mutual agreement.
 Ideally 48 hours in advance; we do our best for urgent needs.
 How it works
@@ -716,6 +741,9 @@ test("NIVEX Pro : la page dit le texte de l'artisan, mot pour mot, en français 
       p.eyebrow, p.title, p.lede,
       p.why.title, ...p.why.items,
       p.rates.title, ...p.rates.items.map((r) => `${r.label}${sep}${r.value}`),
+      p.cadence.title, p.cadence.intro, p.cadence.headers.join(" · "),
+      ...p.cadence.rows.map((r) => [r.label, r.pace, ...r.prices].join(" · ")),
+      p.cadence.note,
       p.availability.title, ...p.availability.items,
       p.how.title, ...p.how.steps,
       p.faq.title, ...p.faq.items.flatMap((f) => [f.q, f.a]),
