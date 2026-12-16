@@ -4,7 +4,7 @@ import { ownerAccessToken, sendGmail, siteOrigin } from "./google";
 import { SAFETY_INBOX } from "./brand";
 import { dateKey, fromWall, parseDateKey, toWall, addDaysToKey } from "./time";
 import {
-  safetyAdded, safetyAlert, safetyAlertEnd, safetyNewDevice, safetyProgramme, type SafetyMailVisit,
+  safetyAdded, safetyAlert, safetyAlertEnd, safetyCodeReset, safetyNewDevice, safetyProgramme, type SafetyMailVisit,
 } from "./email";
 import {
   EXTEND_MINUTES, LOCK_MINUTES, MANUAL_KINDS, MAX_FAILURES, TEST_ALERT_MINUTES, ALERT_AFTER_MINUTES,
@@ -239,6 +239,29 @@ export async function setCode(current: unknown, next: unknown): Promise<{ ok: tr
     failed_count = 0, locked_until = NULL WHERE id = 1`;
   await logEvent("safety_code_set", { first: !state.codeSet });
   return { ok: true };
+}
+
+/**
+ * « Code oublié » (16 décembre 2026) : l'artisan a repassé la connexion
+ * Google, l'ancien code n'est pas demandé. L'ancien cesse de valoir, les
+ * pages de suivi ouvertes se referment (version avancée), le verrou retombe
+ * (il gardait l'ancien code), le journal des accès le note, et un courriel
+ * part à SAFETY_INBOX, sans le code.
+ */
+export async function resetCode(next: unknown, again: unknown, device: string): Promise<{ ok: true; at: Date } | { ok: false; error: string }> {
+  const problem = codeProblem(next);
+  if (problem) return { ok: false, error: problem };
+  if (next !== again) return { ok: false, error: "Les deux nouveaux codes ne sont pas identiques." };
+  await ensureSchema();
+  const hash = await bcrypt.hash(next as string, 12);
+  const [r] = await sql()`UPDATE nivex_safety SET code_hash = ${hash}, code_set_at = now(), suivi_version = suivi_version + 1,
+    failed_count = 0, locked_until = NULL WHERE id = 1 RETURNING code_set_at`;
+  if (!r) return { ok: false, error: "Le réglage du suivi est introuvable." };
+  const at = new Date(r.code_set_at);
+  await logEvent("safety_code_reset");
+  await logAccess("suivi", "code_reset", device);
+  await mailSafety(safetyCodeReset({ at, device, url: `${siteOrigin()}/admin/securite` }), "code_reset");
+  return { ok: true, at };
 }
 
 /* ============================ Appareils et journal ============================ */

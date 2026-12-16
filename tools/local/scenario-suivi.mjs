@@ -166,7 +166,9 @@ try {
     assert.equal(second.length, 1);
     assert.ok(second[0].text.includes("Seconde alerte"));
     await S.tick(new Date(Date.now() + 120 * MIN), true);
-    assert.equal(mails(m0).filter((m) => /ALERTE/.test(m.subject)).length, 1, "deux alertes au plus");
+    /* Seules les alertes de cette séance comptent : le soir, la visite ajoutée
+       plus haut finit aussi dans ces deux heures et a la sienne. */
+    assert.equal(mails(m0).filter((m) => /ALERTE/.test(m.subject) && m.text.includes("Julie Exemple")).length, 1, "deux alertes au plus");
     const m1 = g.mails.length;
     await S.gesture(bookingKey, "done");
     const end = mails(m1);
@@ -223,6 +225,32 @@ try {
     assert.equal((await S.sessionVersions()).suivi, v0 + 1, "les pages de suivi ouvertes se referment");
   });
 
+  await step("« Code oublié » : sans l'ancien, l'ancien cesse, les pages se referment, journal et courriel sans le code", async () => {
+    const m0 = g.mails.length;
+    const v0 = (await S.sessionVersions()).suivi;
+    /* Le verrou de 5 codes faux tient avant la remise. */
+    for (let i = 0; i < 5; i++) await S.checkCode("mauvais-code");
+    assert.equal((await S.checkCode("nouveau-code-2026")).reason, "locked");
+    assert.equal((await S.resetCode("court", "court", "iPhone · Safari")).ok, false, "10 caractères au moins");
+    assert.equal((await S.resetCode("code-oublie-2026", "code-oublie-2027", "iPhone · Safari")).ok, false, "tapé deux fois pareil");
+    assert.equal(g.mails.length, m0, "rien ne part pour un refus");
+    const r = await S.resetCode("code-oublie-2026", "code-oublie-2026", "iPhone · Safari");
+    assert.ok(r.ok);
+    assert.equal((await S.checkCode("nouveau-code-2026")).reason, "wrong", "l'ancien code ne marche plus");
+    assert.equal((await S.checkCode("code-oublie-2026")).ok, true, "le nouveau marche");
+    assert.equal((await S.sessionVersions()).suivi, v0 + 1, "les pages de suivi ouvertes se referment");
+    assert.ok((await S.listAccess(5)).some((a) => a.outcome === "code_reset" && a.device === "iPhone · Safari"), "journal des accès");
+    const sent = mails(m0);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /^Code de la page de suivi changé à \d{1,2} h( \d{2})?$/);
+    assert.ok(!sent[0].text.includes("code-oublie-2026"), "jamais le code");
+    console.log(`    « ${sent[0].subject} »`);
+    /* Le verrou de 5 essais vaut toujours pour le nouveau code. */
+    for (let i = 0; i < 4; i++) assert.equal((await S.checkCode("mauvais-code")).reason, "wrong");
+    assert.equal((await S.checkCode("mauvais-code")).reason, "locked");
+    await sql()`UPDATE nivex_safety SET failed_count = 0, locked_until = NULL WHERE id = 1`;
+  });
+
   await step("un nouvel appareil : un courriel, une fois ; le journal le note", async () => {
     const m0 = g.mails.length;
     assert.equal(await S.seenDevice("suivi", "appareil-essai-1", "iPhone · Safari"), true);
@@ -243,11 +271,12 @@ try {
 
   await step("chaque courriel est allé à SAFETY_INBOX, sans code ni copie", async () => {
     const all = mails(0);
-    assert.equal(all.length, 7);
+    /* Huit attendus, plus les alertes de la visite ajoutée quand l'essai tourne le soir. */
+    assert.equal(all.filter((m) => !(/ALERTE/.test(m.subject) && !m.text.includes("Julie Exemple"))).length, 8);
     for (const m of all) {
       assert.equal(m.to, SAFETY_INBOX, m.subject);
       assert.ok(!m.bcc, m.subject);
-      assert.ok(!m.text.includes(CODE) && !m.text.includes("nouveau-code-2026"), m.subject);
+      assert.ok(!m.text.includes(CODE) && !m.text.includes("nouveau-code-2026") && !m.text.includes("code-oublie-2026"), m.subject);
     }
     console.log(`    ${all.length} courriels : ${[...new Set(all.map((m) => m.subject.replace(/ – .*$/, "")))].join(", ")}`);
   });

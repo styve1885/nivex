@@ -117,6 +117,72 @@ export async function requireOwner(): Promise<Session | null> {
   return s.ownerEmail.toLowerCase() === session.email.toLowerCase() ? session : null;
 }
 
+/* — Reconfirmer son identité (code oublié, 16 décembre 2026) — */
+
+const REAUTH_COOKIE = "nivex_reauth";
+const REAUTH_INTENT = "nivex_reauth_for";
+/** Les gestes qui exigent de repasser par Google, même avec une session ouverte. */
+export const REAUTH_PURPOSES = ["code-suivi"] as const;
+export type ReauthPurpose = (typeof REAUTH_PURPOSES)[number];
+/** Le temps laissé, après la connexion Google, pour faire le geste. */
+export const REAUTH_MINUTES = 10;
+
+export function isReauthPurpose(v: unknown): v is ReauthPurpose {
+  return typeof v === "string" && (REAUTH_PURPOSES as readonly string[]).includes(v);
+}
+
+/** Avant le détour par Google : ce que la connexion doit permettre au retour. */
+export async function setReauthIntent(purpose: ReauthPurpose) {
+  (await cookies()).set(REAUTH_INTENT, purpose, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 600,
+  });
+}
+
+export async function takeReauthIntent(): Promise<ReauthPurpose | null> {
+  const jar = await cookies();
+  const v = jar.get(REAUTH_INTENT)?.value ?? null;
+  if (v) jar.set(REAUTH_INTENT, "", { httpOnly: true, path: "/", maxAge: 0 });
+  return isReauthPurpose(v) ? v : null;
+}
+
+/**
+ * Au retour de Google, le compte de l'artisan vérifié : une preuve signée,
+ * valable REAUTH_MINUTES, pour ce seul geste et ce seul compte. Une session
+ * de 180 jours ne suffit pas à changer le code oublié : il faut avoir repassé
+ * la connexion Google à l'instant.
+ */
+export async function setReauth(email: string, purpose: ReauthPurpose) {
+  const token = await new SignJWT({ email, purpose })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setIssuer("nivex")
+    .setAudience("nivex-reauth")
+    .setExpirationTime(`${REAUTH_MINUTES * 60}s`)
+    .sign(secret());
+  (await cookies()).set(REAUTH_COOKIE, token, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: REAUTH_MINUTES * 60,
+  });
+}
+
+/** La preuve, si elle vaut encore pour ce geste et pour ce compte. */
+export async function readReauth(purpose: ReauthPurpose, email: string): Promise<{ until: Date } | null> {
+  const raw = (await cookies()).get(REAUTH_COOKIE)?.value;
+  if (!raw) return null;
+  try {
+    const { payload } = await jwtVerify(raw, secret(), { issuer: "nivex", audience: "nivex-reauth" });
+    if (payload.purpose !== purpose || typeof payload.email !== "string") return null;
+    if (payload.email.toLowerCase() !== email.toLowerCase() || typeof payload.exp !== "number") return null;
+    return { until: new Date(payload.exp * 1000) };
+  } catch {
+    return null;
+  }
+}
+
+/** La preuve ne sert qu'une fois. */
+export async function clearReauth() {
+  (await cookies()).set(REAUTH_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+}
+
 /* — Le lien « ne pas compter » — */
 
 /**

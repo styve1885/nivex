@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authUrl, googleConfigured } from "@/lib/google";
-import { setOAuthState } from "@/lib/session";
+import { isReauthPurpose, setOAuthState, setReauthIntent } from "@/lib/session";
 import { getSettingsStrict } from "@/lib/settings";
 import { safeEqual, token } from "@/lib/crypto";
 import { cookies } from "next/headers";
@@ -9,6 +9,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function start(req: NextRequest, setupCode: string | null) {
+  /* « Code oublié » (onglet Sécurité) : la même connexion Google que pour
+     entrer dans l'admin, et le retour ouvre le formulaire du nouveau code. */
+  const purpose = req.nextUrl.searchParams.get("pour");
+  const reauth = isReauthPurpose(purpose) ? purpose : null;
   if (!googleConfigured()) {
     return NextResponse.redirect(new URL("/admin/login?error=google_not_configured", req.url));
   }
@@ -31,7 +35,8 @@ async function start(req: NextRequest, setupCode: string | null) {
 
   const state = token(16);
   await setOAuthState(state);
-  return NextResponse.redirect(authUrl(state, req.headers.get("host")));
+  if (reauth) await setReauthIntent(reauth);
+  return NextResponse.redirect(authUrl(state, req.headers.get("host"), Boolean(reauth)));
 }
 
 export async function GET(req: NextRequest) {
