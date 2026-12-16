@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { exchangeCode, userInfo, clearTokenCache } from "@/lib/google";
-import { setSession, takeOAuthState } from "@/lib/session";
+import { setReauth, setSession, takeOAuthState, takeReauthIntent } from "@/lib/session";
 import { deviceCookie } from "@/lib/device";
 import { getSettingsStrict, NotOwnerError, saveConnection } from "@/lib/settings";
 import { logEvent } from "@/lib/db";
@@ -77,6 +77,14 @@ export async function GET(req: NextRequest) {
   /* Suivi de sécurité : chaque connexion à l'admin s'inscrit au journal, et
      un appareil jamais vu vaut un courriel à SAFETY_INBOX. */
   await deviceCookie(jar, req.headers.get("user-agent"), "admin");
+
+  /* Retour de « Code oublié » : le compte de l'artisan vient de passer la
+     connexion Google ; le formulaire du nouveau code s'ouvre pour dix minutes. */
+  const intent = await takeReauthIntent();
+  if (intent === "code-suivi") {
+    await setReauth(profile.email, intent);
+    return NextResponse.redirect(new URL("/admin/securite?code-oublie=1", req.url));
+  }
 
   const dest = missing.length
     ? `/admin?warn=missing_scopes&scopes=${encodeURIComponent(missing.join(","))}`

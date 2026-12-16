@@ -887,6 +887,15 @@ personne-ressource désignée, uniquement à cette fin. »).
   adresse fictive) dont l'alerte « [ESSAI] » part cinq minutes plus tard ;
   la fausse visite s'efface dès l'envoi. L'onglet relance la vérification
   toutes les 20 secondes pendant l'essai.
+- **« Code oublié »** (16 décembre 2026), sous le formulaire du code : la
+  même connexion Google que pour entrer dans l'admin (`/api/auth/google?pour=code-suivi`,
+  qui fait choisir le compte), puis, au retour, une preuve signée de dix
+  minutes, à usage unique, pour ce seul compte (`setReauth`, `readReauth`) :
+  une session de 180 jours ne suffit pas. Le nouveau code (10 caractères,
+  tapé deux fois) se pose sans l'ancien (`resetCode`) : l'ancien cesse, les
+  pages de suivi se referment, le verrou retombe, le journal note
+  « Code oublié : nouveau code », et « Code de la page de suivi changé à … »
+  part à `SAFETY_INBOX`, sans le code.
 - **« Déconnecter tous les appareils »** avance `admin_version` et
   `suivi_version` : chaque session porte sa version (`sv`), et une version
   dépassée ne s'ouvre plus. Changer le code referme aussi les pages de suivi.

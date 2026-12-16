@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { VisitView } from "@/lib/safety";
 import { CODE_MIN, MANUAL_KINDS, TEST_ALERT_MINUTES, type ManualKind } from "@/lib/safety-shared";
@@ -10,7 +10,7 @@ type Data = {
   now: string;
   today: VisitView[];
   upcoming: VisitView[];
-  code: { set: boolean; setAt: string | null; lockedUntil: string | null };
+  code: { set: boolean; setAt: string | null; lockedUntil: string | null; resetUntil: string | null };
   devices: { area: string; label: string; firstSeen: string; lastSeen: string }[];
   access: { at: string; area: string; outcome: string; device: string }[];
   test: { dueAt: string } | null;
@@ -24,6 +24,7 @@ const INPUT = "min-h-11 w-full border border-ink-800/25 bg-white px-3 text-[0.95
 
 const OUTCOMES: Record<string, string> = {
   ok: "Ouverture", bad: "Code inexact", locked: "Refusé (verrou)", new_device: "Nouvel appareil", not_set: "Code non créé",
+  code_reset: "Code oublié : nouveau code",
 };
 
 /**
@@ -169,7 +170,9 @@ export function SafetyPanel() {
         )}
       </section>
 
-      <CodeForm set={data.code.set} setAt={data.code.setAt} onSave={async (current, next) => post("code", { current, next }, "code")} />
+      <CodeForm set={data.code.set} setAt={data.code.setAt} resetUntil={data.code.resetUntil}
+        onSave={async (current, next) => post("code", { current, next }, "code")}
+        onReset={async (next, again) => post("reset_code", { next, again }, "reset")} />
 
       <section>
         <h2 className="font-display text-2xl font-normal text-ink-800">Courriels du suivi</h2>
@@ -275,33 +278,59 @@ function AddVisit({ onAdd }: { onAdd: (v: Record<string, string>) => Promise<{ o
   );
 }
 
-function CodeForm({ set, setAt, onSave }: { set: boolean; setAt: string | null; onSave: (current: string, next: string) => Promise<{ ok: boolean; error?: string }> }) {
+function CodeForm({ set, setAt, resetUntil, onSave, onReset }: {
+  set: boolean; setAt: string | null; resetUntil: string | null;
+  onSave: (current: string, next: string) => Promise<{ ok: boolean; error?: string }>;
+  onReset: (next: string, again: string) => Promise<{ ok: boolean; error?: string }>;
+}) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const ref = useRef<HTMLElement>(null);
+  /* « Code oublié » : au retour de Google, le formulaire sans ancien code. */
+  const resetting = Boolean(set && resetUntil);
+  useEffect(() => { if (resetting) ref.current?.scrollIntoView({ block: "start" }); }, [resetting]);
   return (
-    <section>
+    <section ref={ref} id="code-suivi">
       <h2 className="font-display text-2xl font-normal text-ink-800">Code de la page de suivi</h2>
       <p className="mt-2 text-[0.88rem] leading-relaxed text-ink-500">
         La page <a className="text-gold-600 underline underline-offset-4" href="/suivi" target="_blank" rel="noreferrer">/suivi</a> s&apos;ouvre avec ce code.
-        {set ? ` Créé ou changé le ${setAt ? stamp(setAt) : "—"}. Pour le changer, l'ancien est demandé.` : " Aucun code n'est encore créé."}
+        {set ? ` Créé ou changé le ${setAt ? stamp(setAt) : "—"}.` : " Aucun code n'est encore créé."}
+        {set && !resetting ? " Pour le changer, l'ancien est demandé." : ""}
         {" "}Au moins {CODE_MIN} caractères. Il n&apos;est gardé que sous forme d&apos;empreinte : personne ne peut le relire, pas même ici.
       </p>
+      {resetting && (
+        <p role="status" className="mt-4 max-w-md border-l-4 border-gold-500 bg-linen-50 px-4 py-3 text-[0.88rem] text-ink-800">
+          Identité confirmée avec Google. Créez le nouveau code avant {hour(resetUntil!)} : l&apos;ancien cessera de fonctionner
+          et les pages de suivi ouvertes se refermeront.
+        </p>
+      )}
       <form className="mt-4 grid max-w-md gap-3" onSubmit={async (e) => {
         e.preventDefault();
         setMsg(null);
         if (next !== again) { setMsg("Les deux nouveaux codes ne sont pas identiques."); return; }
-        const r = await onSave(current, next);
-        setMsg(r.ok ? "Code enregistré. Les pages de suivi ouvertes se sont refermées." : r.error ?? "Échec.");
+        const r = resetting ? await onReset(next, again) : await onSave(current, next);
+        setMsg(r.ok
+          ? resetting
+            ? "Nouveau code enregistré. L'ancien ne fonctionne plus, les pages de suivi ouvertes se sont refermées, et un courriel est parti à l'adresse du suivi."
+            : "Code enregistré. Les pages de suivi ouvertes se sont refermées."
+          : r.error ?? "Échec.");
         if (r.ok) { setCurrent(""); setNext(""); setAgain(""); }
       }}>
-        {set && <label className="text-[0.8rem] text-ink-700">Ancien code<input type="password" autoComplete="current-password" className={INPUT} value={current} onChange={(e) => setCurrent(e.target.value)} required /></label>}
+        {set && !resetting && <label className="text-[0.8rem] text-ink-700">Ancien code<input type="password" autoComplete="current-password" className={INPUT} value={current} onChange={(e) => setCurrent(e.target.value)} required /></label>}
         <label className="text-[0.8rem] text-ink-700">Nouveau code<input type="password" autoComplete="new-password" minLength={CODE_MIN} className={INPUT} value={next} onChange={(e) => setNext(e.target.value)} required /></label>
         <label className="text-[0.8rem] text-ink-700">Nouveau code, encore<input type="password" autoComplete="new-password" minLength={CODE_MIN} className={INPUT} value={again} onChange={(e) => setAgain(e.target.value)} required /></label>
-        <button type="submit" className={`${BTN_DARK} max-w-xs`}>{set ? "Changer le code" : "Créer le code"}</button>
+        <button type="submit" className={`${BTN_DARK} max-w-xs`}>{resetting ? "Enregistrer le nouveau code" : set ? "Changer le code" : "Créer le code"}</button>
         {msg && <p role="status" className="text-[0.85rem] text-ink-800">{msg}</p>}
       </form>
+      {set && !resetting && (
+        <p className="mt-4 max-w-md text-[0.85rem] leading-relaxed text-ink-500">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- le détour OAuth quitte l'application */}
+          <a href="/api/auth/google?pour=code-suivi" className="text-gold-600 underline underline-offset-4">Code oublié</a>
+          {" "}: vous confirmez votre identité avec Google, comme pour entrer dans l&apos;admin, puis vous créez un nouveau code.
+        </p>
+      )}
     </section>
   );
 }

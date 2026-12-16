@@ -2092,6 +2092,19 @@ export function safetyAlertEnd(d: { visit: SafetyMailVisit; doneAt: Date; test: 
     [safetyLines(d.visit, true)], d.url, "Ouvrir le suivi");
 }
 
+/** « Code oublié » : le code de la page de suivi a été remplacé. Jamais le code lui-même. */
+export function safetyCodeReset(d: { at: Date; device: string; url: string }) {
+  return safetyMail(
+    `Code de la page de suivi changé à ${safetyHour(d.at)}`,
+    [
+      `Le code de la page de suivi a été remplacé le ${formatDateTime(d.at, SAFETY_TZ, "fr")}, depuis l'espace artisan (« Code oublié »), après une connexion Google.`,
+      `Appareil : ${d.device}.`,
+      "L'ancien code ne fonctionne plus, et les pages de suivi qui étaient ouvertes se sont refermées. Le nouveau code n'est jamais envoyé par courriel.",
+      "Si ce n'est pas vous, ouvrez l'admin, onglet Sécurité, et touchez « Déconnecter tous les appareils », puis recréez le code.",
+    ],
+    [], d.url, "Ouvrir l'admin");
+}
+
 /** Un appareil inconnu vient d'ouvrir l'admin ou la page de suivi. */
 export function safetyNewDevice(d: { area: "admin" | "suivi"; device: string; at: Date; url: string }) {
   const where = d.area === "admin" ? "l'espace artisan (admin)" : "la page de suivi de sécurité";

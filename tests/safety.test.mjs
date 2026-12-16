@@ -127,6 +127,29 @@ test("fin d'alerte, programme du jour, visite ajoutée, nouvel appareil", () => 
   assert.ok(d.subject.includes("page de suivi") && d.text.includes("iPhone · Safari"));
 });
 
+test("« Code oublié » : l'objet porte l'heure, jamais le code", () => {
+  const m = E.safetyCodeReset({ at: T0, device: "iPhone · Safari", url: URL_ });
+  assert.equal(m.subject, "Code de la page de suivi changé à 18 h");
+  assert.ok(m.text.includes("iPhone · Safari") && m.text.includes("L'ancien code ne fonctionne plus"));
+  assert.ok(!/!/.test(m.text));
+});
+
+test("« Code oublié » : la connexion Google repassée, pour ce geste seulement", () => {
+  const route = read("src/app/api/admin/safety/route.ts");
+  const i = route.indexOf('action === "reset_code"');
+  const block = route.slice(i, route.indexOf("if (action ===", i + 10));
+  assert.ok(block.includes('readReauth("code-suivi", owner.email)'), "preuve Google exigée");
+  assert.ok(block.includes("clearReauth()"), "preuve à usage unique");
+  const session = read("src/lib/session.ts");
+  assert.ok(session.includes('.setAudience("nivex-reauth")') && session.includes("REAUTH_MINUTES = 10"));
+  assert.ok(session.includes("payload.email.toLowerCase() !== email.toLowerCase()"), "le même compte");
+  const cb = read("src/app/api/auth/google/callback/route.ts");
+  /* La preuve ne se pose qu'après le refus d'un autre compte. */
+  assert.ok(cb.indexOf('return fail(req, "not_owner")') < cb.indexOf("setReauth(profile.email"));
+  assert.ok(read("src/lib/safety.ts").includes('logAccess("suivi", "code_reset", device)'));
+  assert.ok(/resetCode[\s\S]*suivi_version = suivi_version \+ 1/.test(read("src/lib/safety.ts")));
+});
+
 test("aucun code secret dans les courriels, et une seule adresse, fixée dans le code", () => {
   assert.equal(SAFETY_INBOX, "nivexrepassage@gmail.com");
   const src = read("src/lib/safety.ts");

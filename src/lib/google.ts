@@ -47,7 +47,7 @@ export function redirectUri(host?: string | null): string {
   return `${siteOrigin(host)}/api/auth/google/callback`;
 }
 
-export function authUrl(state: string, host?: string | null): string {
+export function authUrl(state: string, host?: string | null, chooseAccount = false): string {
   const { id } = creds();
   const p = new URLSearchParams({
     client_id: id,
@@ -55,7 +55,9 @@ export function authUrl(state: string, host?: string | null): string {
     response_type: "code",
     scope: SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent",              // force la remise d'un refresh_token
+    /* consent force la remise d'un refresh_token ; select_account fait choisir
+       le compte, même déjà connecté (reconfirmer son identité). */
+    prompt: chooseAccount ? "consent select_account" : "consent",
     include_granted_scopes: "true",
     state,
   });
