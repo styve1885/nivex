@@ -274,6 +274,9 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/safety.ts` | Le suivi en base : toutes les visites lues de leurs tables, gestes, visites ajoutées, code, appareils, journal, courriels, la vérification (`tick`) |
 | `lib/suivi-session.ts` | La session de la page `/suivi` (10 minutes, prolongée à l'activité) |
 | `lib/device.ts` | Le témoin d'appareil, l'avis d'un nouvel appareil et le journal des accès |
+| `lib/revenue-shared.ts` | Les revenus par client, sans dépendance : entrées, statuts, corrections (`applyAdjustment`), net Square, historique mois par mois, « à compléter » |
+| `lib/revenue-calc.ts` | Le calcul en fonctions pures : cycles d'un abonné (`subscriptionCycleEntries`), mois d'un abonnement collecte, totaux, export CSV |
+| `lib/revenue.ts` | Les revenus lus dans leurs tables, les corrections et paiements ajoutés (`nivex_payments`), leur journal |
 
 Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_subscriptions`, `nivex_messages`, `nivex_visits`, `nivex_video_plays`,
@@ -283,7 +286,7 @@ Les tables : `nivex_settings` (une seule ligne), `nivex_bookings`,
 `nivex_partner_clients`, `nivex_pickups`, `nivex_pickup_photos`,
 `nivex_pickup_settings`, `nivex_pickup_subscriptions`, `nivex_contacts`, `nivex_staff`,
 `nivex_safety`, `nivex_safety_visits`, `nivex_safety_marks`, `nivex_devices`,
-`nivex_safety_access`. Le schéma se pose tout
+`nivex_safety_access`, `nivex_payments`, `nivex_payment_log`. Le schéma se pose tout
 seul au démarrage, dans `bootstrap()` de `lib/db.ts`, et doit rester
 **idempotent** : il s'exécute à chaque instance froide. **Une table neuve se
 crée dans un bloc `DO … EXCEPTION WHEN unique_violation / duplicate_table`**,
@@ -417,9 +420,9 @@ description, dictés par l'artisan, échappent aux règles des autres pages
 
 ### L'espace artisan
 
-`/admin`, derrière une session Google. Douze onglets : Sécurité (plus bas,
+`/admin`, derrière une session Google. Treize onglets : Sécurité (plus bas,
 « Le suivi de sécurité »), Rendez-vous,
-Collectes, Abonnés, Entreprises, Factures, Partenaires, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
+Collectes, Abonnés, Entreprises, Factures, Revenus par client, Partenaires, Messages, Visites, Réglages, Zones et frais, Connexion. Presque
 tout ce qui est commercial s'y règle — tarifs, horaire, prestations,
 secteurs, zones et frais. L'onglet Messages porte en haut les textos
 échangés avec les clients (plus bas, « Les textos »), puis les messages du
@@ -700,6 +703,44 @@ sous un code ; chaque client recommandé vaut une prime, une seule fois
   aucun ne porte plus son courriel en clair et qu'il a plus de trois ans, il
   perd le nom et le courriel, et garde le partenaire, le service et la prime
   (`purgeExpired`).
+
+**Les revenus par client** (27 décembre 2026, demande de l'artisan). Onglet
+« Revenus par client » (`RevenuePanel`, `/api/admin/revenue`) : ce que chaque
+client a rapporté depuis le début. **Rien ne paraît hors de l'admin** : ni
+vitrine, ni courriel, ni page de suivi (un test fouille ces fichiers).
+- **Les montants se lisent dans leurs tables**, à chaque affichage
+  (`loadRevenue`) : une séance à domicile, sa facture ou, sans facture,
+  l'estimation et les frais ; un abonné, **un montant par cycle**
+  (`subscriptionCycleEntries` : 4 visites pour VIP et Prestige, 2 pour
+  Premium Plus, 1 pour Essentiel et Premium ; une visite annulée prolonge le
+  cycle sans en compter un de plus), « à encaisser » dès sa première visite,
+  encaissé à « Paiement reçu » ; une collecte, son montant recalculé, payée
+  avec la commande ; un abonnement collecte, un montant par mois ; une séance
+  en atelier, les heures réelles (ou prévues) au tarif de la séance, payée
+  par sa facture.
+- **Le total ne compte que l'encaissé.** « À venir » : le prévu et l'à
+  encaisser. Le pourboire est à part. Montants avant taxes, taxes de la
+  facture quand elles existent. « Net » : Square moins 1,5 %
+  (`SQUARE_FEE_BPS`, le chiffre de l'artisan). **Le site ne parle pas à
+  Square** : c'est un mode de paiement qu'il choisit.
+- **Ce que l'artisan corrige ou ajoute** s'écrit dans `nivex_payments` :
+  montant (60 $ au lieu de 55 $), taxes, pourboire, mode, date, note
+  (`source_key` : `b:`, `sub:<id>:<cycle>`, `pk:`, `pps:<id>:<mois>`,
+  `pro:`), « Payé » noté ici, « Retirer » (offert, jamais payé) ; et
+  « Ajouter un paiement » (`source_key` nul). « Payé » sur un cycle passe
+  par « Paiement reçu » (`setPaid`, la facture suit), sur un mois de collecte
+  par le sien ; une entrée payée par sa facture ou sa commande se décoche
+  dans son onglet. Chaque geste va au journal (`nivex_payment_log`, avant et
+  après).
+- **Provenance** : partenaire d'abord, puis la première réservation
+  (`bookingGroup`) ou la collecte (`groupOfSource`). « Apporté par » sur la
+  fiche passe par `setClientPartner`. Les partenaires : clients apportés,
+  encaissé, primes à verser et versées, net.
+- « À compléter » : séances passées sans paiement noté, ou sans montant.
+  L'export du mois en CSV (point-virgule, virgule décimale, jamais de
+  formule).
+- **Conservation** : six ans après la fin de l'année, comme une facture
+  (`purgeExpired`) ; la politique le dit (27 décembre 2026).
 
 ### Les adresses courriel
 
@@ -1777,7 +1818,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Onze fichiers de tests, en `tsx` sans cadre : `availability` (créneaux,
+Douze fichiers de tests, en `tsx` sans cadre : `revenue` (cycles d'abonné, mois de collecte, corrections, totaux, provenance, CSV, rien hors de l'admin), `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1900,6 +1941,12 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   nouvel appareil, « Déconnecter tous les appareils » ; chaque courriel à
   `SAFETY_INBOX` seulement (`tools/local/scenario-suivi.mjs`, relais lancé ;
   tout s'efface, `KEEP=1` garde tout).
+
+- **Les revenus par client, par le vrai code** : des clients fictifs depuis
+  septembre, un abonné VIP à neuf visites dont une annulée, une entreprise,
+  une collecte, un partenaire, un paiement ajouté puis modifié, annulé et
+  rétabli, le journal, l'export (`tools/local/scenario-revenus.mjs`, relais
+  lancé ; tout s'efface, `KEEP=1` garde tout pour regarder l'onglet).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

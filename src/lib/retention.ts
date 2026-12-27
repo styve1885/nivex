@@ -196,6 +196,16 @@ export async function purgeExpired(): Promise<Purged> {
       RETURNING 1
     ) SELECT count(*)::int AS n FROM d`.catch(() => [{ n: 0 }]));
 
+  /* Le registre des revenus (corrections, paiements ajoutés à la main, et
+     leur journal) : six ans après la fin de l'année, comme une facture. */
+  await q`
+    DELETE FROM nivex_payments
+    WHERE coalesce(paid_on, updated_at::date) < make_date(
+      extract(year FROM now() AT TIME ZONE 'America/Toronto')::int - ${INVOICES_RETENTION_YEARS}, 1, 1)`.catch(() => null);
+  await q`
+    DELETE FROM nivex_payment_log
+    WHERE at < make_date(extract(year FROM now() AT TIME ZONE 'America/Toronto')::int - ${INVOICES_RETENTION_YEARS}, 1, 1)`.catch(() => null);
+
   /* Le lien avec un partenaire suit le sort des rendez-vous du client : quand
      plus aucun rendez-vous ni abonnement ne porte son courriel en clair (tous
      anonymisés), et le lien a plus de trois ans, il perd le nom et le
