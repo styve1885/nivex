@@ -16,6 +16,7 @@ import { InvoicesPanel } from "./InvoicesPanel";
 import { PartnersPanel } from "./PartnersPanel";
 import { PickupsPanel } from "./PickupsPanel";
 import { SafetyPanel } from "../safety/SafetyPanel";
+import { RevenuePanel } from "./RevenuePanel";
 import { PLANS } from "@/lib/pricing";
 import type { AdminBooking, AdminInvoices, AdminPartners, AdminPro, AdminStats, GoogleLink } from "./types";
 import type { Settings } from "@/lib/settings";
@@ -27,6 +28,7 @@ const TABS = [
   { key: "subscribers", label: "Abonnés" },
   { key: "pro", label: "Entreprises" },
   { key: "invoices", label: "Factures" },
+  { key: "revenue", label: "Revenus par client" },
   { key: "partners", label: "Partenaires" },
   { key: "messages", label: "Messages" },
   { key: "visits", label: "Visites" },
@@ -226,6 +228,7 @@ export function Dashboard({
         {tab === "pickups" && <PickupsPanel invoices={invoices} />}
         {tab === "pro" && <BusinessPanel pro={pro} timezone={settings.timezone} invoices={invoices} />}
         {tab === "invoices" && <InvoicesPanel invoices={invoices} />}
+        {tab === "revenue" && <RevenuePanel />}
         {tab === "partners" && <PartnersPanel data={partners} timezone={settings.timezone} />}
         {tab === "subscribers" && (
           <SubscribersPanel timezone={settings.timezone} invoices={invoices} partners={partners}

@@ -1329,6 +1329,65 @@ async function bootstrap() {
       WHEN duplicate_table  THEN NULL;
     END $$`;
 
+  /* Les revenus par client (27 décembre 2026, lib/revenue.ts). Les montants
+     se lisent dans leurs tables ; celle-ci ne garde que ce que l'artisan
+     corrige (`source_key` : le montant d'une séance, un pourboire, Square, un
+     paiement noté ici) et ce qu'il ajoute à la main (`source_key` nul).
+     Chaque geste se note dans le journal. Six ans, comme une facture. */
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_payments (
+        id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        source_key   text,
+        client_key   text,
+        client_name  text,
+        client_email text,
+        category     text,
+        service      text,
+        amount_cents integer,
+        tax_cents    integer,
+        tip_cents    integer     NOT NULL DEFAULT 0,
+        method       text,
+        status       text,
+        paid_on      date,
+        note         text,
+        created_at   timestamptz NOT NULL DEFAULT now(),
+        updated_at   timestamptz NOT NULL DEFAULT now()
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE UNIQUE INDEX IF NOT EXISTS nivex_payments_source_uq ON nivex_payments (source_key) WHERE source_key IS NOT NULL;
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE TABLE IF NOT EXISTS nivex_payment_log (
+        id         bigserial PRIMARY KEY,
+        at         timestamptz NOT NULL DEFAULT now(),
+        payment_id uuid,
+        entry_key  text        NOT NULL,
+        action     text        NOT NULL,
+        before     jsonb,
+        after      jsonb
+      );
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+  await q`
+    DO $$ BEGIN
+      CREATE INDEX IF NOT EXISTS nivex_payment_log_key_idx ON nivex_payment_log (entry_key, at DESC);
+    EXCEPTION
+      WHEN unique_violation THEN NULL;
+      WHEN duplicate_table  THEN NULL;
+    END $$`;
+
   /* Le 1er novembre 2026 (`formules-2026-11`), les formules changent de nom
      sans changer de clé (lib/pricing.ts) : un abonné garde sa formule, son
      prix et son rythme, figés dans sa ligne, et prend le nom nouveau. Son
