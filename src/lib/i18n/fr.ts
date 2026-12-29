@@ -254,13 +254,13 @@ const terms: LegalDoc = {
     {
       title: "La collecte et livraison",
       body: [
-        "Nous ramassons vos vêtements à l'adresse et dans la plage horaire choisies, nous les repassons, avec lavage si vous le demandez, puis nous vous les rapportons, pliés sur carton ou sur cintre. La date de livraison est annoncée à la réservation.",
+        "Nous ramassons vos vêtements à l'adresse et dans la plage horaire choisies, nous les repassons, avec nettoyage si vous le demandez, puis nous vous les rapportons, pliés sur carton ou sur cintre. La date de livraison est annoncée à la réservation.",
         "L'estimation affichée pendant la réservation découle des pièces que vous déclarez. Le montant final est calculé sur les pièces réellement reçues, et se règle à la livraison, par Interac ou en argent comptant.",
       ],
       list: [
-        "Nous ne prenons pas les vêtements humides, le cuir, le suède et la fourrure, les complets, les robes de soirée et de mariée, ni les pièces marquées «\u00a0nettoyage à sec seulement\u00a0». Sans l'option lavage, un vêtement sale est refusé. Une pièce refusée vous est rendue et n'est pas facturée.",
+        "Nous ne prenons pas les vêtements humides, le cuir, le suède et la fourrure, ni les robes de mariée. Sans l'option nettoyage, nous ne prenons pas les complets, les robes de soirée ni les pièces marquées «\u00a0nettoyage à sec seulement\u00a0», et un vêtement sale est refusé. Une pièce refusée vous est rendue et n'est pas facturée.",
         "Vos vêtements nous sont remis propres et secs, dans un sac fermé, les poches vidées. NIVEX ne répond pas des objets laissés dans les poches.",
-        "Avec l'option lavage, nous suivons l'étiquette d'entretien. Une pièce sans étiquette est lavée à froid, à vos risques.",
+        "Avec l'option nettoyage, chaque pièce suit la grille publiée sur la page du nettoyage, prix avant taxes (TPS et TVQ en sus). Nous suivons l'étiquette d'entretien\u00a0; sur une tache ancienne, le résultat peut varier, et nous vous prévenons avant tout traitement spécial.",
         "Les défauts déjà présents (taches, accrocs, boutons manquants) sont notés et photographiés à la collecte. NIVEX n'en est pas responsable.",
         "En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.",
         "Des vêtements qui ne peuvent pas être livrés 30\u00a0jours après la date prévue sont gardés à vos frais, après un avis.",
@@ -360,7 +360,7 @@ export const fr = {
     eyebrow: "Repassage · Collecte et livraison · Montréal · Rive-Sud",
     titleTop: "Nous ramassons, nous repassons,",
     titleBottom: "nous vous rapportons.",
-    onSite: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec lavage.",
+    onSite: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec nettoyage.",
     ctaPrimary: "Réserver une collecte",
     ctaSecondary: "Nous repassons aussi chez vous",
     /* Les autres boutons de séance (page de la présentation). */
@@ -910,6 +910,8 @@ export const fr = {
     craft: "Fait avec soin sur la Rive-Sud",
     /* NIVEX Pro, le pressage en atelier : au pied de page seulement, jamais
        au menu (30 novembre 2026). */
+    /* Le nettoyage, service secondaire (29 décembre 2026) : au pied de page, jamais au menu. */
+    cleaning: "Nettoyage",
     pro: "Pour les nettoyeurs",
     /* Rouvre la bannière des témoins publicitaires (10 décembre 2026). */
     cookies: "Témoins",

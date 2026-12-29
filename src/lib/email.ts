@@ -1637,16 +1637,16 @@ const PK = {
     },
     pickup: "Collecte", delivery: "Livraison prévue", previous: "Livraison d'abord prévue", address: "Adresse",
     dropoff: "Lieu de dépôt", options: "Options", ref: "Référence", estimate: "Estimation", total: "Total estimé",
-    wash: "Avec lavage", noWash: "Sans lavage", hanger: "Sur cintre, sous housse", folded: "Plié sur carton",
+    wash: "Avec nettoyage", noWash: "Repassage seulement", hanger: "Sur cintre, sous housse", folded: "Plié sur carton",
     perfume: "Parfum", starch: "Col légèrement amidonné",
     finalNote: "Le montant final est calculé sur les pièces réellement reçues. Il se règle à la livraison, par Interac ou en argent comptant.",
     prepare: "Pour la collecte",
     steps: [
       "Mettez vos vêtements dans un sac fermé.",
       "Videz les poches : nous ne répondons pas des objets qui y restent.",
-      "Nous ne prenons pas les vêtements humides, le cuir, le suède, la fourrure, les complets, les robes de soirée ou de mariée, ni les pièces marquées « nettoyage à sec seulement ».",
+      "Nous ne prenons pas les vêtements humides, le cuir, le suède, la fourrure ni les robes de mariée ; sans l'option nettoyage, ni les complets, les robes de soirée ou les pièces marquées « nettoyage à sec seulement ».",
     ],
-    clean: "Sans l'option lavage, vos vêtements doivent être propres et secs : nous ne repassons pas un vêtement sale.",
+    clean: "Sans l'option nettoyage, vos vêtements doivent être propres et secs : nous ne repassons pas un vêtement sale.",
     fold: "Vos vêtements sont pliés sur carton : une petite marque au pli est normale et disparaît une fois la pièce suspendue.",
     contact: (phone: string) => `Une question, un changement ? Écrivez-nous ou appelez-nous au ${phone}.`,
     sign: "L'équipe NIVEX",
@@ -1668,16 +1668,16 @@ const PK = {
     },
     pickup: "Pickup", delivery: "Planned delivery", previous: "First planned delivery", address: "Address",
     dropoff: "Drop-off place", options: "Options", ref: "Reference", estimate: "Estimate", total: "Estimated total",
-    wash: "With washing", noWash: "Without washing", hanger: "On hanger, under cover", folded: "Folded on card",
+    wash: "With cleaning", noWash: "Pressing only", hanger: "On hanger, under cover", folded: "Folded on card",
     perfume: "Fragrance", starch: "Light collar starch",
     finalNote: "The final amount is based on the pieces actually received. It is paid on delivery, by Interac or in cash.",
     prepare: "For the pickup",
     steps: [
       "Put your clothes in a closed bag.",
       "Empty the pockets: we are not responsible for items left in them.",
-      "We do not take damp clothes, leather, suede, fur, suits, evening or wedding dresses, or pieces marked \"dry clean only\".",
+      "We do not take damp clothes, leather, suede, fur or wedding dresses; without the cleaning option, no suits, evening dresses or pieces marked \"dry clean only\".",
     ],
-    clean: "Without the washing option, your clothes must be clean and dry: we do not press dirty clothes.",
+    clean: "Without the cleaning option, your clothes must be clean and dry: we do not press dirty clothes.",
     fold: "Your clothes are folded on card: a light mark at the fold is normal and disappears once the piece is hung.",
     contact: (phone: string) => `A question or a change? Write to us or call us at ${phone}.`,
     sign: "The NIVEX team",
@@ -1758,7 +1758,7 @@ export function pickupEmail(d: PickupEmailData, kind: PickupEmailKind) {
 /** L'avis de l'artisan : une nouvelle collecte, en français. */
 export function pickupOwnerNotification(d: PickupEmailData & { phone: string; email: string; comment: string | null; partnerCode: string | null; pieces: number }) {
   const tel = d.phone.replace(/[^\d+]/g, "");
-  const options = [d.wash ? "Avec lavage" : "Sans lavage", d.hanger ? "Sur cintre" : "Plié",
+  const options = [d.wash ? "Avec nettoyage" : "Repassage seulement", d.hanger ? "Sur cintre" : "Plié",
     ...(d.perfume ? ["Parfum"] : []), ...(d.starch ? ["Col amidonné"] : [])].join(" · ");
   const inner = `
   <tr><td style="padding:34px 40px 10px;font-family:Helvetica,Arial,sans-serif;color:${INK};">

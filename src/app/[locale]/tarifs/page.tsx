@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowIcon } from "@/components/Icons";
+import { CleaningLink } from "@/components/cleaning/CleaningLink";
 import { getDict, isLocale } from "@/lib/i18n";
 import { getSettingsStrict, type Settings } from "@/lib/settings";
 import { formatMoney, minutesToText } from "@/lib/time";
@@ -168,6 +169,8 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
             </div>
           </div>
           <p className="mt-8 max-w-2xl text-[0.8rem] font-light leading-relaxed text-ink-400">{t.tarifs.units.note}</p>
+          {/* Le nettoyage (29 décembre 2026) : sa grille vit sur sa page. */}
+          <CleaningLink locale={locale} className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-ink-700" />
         </div>
       </section>
 

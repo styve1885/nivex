@@ -11,6 +11,7 @@ import {
 import { draftFor, InvoiceError } from "@/lib/invoices";
 import { getPickupConfig, listPickups, PHOTO_BYTES, PHOTO_MAX } from "@/lib/pickups";
 import { getSettings } from "@/lib/settings";
+import { listManualCleaning, ManualCleaningInput, saveManualCleaning } from "@/lib/cleaning";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,14 +25,24 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cancel"), cancel: CancelInput }),
   z.object({ action: z.literal("resend"), id: Id }),
   z.object({ action: z.literal("invoice"), id: Id }),
+  z.object({ action: z.literal("manualCleaning"), manual: ManualCleaningInput }),
 ]);
 
 /**
  * GET /api/admin/pickups — l'onglet Collectes : les réglages, les commandes
  * des treize derniers mois, et le fuseau de la maison.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   if (!(await requireOwner())) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  /* La vue « Nettoyage des visites » : les visites ajoutées à la main et leur nettoyage. */
+  if (req.nextUrl.searchParams.get("vue") === "nettoyage") {
+    try {
+      return NextResponse.json({ ok: true, visits: await listManualCleaning() }, { headers: { "cache-control": "no-store" } });
+    } catch (e) {
+      console.error("[nivex] nettoyage des visites illisible :", e);
+      return NextResponse.json({ ok: false, error: "unavailable" }, { status: 503 });
+    }
+  }
   try {
     const [config, pickups, settings] = await Promise.all([getPickupConfig(), listPickups(), getSettings()]);
     return NextResponse.json({
@@ -54,6 +65,10 @@ export async function POST(req: NextRequest) {
   try {
     const a = Action.parse(await req.json().catch(() => null));
     switch (a.action) {
+      case "manualCleaning": {
+        const cleaning = await saveManualCleaning(a.manual);
+        return NextResponse.json({ ok: true, cleaning });
+      }
       case "settings": {
         /* Comme un tarif : la page de la collecte, l'accueil (délais) et le
            plan du site se refont tout de suite, et IndexNow est prévenu si le

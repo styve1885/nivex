@@ -1,5 +1,6 @@
 "use client";
 
+import { swapLocalePath } from "@/lib/pages";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
@@ -81,7 +82,7 @@ export function SiteHeader({ t, locale }: { t: Pick<Dict, "nav" | "brand">; loca
 
   // Le sélecteur de langue conserve la page courante.
   const other = locale === "fr" ? "en" : "fr";
-  const swapped = pathname.replace(/^\/(fr|en)/, `/${other}`);
+  const swapped = swapLocalePath(pathname, other);
 
   return (
     <>

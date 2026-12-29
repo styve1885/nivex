@@ -13,7 +13,7 @@
  */
 
 export type RevenueCategory = "particulier" | "abonne" | "entreprise";
-export type RevenueService = "seance" | "abonnement" | "collecte" | "abonnement-collecte" | "entreprise" | "autre";
+export type RevenueService = "seance" | "abonnement" | "collecte" | "abonnement-collecte" | "entreprise" | "nettoyage" | "autre";
 export type RevenueMethod = "square" | "interac" | "cash" | "card" | "other";
 /**
  * - `paid` : encaissé, compte dans le total ;
@@ -35,6 +35,7 @@ export const SERVICE_LABELS: Record<RevenueService, string> = {
   collecte: "Collecte",
   "abonnement-collecte": "Abonnement collecte",
   entreprise: "Entreprise",
+  nettoyage: "Nettoyage",
   autre: "Autre",
 };
 
@@ -54,7 +55,7 @@ export const STATUS_LABELS_FR: Record<EntryStatus, string> = {
 };
 
 export const REVENUE_METHODS = ["square", "interac", "cash", "card", "other"] as const;
-export const REVENUE_SERVICES = ["seance", "abonnement", "collecte", "abonnement-collecte", "entreprise", "autre"] as const;
+export const REVENUE_SERVICES = ["seance", "abonnement", "collecte", "abonnement-collecte", "entreprise", "nettoyage", "autre"] as const;
 
 export function isRevenueMethod(v: unknown): v is RevenueMethod {
   return typeof v === "string" && (REVENUE_METHODS as readonly string[]).includes(v);

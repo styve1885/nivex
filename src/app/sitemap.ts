@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { siteOrigin } from "@/lib/google";
-import { pageDate, publicUrls } from "@/lib/pages";
+import { localePath, pageDate, publicUrls } from "@/lib/pages";
 import { publicChangedOn } from "@/lib/freshness";
 import { PRESENTATION, uploadDateTime } from "@/lib/video";
 import { presentationVideoJsonLd } from "@/lib/seo";
@@ -37,9 +37,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(page.video ? { videos: [video(locale)] } : {}),
     alternates: {
       languages: {
-        "fr-CA": `${base}/fr${page.path}`,
-        "en-CA": `${base}/en${page.path}`,
-        "x-default": `${base}/fr${page.path}`,
+        "fr-CA": `${base}/fr${localePath(page, "fr")}`,
+        "en-CA": `${base}/en${localePath(page, "en")}`,
+        "x-default": `${base}/fr${localePath(page, "fr")}`,
       },
     },
   }));

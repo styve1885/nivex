@@ -133,11 +133,14 @@ test("la livraison : 24 heures sans lavage", () => {
   assert.deepEqual(d("2026-12-13", "09:00", "13:00"), { date: "2026-12-14", start: "17:30", end: "21:30" });
 });
 
-test("la livraison : 3 jours avec lavage", () => {
+/* Avec nettoyage (29 décembre 2026) : le premier créneau du quatrième jour
+   ouvrable, samedi et dimanche sautés (« 3 à 4 jours ouvrables »). */
+test("la livraison : 4 jours ouvrables avec nettoyage", () => {
   const d = (date, start, end) => S.deliveryFor({ date, start, end }, true, C, TZ);
-  assert.deepEqual(d("2026-12-07", "17:30", "21:30"), { date: "2026-12-10", start: "17:30", end: "21:30" });
-  assert.deepEqual(d("2026-12-11", "17:30", "21:30"), { date: "2026-12-14", start: "17:30", end: "21:30" });
-  assert.deepEqual(d("2026-12-13", "13:00", "17:30"), { date: "2026-12-16", start: "17:30", end: "21:30" });
+  assert.deepEqual(d("2026-12-07", "17:30", "21:30"), { date: "2026-12-11", start: "09:00", end: "13:00" }, "lundi → vendredi");
+  assert.deepEqual(d("2026-12-11", "17:30", "21:30"), { date: "2026-12-17", start: "17:30", end: "21:30" }, "vendredi → jeudi");
+  assert.deepEqual(d("2026-12-13", "13:00", "17:30"), { date: "2026-12-17", start: "17:30", end: "21:30" }, "dimanche → jeudi");
+  assert.equal(S.addBusinessDays("2026-12-24", 4), "2026-12-30", "les Fêtes ne sont pas fermées : seuls samedi et dimanche sautent");
 });
 
 test("les réglages se relisent avec prudence", () => {

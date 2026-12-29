@@ -34,6 +34,7 @@ import {
   type RevenueMethod, type RevenueService,
 } from "./revenue-shared";
 import type { PaymentMethod } from "./invoice-shared";
+import { cleanCleaning, hasCleaning, quoteCleaning } from "./cleaning-shared";
 
 type Row = Record<string, unknown>;
 
@@ -48,6 +49,13 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 const fromInvoiceMethod = (m: unknown): RevenueMethod | null =>
   m === "cash" || m === "interac" || m === "card" || m === "other" ? (m as PaymentMethod) : null;
 const emailKey = (email: string) => `e:${email.trim().toLowerCase()}`;
+/** TPS et TVQ du nettoyage d'une commande (29 décembre 2026), quand aucune facture ne les porte. */
+const cleaningTax = (raw: unknown): number => {
+  const c = raw ? cleanCleaning(raw) : null;
+  if (!hasCleaning(c)) return 0;
+  const q = quoteCleaning(c);
+  return q.gstCents + q.qstCents;
+};
 
 function shortDate(d: Date, tz: string): string {
   return new Intl.DateTimeFormat("fr-CA", { timeZone: tz, day: "numeric", month: "short", year: "numeric" }).format(d);
@@ -79,7 +87,7 @@ export async function loadRevenue(now = new Date()): Promise<RevenueData & { tz:
   await ensureSchema();
   const q = sql();
   const tz = (await getSettings()).timezone;
-  const [bookings, subs, invoices, proClients, proSessions, pickups, plans, payments, partners, links] = await Promise.all([
+  const [bookings, subs, invoices, proClients, proSessions, pickups, plans, payments, partners, cleanVisits, links] = await Promise.all([
     q`SELECT id, client_name, client_email, status, starts_at, estimate_cents, travel_fee_cents, completed_at,
              subscription_id, done_at, heard_from, referral, utm_source, referrer, created_at
       FROM nivex_bookings ORDER BY starts_at` as Promise<Row[]>,
@@ -90,12 +98,14 @@ export async function loadRevenue(now = new Date()): Promise<RevenueData & { tz:
     q`SELECT id, business, email, rate_kind, rate_cents, created_at FROM nivex_pro_clients` as Promise<Row[]>,
     q`SELECT id, client_id, status, starts_at, ends_at, rate_cents, actual_start, actual_end
       FROM nivex_pro_sessions WHERE status <> 'cancelled' ORDER BY starts_at` as Promise<Row[]>,
-    q`SELECT id, ref, status, client_name, client_email, subscription_id, pickup_start, estimate_cents, total_cents,
+    q`SELECT id, ref, status, client_name, client_email, subscription_id, pickup_start, estimate_cents, total_cents, cleaning,
              picked_at, delivered_at, paid_at, payment_method, utm_source, created_at
       FROM nivex_pickups ORDER BY pickup_start` as Promise<Row[]>,
     q`SELECT * FROM nivex_pickup_subscriptions ORDER BY created_at` as Promise<Row[]>,
     q`SELECT * FROM nivex_payments ORDER BY created_at` as Promise<Row[]>,
     listPartners(),
+    q`SELECT id, client_name, client_phone, starts_at, cleaning, created_at
+      FROM nivex_safety_visits WHERE cleaning IS NOT NULL AND cancelled_at IS NULL AND NOT is_test ORDER BY starts_at` as Promise<Row[]>,
     listPartnerClients(),
   ]);
 
@@ -228,7 +238,7 @@ export async function loadRevenue(now = new Date()): Promise<RevenueData & { tz:
       key: `pk:${p.id}`, clientKey: c.key, clientName: c.name, service: "collecte",
       label: `Collecte ${p.ref} du ${shortDate(start, tz)}`,
       date: start.toISOString(), paidAt,
-      amountCents: amount, taxCents: inv ? Number(inv.gst_cents ?? 0) + Number(inv.qst_cents ?? 0) : 0, tipCents: 0,
+      amountCents: amount, taxCents: inv ? Number(inv.gst_cents ?? 0) + Number(inv.qst_cents ?? 0) : cleaningTax(p.cleaning), tipCents: 0,
       method: paidAt ? fromInvoiceMethod(p.payment_method) : null,
       status: paidAt ? "paid" : p.delivered_at ? "due" : "planned",
       note: null, manual: false, adjusted: false, sourceAmountCents: amount,
@@ -287,6 +297,26 @@ export async function loadRevenue(now = new Date()): Promise<RevenueData & { tz:
       status: paidAt ? "paid" : happened ? "due" : "planned",
       note: null, manual: false, adjusted: false, sourceAmountCents: amount,
       payVia: paidAt ? "source" : "ledger",
+    });
+  }
+
+  /* — Le nettoyage des visites ajoutées à la main (29 décembre 2026) : un client
+     sans courriel, retrouvé par son nom ; à encaisser une fois la visite passée. — */
+  for (const v of cleanVisits) {
+    const c0 = cleanCleaning(v.cleaning);
+    if (!hasCleaning(c0)) continue;
+    const name = String(v.client_name ?? "Client").trim() || "Client";
+    const c = touch(`n:${name.toLowerCase()}`, name, null, new Date(v.created_at as string).getTime());
+    const start = new Date(v.starts_at as string);
+    if (start.getTime() <= now.getTime()) c.sessions.push(start.toISOString());
+    const qv = quoteCleaning(c0);
+    entries.push({
+      key: `cl:${v.id}`, clientKey: c.key, clientName: c.name, service: "nettoyage",
+      label: `Nettoyage du ${shortDate(start, tz)}`,
+      date: start.toISOString(), paidAt: null,
+      amountCents: qv.subtotalCents, taxCents: qv.gstCents + qv.qstCents, tipCents: 0, method: null,
+      status: start.getTime() <= now.getTime() ? "due" : "planned",
+      note: null, manual: false, adjusted: false, sourceAmountCents: qv.subtotalCents, payVia: "ledger",
     });
   }
 
@@ -367,7 +397,7 @@ const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Cents = z.number().int().min(0).max(10_000_000);
 const Method = z.enum(REVENUE_METHODS);
 const Note = z.string().trim().max(300).nullable().optional();
-const EntryKey = z.string().regex(/^(b|pk|pro):[0-9a-f-]{36}$|^(sub|pps):[0-9a-f-]{36}:\d{1,3}$/);
+const EntryKey = z.string().regex(/^(b|pk|pro|cl):[0-9a-f-]{36}$|^(sub|pps):[0-9a-f-]{36}:\d{1,3}$/);
 
 export const AdjustInput = z.object({
   key: EntryKey,

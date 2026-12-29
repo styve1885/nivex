@@ -3,6 +3,7 @@ import type { Dict } from "./i18n";
 import { adminHours, type DayHours, type Settings } from "./settings";
 import { FOUNDER, FOUNDER_PROFILES, GOOGLE_MAPS_URL, PHONE, SOCIAL_PROFILES, contactEmail } from "./brand";
 import { catalogName, getSeo, type SeoPage } from "./i18n/seo";
+import { CLEANING_ITEMS, cleaningDelayText } from "./cleaning-shared";
 import { siteOrigin } from "./google";
 import { addDaysToKey, dateKey, formatMoney, minutesToText } from "./time";
 import { changedDays, pendingChange } from "./hours";
@@ -111,17 +112,19 @@ export function pageDescription(page: SeoPage, lang: Lang, s?: PriceSettings, fi
  * survit que si personne ne le redéclare, et Next remplit le reste depuis
  * `openGraph`.
  */
-export function pageMeta(t: Dict, locale: string, path: string, page: SeoPage, s?: PriceSettings, fill?: Record<string, string>): Metadata {
+export function pageMeta(t: Dict, locale: string, path: string | { fr: string; en: string }, page: SeoPage, s?: PriceSettings, fill?: Record<string, string>): Metadata {
   const lang: Lang = locale === "en" ? "en" : "fr";
   const title = getSeo(lang)[page].title;
   const description = pageDescription(page, lang, s, fill);
-  const url = `/${lang}${path}`;
+  /* Une page peut porter deux chemins (/fr/nettoyage, /en/cleaning). */
+  const paths = typeof path === "string" ? { fr: path, en: path } : path;
+  const url = `/${lang}${paths[lang]}`;
   return {
     title: { absolute: title },
     description,
     alternates: {
       canonical: url,
-      languages: { "fr-CA": `/fr${path}`, "en-CA": `/en${path}`, "x-default": `/fr${path}` },
+      languages: { "fr-CA": `/fr${paths.fr}`, "en-CA": `/en${paths.en}`, "x-default": `/fr${paths.fr}` },
     },
     openGraph: {
       type: "website",
@@ -412,6 +415,38 @@ export function pickupServiceName(lang: Lang): string {
  * de chaque pièce active et les frais de chaque zone, avec le seuil de
  * gratuité. Tout vient des réglages de l'onglet Collectes.
  */
+/**
+ * Le nettoyage (29 décembre 2026) : un `Service`, sa grille en offres, prix
+ * avant taxes. Le nettoyeur partenaire n'y paraît pas : le prestataire est la
+ * maison.
+ */
+export function cleaningServiceJsonLd(currency: string, lang: Lang) {
+  const origin = siteOrigin();
+  const provider = { "@id": `${origin}/#nivex` };
+  const url = `${origin}/${lang}/${lang === "en" ? "cleaning" : "nettoyage"}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "@id": `${url}#service`,
+    name: lang === "en" ? "Cleaning by the piece" : "Nettoyage à la pièce",
+    serviceType: lang === "en" ? "Garment cleaning" : "Nettoyage de vêtements",
+    url,
+    description: pageDescription("nettoyage", lang),
+    provider,
+    hasOfferCatalog: {
+      "@type": "OfferCatalog",
+      name: lang === "en" ? "Prices per piece, before taxes" : "Prix à la pièce, avant taxes",
+      itemListElement: CLEANING_ITEMS.map((x) => ({
+        "@type": "Offer",
+        price: x.cents / 100,
+        priceCurrency: currency,
+        priceSpecification: { "@type": "PriceSpecification", price: x.cents / 100, priceCurrency: currency, valueAddedTaxIncluded: false },
+        itemOffered: { "@type": "Service", name: lang === "en" ? x.en : x.fr, provider },
+      })),
+    },
+  };
+}
+
 export function pickupServiceJsonLd(c: PickupConfig, currency: string, lang: Lang) {
   const origin = siteOrigin();
   const provider = { "@id": `${origin}/#nivex` };
@@ -454,12 +489,15 @@ export function pickupServiceJsonLd(c: PickupConfig, currency: string, lang: Lan
 }
 
 /** Les délais de la collecte, en mots, pour les descriptions : « 24 heures », « 3 jours ». */
-export function delayFill(c: Pick<PickupConfig, "readyHours" | "washDays">, lang: Lang): { hours: string; days: string } {
+export function delayFill(c: Pick<PickupConfig, "readyHours">, lang: Lang): { hours: string; days: string } {
   const en = lang === "en";
-  const h = c.readyHours, d = c.washDays;
+  const h = c.readyHours;
   return {
     hours: en ? `${h} hour${h > 1 ? "s" : ""}` : `${h}\u00a0heure${h > 1 ? "s" : ""}`,
-    days: en ? `${d} day${d > 1 ? "s" : ""}` : `${d}\u00a0jour${d > 1 ? "s" : ""}`,
+    /* Avec nettoyage, le délai de la grille (29 décembre 2026) : « 3 à 4 jours
+       ouvrables ». L'ancien réglage du lavage (`washDays`) ne sert plus qu'aux
+       commandes d'avant. */
+    days: cleaningDelayText(lang),
   };
 }
 

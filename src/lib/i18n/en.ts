@@ -236,13 +236,13 @@ const terms: LegalDoc = {
     {
       title: "Pickup and delivery",
       body: [
-        "We pick up your clothes at the address and within the time window you choose, iron them, washed first if you ask, then bring them back, folded on card or on hangers. The delivery date is given when you book.",
+        "We pick up your clothes at the address and within the time window you choose, iron them, cleaned first if you ask, then bring them back, folded on card or on hangers. The delivery date is given when you book.",
         "The estimate shown while booking comes from the pieces you declare. The final amount is based on the pieces actually received, and is paid on delivery, by Interac or in cash.",
       ],
       list: [
-        "We do not take damp clothes, leather, suede and fur, suits, evening and wedding dresses, or pieces marked \"dry clean only\". Without the washing option, dirty clothes are refused. A refused piece is returned to you and not charged.",
+        "We do not take damp clothes, leather, suede and fur, or wedding dresses. Without the cleaning option, we do not take suits, evening dresses or pieces marked \"dry clean only\", and dirty clothes are refused. A refused piece is returned to you and not charged.",
         "Your clothes are handed to us clean and dry, in a closed bag, pockets emptied. NIVEX is not responsible for items left in pockets.",
-        "With the washing option, we follow the care label. A piece without a label is washed cold, at your own risk.",
+        "With the cleaning option, each piece follows the price list published on the cleaning page, before taxes (GST and QST extra). We follow the care label; on an old stain, results may vary, and we let you know before any special treatment.",
         "Existing defects (stains, snags, missing buttons) are noted and photographed at pickup. NIVEX is not responsible for them.",
         "In case of loss or damage caused by our fault, we compensate you in full.",
         "Clothes that cannot be delivered 30 days after the planned date are kept at your expense, after notice.",
@@ -337,7 +337,7 @@ export const en: Dict = {
     eyebrow: "Ironing · Pickup and delivery · Montreal · South Shore",
     titleTop: "We pick up, we press,",
     titleBottom: "we bring it back.",
-    onSite: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with washing.",
+    onSite: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with cleaning.",
     ctaPrimary: "Book a pickup",
     ctaSecondary: "We also iron at your home",
     ctaSession: "Book a session",
@@ -813,6 +813,8 @@ export const en: Dict = {
     terms: "Terms of use",
     admin: "Craftsman login",
     craft: "Made with care on the South Shore",
+    /* Le nettoyage, service secondaire (29 décembre 2026) : au pied de page, jamais au menu. */
+    cleaning: "Cleaning",
     pro: "For dry cleaners",
     cookies: "Cookies",
   },
