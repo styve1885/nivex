@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
     return [
       { source: "/reserver", destination: "/fr/reserver", permanent: false },
       { source: "/book", destination: "/en/reserver", permanent: false },
+      /* Le nettoyage a une adresse par langue (lib/pages.ts, `enPath`) :
+         l'adresse de l'autre langue mène à la bonne. */
+      { source: "/en/nettoyage", destination: "/en/cleaning", permanent: true },
+      { source: "/fr/cleaning", destination: "/fr/nettoyage", permanent: true },
       /* Les liens courts des imprimés, ceux que portent les codes QR. Ils
          restent temporaires : l'adresse imprimée ne change plus, la page où
          elle mène le peut. */

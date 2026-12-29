@@ -356,6 +356,11 @@ export async function createPickupSubscription(input: PlanInputType, now = new D
   const zone = pickupZone(input.postalCode, config);
   if (!zone) throw new PickupError("out_of_area");
   if (!input.wash && !input.cleanDry) throw new PickupError("clean_dry");
+  /* Le lavage des abonnements collecte n'est plus offert (29 décembre 2026) :
+     le nettoyage suit sa grille, à part. Une page restée ouverte qui l'envoie
+     encore souscrit sans lavage, au prix affiché sans lui ; les abonnés
+     d'avant gardent le leur, figé dans leur ligne. */
+  const wash = false;
   const pants = Math.min(input.pants, plan.shirts);
 
   if (!isPickupWindow(input.slot, config.pickupWindows)) throw new PickupError("invalid_slot");
@@ -369,7 +374,7 @@ export async function createPickupSubscription(input: PlanInputType, now = new D
     planWashCents: config.planWashCents, planSheetWashCents: config.planSheetWashCents,
   };
   const snapshot: PlanSnapshot = { ...plan, prices };
-  const q = quotePlan(plan, { pants, wash: input.wash, hanger: input.hanger }, zone, prices, input.locale);
+  const q = quotePlan(plan, { pants, wash, hanger: input.hanger }, zone, prices, input.locale);
   const postal = input.postalCode.toUpperCase().replace(/\s+/g, "").replace(/^(.{3})(.+)$/, "$1 $2");
   const weekday = new Date(`${slot.date}T12:00:00Z`).getUTCDay();
   const origin = shortOrigin(input.attribution);
@@ -380,7 +385,7 @@ export async function createPickupSubscription(input: PlanInputType, now = new D
       postal_code, zone, dropoff, dropoff_note, pants, wash, hanger, perfume, starch, comment, weekday, window_start, window_end, cycle_cents,
       utm_source, utm_campaign, gclid)
     VALUES (${newRef()}, ${input.locale}, ${plan.key}, ${JSON.stringify(snapshot)}::jsonb, ${input.name}, ${input.email}, ${input.phone},
-      ${input.address}, ${postal}, ${zone}, ${input.dropoff}, ${input.dropoffNote || null}, ${pants}, ${input.wash}, ${input.hanger},
+      ${input.address}, ${postal}, ${zone}, ${input.dropoff}, ${input.dropoffNote || null}, ${pants}, ${wash}, ${input.hanger},
       ${input.perfume}, ${input.starch}, ${input.comment || null}, ${weekday}, ${slot.start}, ${slot.end}, ${q.cycleCents},
       ${origin.source}, ${origin.campaign}, ${origin.gclid})
     RETURNING *`) as Row[];

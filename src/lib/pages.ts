@@ -29,6 +29,8 @@ export type PublicPage = {
   priority: number;
   /** La page dont la vidéo de présentation est le sujet : le plan du site la déclare. */
   video?: true;
+  /** Le chemin anglais, quand il n'est pas le même : /fr/nettoyage, /en/cleaning (29 décembre 2026). */
+  enPath?: string;
 };
 
 /* Le 1er novembre 2026, les formules changent de nom et l'Essentiel à 2 h
@@ -65,26 +67,53 @@ export type PublicPage = {
    vont à une personne-ressource (suivi de sécurité) : elle avance, et les
    conditions avec elle. Le 27 décembre, la politique décrit le registre des
    paiements de l'admin (revenus par client) et sa durée : elle avance, et
-   les conditions avec elle. */
+   les conditions avec elle. Le 29 décembre, le nettoyage entre au plan du
+   site, sous deux adresses (/fr/nettoyage, /en/cleaning) ; Tarifs et la
+   collecte y mènent (la collecte perd son option lavage à 2,50 $), et
+   avancent, comme les conditions (l'option lavage y devient le nettoyage)
+   et la politique, qui affiche la même date ; les autres pages ne gagnent
+   qu'un lien de pied de page. */
 export const PUBLIC_PAGES: PublicPage[] = [
   { path: "", updated: "2026-12-06", changeFrequency: "weekly", priority: 1 },
-  { path: "/tarifs", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/tarifs", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.8 },
   { path: "/montreal", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.7 },
   { path: "/presentation", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.6, video: true },
-  { path: "/conditions", updated: "2026-12-27", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/confidentialite", updated: "2026-12-27", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/conditions", updated: "2026-12-29", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/confidentialite", updated: "2026-12-29", changeFrequency: "yearly", priority: 0.3 },
   { path: "/pro", updated: "2026-12-13", changeFrequency: "monthly", priority: 0.5 },
-  { path: "/collecte", updated: "2026-12-07", changeFrequency: "monthly", priority: 0.9 },
+  { path: "/collecte", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.9 },
+  { path: "/nettoyage", enPath: "/cleaning", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.5 },
 ];
 
 export const PAGE_LOCALES = ["fr", "en"] as const;
 
 export type PublicUrl = { url: string; locale: (typeof PAGE_LOCALES)[number]; page: PublicPage };
 
+/** Le chemin d'une page dans une langue : « /nettoyage » en français, « /cleaning » en anglais. */
+export function localePath(page: Pick<PublicPage, "path" | "enPath">, locale: "fr" | "en"): string {
+  return locale === "en" && page.enPath ? page.enPath : page.path;
+}
+
 /** Chaque page publique, dans chaque langue, en adresse absolue. */
 export function publicUrls(origin: string): PublicUrl[] {
   return PAGE_LOCALES.flatMap((locale) =>
-    PUBLIC_PAGES.map((page) => ({ url: `${origin}/${locale}${page.path}`, locale, page })));
+    PUBLIC_PAGES.map((page) => ({ url: `${origin}/${locale}${localePath(page, locale)}`, locale, page })));
+}
+
+/**
+ * La même page dans l'autre langue, pour le sélecteur de l'en-tête :
+ * « /fr/nettoyage » devient « /en/cleaning », le reste garde son chemin.
+ */
+export function swapLocalePath(pathname: string, to: "fr" | "en"): string {
+  const m = pathname.match(/^\/(fr|en)(\/[^?#]*)?$/);
+  if (!m) return pathname.replace(/^\/(fr|en)/, `/${to}`);
+  const rest = m[2] ?? "";
+  for (const page of PUBLIC_PAGES) {
+    if (!page.enPath) continue;
+    const from = localePath(page, m[1] as "fr" | "en");
+    if (rest === from || rest.startsWith(`${from}/`)) return `/${to}${localePath(page, to)}${rest.slice(from.length)}`;
+  }
+  return `/${to}${rest}`;
 }
 
 /**

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ArrowIcon } from "@/components/Icons";
+import { CleaningLink } from "@/components/cleaning/CleaningLink";
 import { PickupPlanCards } from "@/components/pickup/PickupPlanCards";
 import { PickupZoneCheck } from "@/components/pickup/PickupZoneCheck";
 import { phoneDashed } from "@/lib/brand";
@@ -46,7 +47,6 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
   const products = c.products.filter((x) => x.active);
   const garments = products.filter((x) => !x.linen);
   const linen = products.filter((x) => x.linen);
-  const anyWash = products.some((x) => x.washCents > 0);
 
   const { towns, montreal } = servedPlaces(c);
   const and = en ? " and " : " et ";
@@ -69,18 +69,14 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
       <thead>
         <tr className="border-b border-gold-400/60 text-[10px] uppercase tracking-[0.22em] text-gold-600">
           <th scope="col" className="py-3 pr-4 font-normal">{p.prices.piece}</th>
-          <th scope="col" className="py-3 pr-4 text-right font-normal">{p.prices.price}</th>
-          {anyWash && <th scope="col" className="py-3 text-right font-normal">{p.prices.withWash}</th>}
+          <th scope="col" className="py-3 text-right font-normal">{p.prices.price}</th>
         </tr>
       </thead>
       <tbody>
         {items.map((x) => (
           <tr key={x.key} className="border-b border-gold-300/40">
             <th scope="row" className="py-3.5 pr-4 font-normal text-ink-800">{en ? x.en : x.fr}</th>
-            <td className="py-3.5 pr-4 text-right font-display text-[1.15rem] text-ink-800">{money(x.priceCents)}</td>
-            {anyWash && (
-              <td className="py-3.5 text-right text-ink-600">{x.washCents > 0 ? `+\u00a0${money(x.washCents)}` : "—"}</td>
-            )}
+            <td className="py-3.5 text-right font-display text-[1.15rem] text-ink-800">{money(x.priceCents)}</td>
           </tr>
         ))}
       </tbody>
@@ -139,7 +135,8 @@ export default async function PickupPage({ params }: { params: Promise<{ locale:
             <div className="border-t border-gold-300/50 pt-5">
               <h3 className="text-[10px] uppercase tracking-[0.22em] text-gold-600">{p.prices.options}</h3>
               <ul className="mt-3 space-y-2.5 text-[0.95rem] leading-[1.75] text-ink-700">
-                {anyWash && <li>{p.prices.washOption}</li>}
+                {/* Le nettoyage (29 décembre 2026) : un seul prix, celui de sa grille. */}
+                <li><CleaningLink locale={locale} /></li>
                 {c.hangerMax > 0 && (
                   <li>{p.prices.hanger.replace("{price}", money(c.hangerCents)).replace("{max}", String(c.hangerMax))}</li>
                 )}

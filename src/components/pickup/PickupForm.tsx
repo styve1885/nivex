@@ -13,6 +13,7 @@ import {
   type Dropoff, type PickupProduct, type PickupSlot,
 } from "@/lib/pickup-shared";
 import { formatMoney } from "@/lib/time";
+import { cleaningFromPickup, quoteCleaning } from "@/lib/cleaning-shared";
 
 /**
  * Le formulaire de collecte (`/collecte/reserver`, 6 décembre 2026).
@@ -92,13 +93,23 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
   const zone = code.length >= 3 ? pickupZone(code, c) : null;
   const outOfZone = code.length >= 3 && !zone;
 
+  /* Avec nettoyage (29 décembre 2026), les pièces de la grille du nettoyage
+     suivent ses prix, avant taxes ; les autres restent au prix du repassage.
+     Le serveur refait le même partage (`createPickup`). */
+  const split = useMemo(() => (wash === true ? cleaningFromPickup(counts) : null), [counts, wash]);
+  const cq = useMemo(() => (split ? quoteCleaning(split.cleaning, L) : null), [split, L]);
   const quote = useMemo(
-    () => quotePickup(counts, c.products.map((p) => ({ ...p, active: true })), { wash: wash === true, hanger, zone }, c, L),
-    [counts, wash, hanger, zone, c, L],
+    () => quotePickup(split ? split.unmatched : counts, c.products.map((p) => ({ ...p, active: true })),
+      { wash: false, hanger, zone, extraCents: cq?.subtotalCents ?? 0 }, c, L),
+    [split, counts, hanger, zone, c, L, cq],
   );
+  const pieces = quote.pieces + (cq?.pieces ?? 0);
+  const preTax = quote.totalCents + (cq?.subtotalCents ?? 0);
+  const taxes = (cq?.gstCents ?? 0) + (cq?.qstCents ?? 0);
+  const [noteBefore, noteAfter] = t.cleaningNote.split("{link}");
 
   const errors = {
-    pieces: quote.pieces === 0 ? t.errors.pieces : null,
+    pieces: pieces === 0 ? t.errors.pieces : null,
     wash: wash === null ? t.chooseFirst : null,
     postal: code.length < 6 || !zone ? t.errors.postal : null,
     address: v.address.trim().length < 5 ? t.errors.address : null,
@@ -211,7 +222,7 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
                     <span className="min-w-0">
                       <span className="block text-[0.95rem] text-ink-800">{label}</span>
                       <span className="block text-[0.8rem] text-ink-500">
-                        {money(p.priceCents)}{wash && p.washCents > 0 ? ` + ${money(p.washCents)}` : ""}
+                        {money(p.priceCents)}
                       </span>
                     </span>
                     <span className="flex flex-none items-center gap-2">
@@ -251,6 +262,14 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
             ))}
           </div>
           {show("wash") && <p className="mt-3 text-[0.82rem] text-[#8E332C]">{show("wash")}</p>}
+          {wash === true && (
+            <p className="mt-3 text-[0.85rem] leading-relaxed text-ink-600">
+              {noteBefore}
+              <Link href={`/${L}/${L === "en" ? "cleaning" : "nettoyage"}`} target="_blank"
+                className="text-gold-700 underline decoration-gold-400 underline-offset-2">{t.cleaningGrid}</Link>
+              {noteAfter}
+            </p>
+          )}
 
           {c.hangerMax > 0 && (
             <div className="mt-6">
@@ -417,7 +436,7 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
       {/* — L'estimation, puis l'envoi — */}
       <aside className="paper p-6 sm:p-8 lg:sticky lg:top-28">
         <h2 className="font-display text-2xl font-light text-ink-800">{t.estimate}</h2>
-        {quote.pieces === 0 ? (
+        {pieces === 0 ? (
           <p className="mt-4 text-[0.88rem] leading-relaxed text-ink-600">{t.estimateEmpty}</p>
         ) : (
           <dl className="mt-5 space-y-2 text-[0.9rem]">
@@ -427,19 +446,37 @@ export function PickupForm({ t, c }: { t: PickupFormText; c: PickupFormConfig })
                 <dd className="text-ink-800">{money(l.amountCents)}</dd>
               </div>
             ))}
+            {cq?.lines.map((l) => (
+              <div key={`cl-${l.key}`} className="flex justify-between gap-3">
+                <dt className="text-ink-700">{t.cleaningLine} · {l.label}{l.qty > 1 ? ` × ${l.qty}` : ""}</dt>
+                <dd className="whitespace-nowrap text-ink-800">{money(l.amountCents)} <span className="text-[0.75rem] text-ink-500">{t.plusTax}</span></dd>
+              </div>
+            ))}
             <div className="flex justify-between gap-3 border-t border-gold-300/50 pt-2">
               <dt className="text-ink-700">{t.fee}</dt>
               <dd className="text-ink-800">
-                {quote.subtotalCents >= c.freeFromCents ? t.feeFree : zone ? money(quote.feeCents) : t.feeUnknown}
+                {quote.subtotalCents + (cq?.subtotalCents ?? 0) >= c.freeFromCents ? t.feeFree : zone ? money(quote.feeCents) : t.feeUnknown}
               </dd>
             </div>
+            {cq && taxes > 0 && (
+              <>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-700">{t.gst}</dt>
+                  <dd className="text-ink-800">{money(cq.gstCents)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-700">{t.qst}</dt>
+                  <dd className="text-ink-800">{money(cq.qstCents)}</dd>
+                </div>
+              </>
+            )}
             <div className="flex justify-between gap-3 border-t border-gold-400/60 pt-3">
               <dt className="text-ink-800">{t.total}</dt>
-              <dd className="font-display text-[1.4rem] leading-none text-ink-800">{money(quote.totalCents)}</dd>
+              <dd className="font-display text-[1.4rem] leading-none text-ink-800">{money(preTax + taxes)}</dd>
             </div>
           </dl>
         )}
-        {quote.subtotalCents < c.freeFromCents && (
+        {quote.subtotalCents + (cq?.subtotalCents ?? 0) < c.freeFromCents && (
           <p className="mt-4 text-[0.82rem] text-gold-700">{t.freeFrom.replace("{amount}", money(c.freeFromCents))}</p>
         )}
         <p className="mt-4 text-[0.82rem] leading-relaxed text-ink-600">{t.finalNote}</p>

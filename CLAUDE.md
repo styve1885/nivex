@@ -176,7 +176,9 @@ ramènerait au prochain chargement ; elles se désactivent.
   novembre 2026), la séance d'essai de deux heures et les pièces à
   l'unité. Une heure de plus se décide sur place, au taux horaire. Les
   anciennes séances de trois et quatre heures, les forfaits et les ajouts
-  ne paraissent plus nulle part.
+  ne paraissent plus nulle part. S'y ajoute, en second rang, le nettoyage
+  à la pièce (29 décembre 2026, plus bas, « Le nettoyage ») : ni le menu ni
+  l'accueil n'y mènent.
 
 ## Comment le site est fait
 
@@ -270,6 +272,9 @@ chacune : c'est ce 404 attendu, pas une panne.
 | `lib/pickups.ts` | La collecte en base : réglages, commandes, créneaux libres, gestes de l'artisan, photos, messages, facture, rappel de la veille |
 | `lib/pickup-plans.ts` | Les abonnements collecte : souscription, passages posés quatre semaines d'avance, livraison au passage suivant, annulation, fin, paiement du mois, rappel |
 | `lib/i18n/pickup.ts` | Les textes de `/collecte` et de son formulaire, hors des dictionnaires |
+| `lib/cleaning-shared.ts` | Le nettoyage, sans dépendance : la grille, l'express, TPS et TVQ (`quoteCleaning`), le prix figé (`freezeCleaning`), le passage d'une collecte à la grille (`cleaningFromPickup`, `pressingCounts`) |
+| `lib/cleaning.ts` | Le nettoyage des visites ajoutées à la main : liste et enregistrement |
+| `lib/i18n/cleaning.ts` | Les textes de `/nettoyage` (`/en/cleaning`), hors des dictionnaires |
 | `lib/safety-shared.ts` | Le suivi de sécurité, sans dépendance : statut d'une visite, heures des alertes, règle du code, nom d'un appareil |
 | `lib/safety.ts` | Le suivi en base : toutes les visites lues de leurs tables, gestes, visites ajoutées, code, appareils, journal, courriels, la vérification (`tick`) |
 | `lib/suivi-session.ts` | La session de la page `/suivi` (10 minutes, prolongée à l'activité) |
@@ -762,7 +767,7 @@ l'onglet Messages, sur demande de son auteur.
 ## La collecte et livraison
 
 Décidée le 6 décembre 2026 (demande de l'artisan) : NIVEX ramasse les
-vêtements, les repasse (lavage en option) et les rapporte, pliés sur carton
+vêtements, les repasse (nettoyage en option, depuis le 29 décembre 2026 ; avant, un lavage) et les rapporte, pliés sur carton
 ou sur cintre. Le service le plus mis en avant du site : le héros de
 l'accueil (« Nous ramassons, nous repassons, nous vous rapportons. »,
 « Réserver une collecte », puis « Nous repassons aussi chez vous »), la
@@ -788,11 +793,15 @@ dans `lib/i18n/retired.ts` (`heroHome`).
   autre grille que celle des séances), créneaux de collecte et de livraison
   par jour (vendredi et dimanche toute la journée, en trois plages ; les
   autres jours 17 h 30 – 21 h 30), délais. Rien de ces nombres ne s'écrit
-  dans un texte : `delayFill` remplit « 24 heures » et « 3 jours ».
+  dans un texte : `delayFill` remplit « 24 heures » et « 3 à 4 jours
+  ouvrables » (`cleaningDelayText`). Le supplément de lavage des produits
+  ne sert plus aux nouvelles commandes (figé à 0) : le nettoyage suit la
+  grille.
   L'adresse de l'artisan ne s'écrit nulle part.
-- **La livraison** se déduit de la collecte (`deliveryFor`) : sans lavage,
-  le premier créneau au moins 24 heures après le début de la collecte ; avec
-  lavage, le premier créneau à partir du troisième jour. Le client choisit la
+- **La livraison** se déduit de la collecte (`deliveryFor`) : sans
+  nettoyage, le premier créneau au moins 24 heures après le début de la
+  collecte ; avec nettoyage, le premier créneau du quatrième jour ouvrable
+  (`addBusinessDays`, samedi et dimanche sautés, aucun jour férié). Le client choisit la
   collecte, la livraison s'affiche.
 - **Le formulaire** : pièces approximatives par catégorie, lavage, plié ou
   cintre, parfum, col amidonné, « Mes vêtements sont propres et secs. »
@@ -837,8 +846,10 @@ chaque semaine, 175 $), Collecte Maison (10 chemises et 1 parure chaque
 semaine, 260 $). Un mois compte **quatre semaines** (`PLAN_CYCLE_WEEKS`) ;
 un passage annulé ne compte pas et le mois se prolonge (`passageRanks`).
 Frais : compris en zone A, 10 $ par passage en zone B (`planFeeBCents`).
-Options : pantalon au lieu d'une chemise +2 $, lavage 2,50 $ la pièce (3 $
-la parure), cintre 1 $ la pièce. Le montant du mois (`quotePlan`) et les
+Options : pantalon au lieu d'une chemise +2 $, cintre 1 $ la pièce. Le
+lavage (2,50 $ la pièce) n'est plus offert aux nouveaux abonnés depuis le
+29 décembre 2026 (le serveur le force à faux) ; ceux d'avant le gardent,
+figé dans leur ligne, et leurs courriels disent encore « Avec lavage ». Le montant du mois (`quotePlan`) et les
 prix sont figés à la souscription (`plan` jsonb). Le mois se règle au
 premier passage ; « Paiement reçu » par mois (`paid_cycles`).
 - **Le tunnel** : `/fr/collecte/abonnement` (`?formule=collecte-40`), en
@@ -871,6 +882,49 @@ premier passage ; « Paiement reçu » par mois (`paid_cycles`).
 - **Conservation** : un abonnement terminé est anonymisé trois ans après son
   dernier passage (`purgeExpired`) ; la politique et les conditions le
   disent.
+
+## Le nettoyage
+
+Décidé le 29 décembre 2026 (demande de l'artisan) : un service secondaire,
+le nettoyage à la pièce, confié à un nettoyeur partenaire **qui n'est nommé
+nulle part** sur le site. Le repassage garde la première place : ni le menu
+ni l'accueil n'y mènent, seulement le pied de page (« Nettoyage »,
+« Cleaning »), Tarifs et la collecte (`CleaningLink`).
+
+- **La page** : `/fr/nettoyage` et `/en/cleaning` (deux chemins pour une
+  page : `enPath` dans `PUBLIC_PAGES`, `localePath`, `swapLocalePath` pour le
+  lien de langue, `pageMeta` reçoit `{fr, en}` ; `next.config.ts` renvoie en
+  308 `/en/nettoyage` et `/fr/cleaning`). En tête de la grille, « Prix avant
+  taxes (TPS et TVQ en sus) », et « + taxes » à côté de chaque prix ; puis
+  cinq conditions : délai (3 à 4 jours ouvrables, express en 24 à 48 h à
+  +20 %), les abonnés Premium Plus, VIP et Prestige (`CLEANING_PLAN_KEYS`,
+  noms lus par clé) dont les vêtements partent pendant une séance et
+  reviennent à la suivante sans frais, sinon la collecte à ses tarifs (lus
+  dans l'onglet Collectes, plus taxes), chemises prétraitées, reprise
+  gratuite sous 5 jours. Un `Service` schema.org, une section dans
+  `/llms.txt` (délai et taxes) et la grille dans `/llms-full.txt`.
+- **La grille** est une constante (`CLEANING_GROUPS`, huit familles,
+  lib/cleaning-shared.ts), pas un réglage : la changer, c'est changer le
+  code et avancer la date de la page. Chaque ligne d'une commande garde son
+  prix (`freezeCleaning`).
+- **Les taxes** : TPS 5 % et TVQ 9,975 %, chacune arrondie au cent, **sur le
+  nettoyage seulement**. Le repassage et les frais restent sans taxe ; le
+  sous-total du nettoyage compte pour la gratuité de la collecte
+  (`extraCents` de `quotePickup`). Les factures, elles, suivent leurs
+  propres réglages de taxes (onglet Factures).
+- **La collecte « Avec nettoyage »** remplace l'ancien lavage : les pièces
+  qui ont leur équivalent dans la grille y passent (`PICKUP_TO_CLEANING` ; une
+  parure, deux draps et deux taies), les autres restent au repassage. Plus
+  de colonne « Lavage » sur `/collecte` : un seul prix, celui de la grille.
+- **L'admin** : sur chaque commande, une section « Nettoyage »
+  (`CleaningEditor`) : quantités par famille, express, et « Coût
+  nettoyeur », jamais montré au client (ni courriel, ni facture, ni texto,
+  ni page) ; le montant donne sous-total, TPS, TVQ, total, puis coût et
+  marge. Collectes → « Nettoyage des visites » (`ManualCleaning`) fait de
+  même pour les visites ajoutées à la main (`nivex_safety_visits.cleaning`),
+  que le suivi de sécurité ne lit jamais. Colonnes `cleaning` (jsonb) sur
+  `nivex_pickups` et `nivex_safety_visits`. Les revenus comptent ce
+  nettoyage (service « Nettoyage », clé `cl:<id>`), taxes à part.
 
 ## Le suivi de sécurité
 
@@ -1818,7 +1872,7 @@ est voulu (le détour OAuth quitte l'application) : il porte un
 dernière ligne est vide, et on croit le lint propre alors qu'il ne l'est
 pas.
 
-Douze fichiers de tests, en `tsx` sans cadre : `revenue` (cycles d'abonné, mois de collecte, corrections, totaux, provenance, CSV, rien hors de l'admin), `availability` (créneaux,
+Treize fichiers de tests, en `tsx` sans cadre : `cleaning` (la grille, l'express, TPS et TVQ, le prix figé, le passage d'une collecte, les jours ouvrables, une commande taxée, la facture et le courriel sans coût du nettoyeur, les textes, les liens, rien dans le suivi), `revenue` (cycles d'abonné, mois de collecte, corrections, totaux, provenance, CSV, rien hors de l'admin), `availability` (créneaux,
 chevauchements, temps hors séance, le changement d'horaire daté du samedi), `booking` (courriels et rappel de la veille, son essai, durées,
 trois temps, séance d'essai, pièces à l'unité, foire aux questions, la
 planche à repasser),
@@ -1947,6 +2001,14 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   une collecte, un partenaire, un paiement ajouté puis modifié, annulé et
   rétabli, le journal, l'export (`tools/local/scenario-revenus.mjs`, relais
   lancé ; tout s'efface, `KEEP=1` garde tout pour regarder l'onglet).
+
+- **Le nettoyage, par le vrai code** : une collecte « Avec nettoyage »
+  (chemises et parure à la grille, livrée 4 jours ouvrables après, TPS et
+  TVQ dans la confirmation), un veston et l'express ajoutés avec le coût du
+  nettoyeur, la facture de la livraison, puis le nettoyage d'une visite
+  ajoutée dans les revenus et absent du suivi
+  (`tools/local/scenario-nettoyage.mjs`, relais lancé ; tout s'efface,
+  `KEEP=1` garde tout pour regarder l'onglet Collectes).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

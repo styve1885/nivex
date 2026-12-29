@@ -31,12 +31,16 @@
  * {days}) se remplissent depuis les réglages de l'onglet Collectes.
  * L'abonnement collecte (`collecteAbonnement`, 7 décembre 2026) suit la
  * même forme.
+ *
+ * Le nettoyage (`nettoyage`, 29 décembre 2026) suit la règle des autres pages :
+ * « NIVEX Repassage — … », 150 à 160 caractères, repassage à domicile,
+ * Montréal et Rive-Sud.
  */
 
 export type SeoPage =
   | "home" | "tarifs" | "montreal" | "presentation" | "reserver" | "abonnement" | "conditions" | "confidentialite"
   | "reservation" | "subscription" | "notFound" | "optOut" | "pro" | "collecte" | "collecteReserver"
-  | "collecteAbonnement";
+  | "collecteAbonnement" | "nettoyage";
 
 type SeoText = {
   title: string;
@@ -106,15 +110,19 @@ export const seoFr: Record<SeoPage, SeoText> = {
   },
   collecte: {
     title: "Collecte et livraison de repassage à Montréal et sur la Rive-Sud | NIVEX",
-    description: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec lavage. Collecte et livraison, Montréal et Rive-Sud.",
+    description: "Repassage professionnel et pliage sur carton. Prêts à ranger en {hours}, ou en {days} avec nettoyage. Collecte et livraison, Montréal et Rive-Sud.",
   },
   collecteReserver: {
     title: "Réserver une collecte de repassage | NIVEX",
-    description: "Réservez la collecte de vos vêtements\u00a0: repassage professionnel, pliage sur carton, livrés en {hours}, ou en {days} avec lavage. Montréal et Rive-Sud.",
+    description: "Réservez la collecte de vos vêtements\u00a0: repassage professionnel, livrés en {hours}, ou en {days} avec nettoyage. Montréal et Rive-Sud.",
   },
   collecteAbonnement: {
     title: "Abonnement collecte de repassage | NIVEX",
     description: "Abonnez-vous à la collecte\u00a0: vos chemises ramassées, repassées et rapportées chaque semaine, le même jour, à la même heure. Montréal et Rive-Sud.",
+  },
+  nettoyage: {
+    title: "NIVEX Repassage — Nettoyage à la pièce",
+    description: "Nettoyage de vos vêtements et de votre linge de maison, à la pièce, avec notre repassage à domicile et notre collecte. Grille publiée, Montréal et Rive-Sud.",
   },
 };
 
@@ -174,15 +182,19 @@ export const seoEn: Record<SeoPage, SeoText> = {
   },
   collecte: {
     title: "Ironing pickup and delivery in Montreal and the South Shore | NIVEX",
-    description: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with washing. Pickup and delivery in Montreal and the South Shore.",
+    description: "Professional pressing, folded on card. Ready to put away in {hours}, or {days} with cleaning. Pickup and delivery in Montreal and the South Shore.",
   },
   collecteReserver: {
     title: "Book an ironing pickup | NIVEX",
-    description: "Book a pickup for your clothes: professional pressing, folded on card and wrapped, delivered in {hours}, or {days} with washing. Montreal and the South Shore.",
+    description: "Book a pickup for your clothes: professional pressing, delivered in {hours}, or {days} with cleaning. Montreal and the South Shore.",
   },
   collecteAbonnement: {
     title: "Ironing pickup subscription | NIVEX",
     description: "Subscribe to pickup: your shirts picked up, pressed and brought back every week, on the same day, at the same time. Montreal and the South Shore.",
+  },
+  nettoyage: {
+    title: "NIVEX In-Home Ironing — Cleaning by the piece",
+    description: "Cleaning for your clothes and household linen, by the piece, alongside our in-home ironing and pickup service. Published prices, Montreal and the South Shore.",
   },
 };
 

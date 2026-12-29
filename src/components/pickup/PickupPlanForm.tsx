@@ -44,7 +44,6 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
   const [planKey, setPlanKey] = useState<string | null>(c.initialPlan && c.plans.some((p) => p.key === c.initialPlan) ? c.initialPlan : null);
   const plan = c.plans.find((p) => p.key === planKey) ?? null;
   const [pants, setPants] = useState(0);
-  const [wash, setWash] = useState(false);
   const [hanger, setHanger] = useState(false);
   const [perfume, setPerfume] = useState(true);
   const [starch, setStarch] = useState(false);
@@ -98,8 +97,8 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
   const outOfZone = code.length >= 3 && !zone;
 
   const quote = useMemo(
-    () => (plan ? quotePlan({ ...plan, active: true }, { pants, wash, hanger }, zone, c.prices, L) : null),
-    [plan, pants, wash, hanger, zone, c.prices, L],
+    () => (plan ? quotePlan({ ...plan, active: true }, { pants, wash: false, hanger }, zone, c.prices, L) : null),
+    [plan, pants, hanger, zone, c.prices, L],
   );
 
   const rhythm = (s: PickupSlot) => {
@@ -119,7 +118,7 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
     name: v.name.trim().length < 2 ? t.errors.name : null,
     phone: !isPhoneValid(v.phone) ? t.errors.phone : null,
     email: !EMAIL_RE.test(v.email.trim()) ? t.errors.email : null,
-    cleanDry: !wash && !cleanDry ? t.errors.cleanDry : null,
+    cleanDry: !cleanDry ? t.errors.cleanDry : null,
     accept: !accept ? t.errors.accept : null,
   };
   const firstError = Object.values(errors).find(Boolean) ?? null;
@@ -138,7 +137,7 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
         body: JSON.stringify({
           locale: L, plan: plan.key, name: v.name.trim(), email: v.email.trim().toLowerCase(), phone: v.phone.trim(),
           address: v.address.trim(), postalCode: code, dropoff, dropoffNote: dropoffNote.trim(),
-          pants, wash, hanger, perfume, starch, cleanDry: wash ? true : cleanDry, accept: true,
+          pants, wash: false, hanger, perfume, starch, cleanDry, accept: true,
           partnerCode: partnerCode.trim(), comment: comment.trim(),
           slot: { date: slot.date, start: slot.start, end: slot.end }, hp,
           /* La provenance quitte le navigateur ici, avec la commande. */
@@ -246,21 +245,8 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
               </span>
             </div>
           )}
-          <div className="mt-6 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t.wash}>
-            {[false, true].map((w) => (
-              <label key={String(w)} className={`${radio} ${wash === w ? on : off}`}>
-                <input type="radio" name="wash" checked={wash === w} onChange={() => setWash(w)} className="mt-1 accent-[#866836]" />
-                <span>
-                  <span className="block">{w ? t.wash : t.noWash}</span>
-                  {w && (
-                    <span className="mt-0.5 block text-[0.8rem] text-ink-500">
-                      {tp.washPlanHelp.replace("{wash}", money(c.prices.planWashCents)).replace("{sheetWash}", money(c.prices.planSheetWashCents))}
-                    </span>
-                  )}
-                </span>
-              </label>
-            ))}
-          </div>
+          {/* Le lavage n'est plus une option de l'abonnement (29 décembre 2026) :
+              le nettoyage suit sa grille, à part. */}
           {c.prices.hangerMax > 0 && (
             <div className="mt-6">
               <p className="label">{t.finish}</p>
@@ -296,13 +282,11 @@ export function PickupPlanForm({ t, tp, c }: { t: PickupFormText; tp: PlanFormTe
             <input type="checkbox" checked={starch} onChange={(e) => setStarch(e.target.checked)} className="mt-1 accent-[#866836]" />
             {t.starch}
           </label>
-          {!wash && (
-            <label className="mt-4 flex cursor-pointer items-start gap-3 text-[0.93rem] text-ink-800">
-              <input type="checkbox" checked={cleanDry} onChange={(e) => setCleanDry(e.target.checked)}
-                aria-invalid={show("cleanDry") ? "true" : undefined} className="mt-1 accent-[#866836]" />
-              {t.cleanDry}
-            </label>
-          )}
+          <label className="mt-4 flex cursor-pointer items-start gap-3 text-[0.93rem] text-ink-800">
+            <input type="checkbox" checked={cleanDry} onChange={(e) => setCleanDry(e.target.checked)}
+              aria-invalid={show("cleanDry") ? "true" : undefined} className="mt-1 accent-[#866836]" />
+            {t.cleanDry}
+          </label>
           {show("cleanDry") && <p className="mt-2 text-[0.82rem] text-[#8E332C]">{show("cleanDry")}</p>}
         </fieldset>
 

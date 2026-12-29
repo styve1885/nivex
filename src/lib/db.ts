@@ -1388,6 +1388,13 @@ async function bootstrap() {
       WHEN duplicate_table  THEN NULL;
     END $$`;
 
+  /* Le nettoyage (29 décembre 2026, lib/cleaning-shared.ts) : les articles,
+     l'express et le coût du nettoyeur d'une commande de collecte ou d'une
+     visite ajoutée à la main. Nul : pas de nettoyage. La page de suivi ne
+     lit jamais cette colonne. */
+  await q`ALTER TABLE nivex_pickups ADD COLUMN IF NOT EXISTS cleaning jsonb`;
+  await q`ALTER TABLE nivex_safety_visits ADD COLUMN IF NOT EXISTS cleaning jsonb`;
+
   /* Le 1er novembre 2026 (`formules-2026-11`), les formules changent de nom
      sans changer de clé (lib/pricing.ts) : un abonné garde sa formule, son
      prix et son rythme, figés dans sa ligne, et prend le nom nouveau. Son

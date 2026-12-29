@@ -13,6 +13,8 @@ export type PickupFormText = {
   stepPieces: string; piecesHelp: string;
   stepOptions: string;
   wash: string; washHelp: string; noWash: string;
+  /** {link} : le lien vers la grille du nettoyage, `cleaningGrid`. */
+  cleaningNote: string; cleaningGrid: string; cleaningLine: string; express: string; gst: string; qst: string; plusTax: string; unmatched: string;
   finish: string; folded: string; hanger: string; hangerHelp: string;
   perfume: string; noPerfume: string; perfumeLabel: string;
   starch: string;
@@ -38,7 +40,7 @@ export type PickupFormText = {
 export type PlanFormText = {
   stepPlan: string;
   pants: string; pantsHelp: string;
-  washPlanHelp: string; hangerPlanHelp: string;
+  hangerPlanHelp: string;
   stepDay: string; dayHelp: string; nextPassages: string;
   estimate: string; estimateEmpty: string; total: string; payNote: string; firstNote: string;
   accept: string; terms: string;
@@ -56,8 +58,8 @@ export type PickupText = {
   home: string;
   steps: { title: string; items: { title: string; body: string }[] };
   prices: {
-    title: string; lede: string; piece: string; price: string; withWash: string;
-    options: string; hanger: string; washOption: string; perfume: string; starch: string; included: string;
+    title: string; lede: string; piece: string; price: string;
+    options: string; hanger: string; perfume: string; starch: string; included: string;
     fees: string; zoneA: string; zoneB: string; freeFrom: string; noTax: string;
   };
   zone: { title: string; served: string; check: string; montreal: string; southShore: string };
@@ -76,7 +78,7 @@ export type PickupText = {
     /** {feeA}, {feeB} : les frais par passage ; « comprises » quand ils sont nuls. */
     fees: string; feesIncluded: string; feeZone: string;
     first: string;
-    /** {pants}, {wash}, {sheetWash}, {hanger}. */
+    /** {pants}, {hanger}. */
     options: string;
     month: string; pay: string;
     /** Sur la page des abonnements à domicile. */
@@ -89,29 +91,28 @@ export type PickupText = {
 const fr: PickupText = {
   eyebrow: "Collecte et livraison · Montréal · Rive-Sud",
   title: "Nous ramassons, nous repassons, nous vous rapportons.",
-  lede: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec lavage.",
+  lede: "Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en {hours}, ou en {days} avec nettoyage.",
   cta: "Réserver une collecte",
   home: "Vous préférez que nous repassions chez vous\u202f?",
   steps: {
     title: "Trois étapes",
     items: [
       { title: "Nous ramassons", body: "Laissez votre sac à la porte ou chez le concierge." },
-      { title: "Nous repassons et plions", body: "Repassage professionnel, pliage sur carton, emballage, parfum au choix\u00a0; lavage sur demande." },
-      { title: "Nous vous rapportons", body: "Prêts à ranger en {hours}, ou en {days} avec lavage." },
+      { title: "Nous repassons et plions", body: "Repassage professionnel, pliage sur carton, emballage, parfum au choix\u00a0; nettoyage sur demande." },
+      { title: "Nous vous rapportons", body: "Prêts à ranger en {hours}, ou en {days} avec nettoyage." },
     ],
   },
   prices: {
     title: "Les prix",
     lede: "À la pièce, sans taxe. Le montant final est calculé sur les pièces réellement reçues.",
-    piece: "Pièce", price: "Prix", withWash: "Lavage",
+    piece: "Pièce", price: "Prix",
     options: "Options",
     hanger: "Sur cintre, sous housse\u00a0: {price} par pièce, {max} pièces au plus par commande.",
-    washOption: "Lavage\u00a0: le supplément de chaque pièce, dans la grille ci-dessus.",
     perfume: "Parfum au choix", starch: "Col légèrement amidonné", included: "compris",
     fees: "Collecte et livraison",
     zoneA: "Zone A\u00a0: {fee}", zoneB: "Zone B\u00a0: {fee}",
     freeFrom: "Gratuites dès {amount} de commande.",
-    noTax: "Aucune taxe ne s'ajoute.",
+    noTax: "Aucune taxe ne s'ajoute au repassage. Le nettoyage s'affiche avant taxes (TPS et TVQ en sus).",
   },
   zone: {
     title: "Où nous passons",
@@ -126,17 +127,15 @@ const fr: PickupText = {
     items: [
       "Les vêtements humides",
       "Le cuir, le suède et la fourrure",
-      "Les complets",
-      "Les robes de soirée et de mariée",
-      "Les pièces marquées «\u00a0nettoyage à sec seulement\u00a0»",
-      "Sans l'option lavage, les vêtements sales",
+      "Les robes de mariée",
+      "Sans l'option nettoyage\u00a0: les complets, les robes de soirée, les pièces marquées «\u00a0nettoyage à sec seulement\u00a0» et les vêtements sales",
     ],
   },
   conditions: {
     title: "Conditions",
     items: [
-      "Vos vêtements nous sont remis propres et secs, dans un sac fermé, les poches vidées. Sans l'option lavage, un vêtement sale est refusé.",
-      "Avec l'option lavage, nous suivons l'étiquette d'entretien. Une pièce sans étiquette est lavée à froid, à vos risques.",
+      "Vos vêtements nous sont remis propres et secs, dans un sac fermé, les poches vidées. Sans l'option nettoyage, un vêtement sale est refusé.",
+      "Avec l'option nettoyage, chaque pièce suit la grille du nettoyage, prix avant taxes (TPS et TVQ en sus). Nous suivons l'étiquette d'entretien\u00a0; sur une tache ancienne, le résultat peut varier, et nous vous prévenons avant tout traitement spécial.",
       "Les défauts déjà présents (taches, accrocs, boutons manquants) sont notés et photographiés à la collecte. NIVEX n'en est pas responsable, ni des objets laissés dans les poches.",
       "En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.",
       "Vos vêtements sont pliés sur carton\u00a0: une petite marque au pli est normale et disparaît une fois la pièce suspendue.",
@@ -153,7 +152,10 @@ const fr: PickupText = {
     stepPieces: "Vos pièces",
     piecesHelp: "Un nombre approximatif suffit\u00a0: le montant final est calculé sur les pièces réellement reçues.",
     stepOptions: "Vos options",
-    wash: "Avec lavage", washHelp: "Livrés en {days}.", noWash: "Sans lavage",
+    wash: "Avec nettoyage", washHelp: "Livrés en {days}.", noWash: "Repassage seulement",
+    cleaningNote: "Le nettoyage suit {link}, prix avant taxes (TPS et TVQ en sus).", cleaningGrid: "la grille du nettoyage",
+    cleaningLine: "Nettoyage", express: "Express", gst: "TPS (5\u00a0%)", qst: "TVQ (9,975\u00a0%)", plusTax: "+ taxes",
+    unmatched: "Repassage seulement",
     finish: "Finition", folded: "Plié sur carton", hanger: "Sur cintre, sous housse", hangerHelp: "{max} pièces au plus par commande, {price} par pièce.",
     perfume: "Avec parfum", noPerfume: "Sans parfum", perfumeLabel: "Parfum",
     starch: "Col légèrement amidonné",
@@ -173,7 +175,7 @@ const fr: PickupText = {
     slotHelp: "La date et le créneau de livraison s'affichent sous chaque collecte.",
     slotLoading: "Recherche des créneaux…", slotNone: "Aucun créneau libre pour l'instant. Écrivez-nous ou appelez-nous.",
     slotError: "Les créneaux n'ont pas pu se charger. Réessayez dans un instant.",
-    pickupOn: "Collecte", deliveryOn: "Livraison prévue", chooseFirst: "Choisissez d'abord avec ou sans lavage.", moreDates: "Plus de dates",
+    pickupOn: "Collecte", deliveryOn: "Livraison prévue", chooseFirst: "Choisissez d'abord avec ou sans nettoyage.", moreDates: "Plus de dates",
     stepContact: "Vos coordonnées",
     name: "Nom complet", phone: "Téléphone", email: "Courriel",
     partnerCode: "Code partenaire (facultatif)", partnerCodeUnknown: "Ce code n'est pas reconnu.", partnerCodeOk: "Code reconnu.",
@@ -191,7 +193,7 @@ const fr: PickupText = {
       name: "Entrez votre nom.",
       phone: "Entrez un numéro de téléphone valide.",
       email: "Entrez un courriel valide.",
-      cleanDry: "Sans lavage, cochez que vos vêtements sont propres et secs.",
+      cleanDry: "Sans nettoyage, cochez que vos vêtements sont propres et secs.",
       accept: "Acceptez les conditions de la collecte.",
       taken: "Ce créneau vient d'être pris. Choisissez-en un autre.",
       rate: "Trop de demandes en peu de temps. Appelez-nous, s'il vous plaît.",
@@ -212,7 +214,7 @@ const fr: PickupText = {
     fees: "Collecte et livraison {feeA} en zone\u00a0A\u00a0; {feeB} par passage en zone\u00a0B.",
     feesIncluded: "comprises", feeZone: "{fee} par passage",
     first: "Le premier passage ne fait que ramasser. À chaque passage suivant, nous rapportons les vêtements de la fois précédente et prenons les nouveaux.",
-    options: "Options\u00a0: un pantalon au lieu d'une chemise, {pants} de plus\u00a0; lavage, {wash} par pièce ({sheetWash} par parure)\u00a0; sur cintre, sous housse, {hanger} par pièce.",
+    options: "Options\u00a0: un pantalon au lieu d'une chemise, {pants} de plus\u00a0; sur cintre, sous housse, {hanger} par pièce.",
     month: "Un mois compte quatre semaines. Un passage annulé ne compte pas\u00a0: le mois se prolonge d'autant.",
     pay: "Le mois se règle au premier passage, par Interac ou en argent comptant. Aucune taxe ne s'ajoute.",
     fromHome: "Vous préférez que nous ramassions vos chemises\u202f? Nos abonnements collecte passent chaque semaine, le même jour, à la même heure.",
@@ -220,7 +222,7 @@ const fr: PickupText = {
     form: {
       stepPlan: "Votre formule",
       pants: "Pantalons au lieu de chemises, par passage", pantsHelp: "{price} de plus par pantalon.",
-      washPlanHelp: "{wash} par pièce, {sheetWash} par parure.", hangerPlanHelp: "{price} par pièce, {max} pièces au plus par passage.",
+      hangerPlanHelp: "{price} par pièce, {max} pièces au plus par passage.",
       stepDay: "Le jour et le créneau de vos passages",
       dayHelp: "Choisissez votre premier passage\u00a0: les suivants tombent le même jour, au même créneau.",
       nextPassages: "Passages suivants",
@@ -243,29 +245,28 @@ const fr: PickupText = {
 const en: PickupText = {
   eyebrow: "Pickup and delivery · Montreal · South Shore",
   title: "We pick up, we press, we bring it back.",
-  lede: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with washing.",
+  lede: "Professional pressing, folded on card and wrapped. Ready to put away in {hours}, or {days} with cleaning.",
   cta: "Book a pickup",
   home: "Would you rather we iron at your home?",
   steps: {
     title: "Three steps",
     items: [
       { title: "We pick up", body: "Leave your bag at the door or with the concierge." },
-      { title: "We press and fold", body: "Professional pressing, folded on card, wrapped, fragrance of your choice; washing on request." },
-      { title: "We bring it back", body: "Ready to put away in {hours}, or {days} with washing." },
+      { title: "We press and fold", body: "Professional pressing, folded on card, wrapped, fragrance of your choice; cleaning on request." },
+      { title: "We bring it back", body: "Ready to put away in {hours}, or {days} with cleaning." },
     ],
   },
   prices: {
     title: "Prices",
     lede: "Per piece, no tax. The final amount is based on the pieces actually received.",
-    piece: "Piece", price: "Price", withWash: "Washing",
+    piece: "Piece", price: "Price",
     options: "Options",
     hanger: "On hanger, under cover: {price} per piece, up to {max} pieces per order.",
-    washOption: "Washing: the extra charge for each piece, in the table above.",
     perfume: "Fragrance of your choice", starch: "Light collar starch", included: "included",
     fees: "Pickup and delivery",
     zoneA: "Zone A: {fee}", zoneB: "Zone B: {fee}",
     freeFrom: "Free from {amount} per order.",
-    noTax: "No tax is added.",
+    noTax: "No tax is added to pressing. Cleaning is shown before taxes (GST and QST extra).",
   },
   zone: {
     title: "Where we go",
@@ -280,17 +281,15 @@ const en: PickupText = {
     items: [
       "Damp clothes",
       "Leather, suede and fur",
-      "Suits",
-      "Evening and wedding dresses",
-      "Pieces marked \"dry clean only\"",
-      "Without the washing option, dirty clothes",
+      "Wedding dresses",
+      "Without the cleaning option: suits, evening dresses, pieces marked \"dry clean only\" and dirty clothes",
     ],
   },
   conditions: {
     title: "Terms",
     items: [
-      "Your clothes are handed to us clean and dry, in a closed bag, pockets emptied. Without the washing option, dirty clothes are refused.",
-      "With the washing option, we follow the care label. A piece without a label is washed cold, at your own risk.",
+      "Your clothes are handed to us clean and dry, in a closed bag, pockets emptied. Without the cleaning option, dirty clothes are refused.",
+      "With the cleaning option, each piece follows the cleaning price list, before taxes (GST and QST extra). We follow the care label; on an old stain, results may vary, and we let you know before any special treatment.",
       "Existing defects (stains, snags, missing buttons) are noted and photographed at pickup. NIVEX is not responsible for them, nor for items left in pockets.",
       "In case of loss or damage caused by our fault, we compensate you in full.",
       "Your clothes are folded on card: a light mark at the fold is normal and disappears once the piece is hung.",
@@ -307,7 +306,10 @@ const en: PickupText = {
     stepPieces: "Your pieces",
     piecesHelp: "An approximate count is enough: the final amount is based on the pieces actually received.",
     stepOptions: "Your options",
-    wash: "With washing", washHelp: "Delivered in {days}.", noWash: "Without washing",
+    wash: "With cleaning", washHelp: "Delivered in {days}.", noWash: "Pressing only",
+    cleaningNote: "Cleaning follows {link}, before taxes (GST and QST extra).", cleaningGrid: "the cleaning price list",
+    cleaningLine: "Cleaning", express: "Express", gst: "GST (5%)", qst: "QST (9.975%)", plusTax: "+ taxes",
+    unmatched: "Pressing only",
     finish: "Finish", folded: "Folded on card", hanger: "On hanger, under cover", hangerHelp: "Up to {max} pieces per order, {price} per piece.",
     perfume: "With fragrance", noPerfume: "No fragrance", perfumeLabel: "Fragrance",
     starch: "Light collar starch",
@@ -327,7 +329,7 @@ const en: PickupText = {
     slotHelp: "The delivery date and time appear under each pickup.",
     slotLoading: "Looking for times…", slotNone: "No time available for now. Write to us or call us.",
     slotError: "The times could not load. Please try again in a moment.",
-    pickupOn: "Pickup", deliveryOn: "Planned delivery", chooseFirst: "First choose with or without washing.", moreDates: "More dates",
+    pickupOn: "Pickup", deliveryOn: "Planned delivery", chooseFirst: "First choose with or without cleaning.", moreDates: "More dates",
     stepContact: "Your details",
     name: "Full name", phone: "Phone", email: "Email",
     partnerCode: "Partner code (optional)", partnerCodeUnknown: "This code is not recognized.", partnerCodeOk: "Code recognized.",
@@ -345,7 +347,7 @@ const en: PickupText = {
       name: "Enter your name.",
       phone: "Enter a valid phone number.",
       email: "Enter a valid email.",
-      cleanDry: "Without washing, confirm that your clothes are clean and dry.",
+      cleanDry: "Without cleaning, confirm that your clothes are clean and dry.",
       accept: "Accept the pickup terms.",
       taken: "This time was just taken. Please choose another one.",
       rate: "Too many requests in a short time. Please call us.",
@@ -366,7 +368,7 @@ const en: PickupText = {
     fees: "Pickup and delivery {feeA} in zone A; {feeB} per pickup in zone B.",
     feesIncluded: "included", feeZone: "{fee} per pickup",
     first: "The first pickup only picks up. At each following pickup, we bring back last time's clothes and take the new ones.",
-    options: "Options: trousers instead of a shirt, {pants} extra; washing, {wash} per piece ({sheetWash} per sheet set); on hanger, under cover, {hanger} per piece.",
+    options: "Options: trousers instead of a shirt, {pants} extra; on hanger, under cover, {hanger} per piece.",
     month: "A month counts four weeks. A cancelled pickup does not count: the month is extended accordingly.",
     pay: "Each month is paid at its first pickup, by Interac or in cash. No tax is added.",
     fromHome: "Would you rather we pick up your shirts? Our pickup subscriptions come by every week, on the same day, at the same time.",
@@ -374,7 +376,7 @@ const en: PickupText = {
     form: {
       stepPlan: "Your plan",
       pants: "Trousers instead of shirts, per pickup", pantsHelp: "{price} extra per pair of trousers.",
-      washPlanHelp: "{wash} per piece, {sheetWash} per sheet set.", hangerPlanHelp: "{price} per piece, up to {max} pieces per pickup.",
+      hangerPlanHelp: "{price} per piece, up to {max} pieces per pickup.",
       stepDay: "The day and time of your pickups",
       dayHelp: "Choose your first pickup: the following ones fall on the same day, at the same time.",
       nextPassages: "Following pickups",

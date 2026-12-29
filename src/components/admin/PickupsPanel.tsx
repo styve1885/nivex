@@ -12,6 +12,9 @@ import { InvoiceAction } from "./invoices";
 import { dollarsText, parseDollars } from "./inputs";
 import { notifyHint } from "./client-email";
 import type { AdminInvoices } from "./types";
+import { CleaningEditor, CleaningLines, TaxedTotals, cleaningDraftOf, cleaningOfDraft, cleaningPayload } from "./CleaningEditor";
+import { hasCleaning, PICKUP_TO_CLEANING, pressingCounts, quoteCleaning, type Cleaning } from "@/lib/cleaning-shared";
+import { ManualCleaning } from "./ManualCleaning";
 
 /**
  * L'onglet Collectes (6 décembre 2026) : les commandes de collecte et
@@ -28,7 +31,9 @@ import type { AdminInvoices } from "./types";
 type Pickup = {
   id: string; ref: string; status: PickupStatus; locale: "fr" | "en";
   clientName: string; clientEmail: string; clientPhone: string; address: string; postalCode: string; zone: PickupZone;
-  dropoff: Dropoff; dropoffNote: string | null; wash: boolean; hanger: boolean; perfume: boolean; starch: boolean;
+  dropoff: Dropoff; dropoffNote: string | null; wash: boolean;
+  /** Le nettoyage de la commande (29 décembre 2026) ; `costCents`, le coût du nettoyeur, ne sort jamais de l'admin. */
+  cleaning: Cleaning | null; hanger: boolean; perfume: boolean; starch: boolean;
   comment: string | null; partnerCode: string | null;
   prices: Pick<PickupConfig, "products" | "hangerCents" | "hangerMax" | "feeACents" | "feeBCents" | "freeFromCents">;
   estimate: PickupCounts; estimateCents: number;
@@ -92,11 +97,21 @@ const btnGold = `${btn} border-gold-500 text-gold-700 hover:bg-gold-300/10`;
 const btnInk = `${btn} border-ink-800 bg-ink-800 text-linen-50 hover:bg-ink-700`;
 const field = "mt-1 w-full border border-gold-300/70 bg-linen-50 px-3 py-2 text-[0.9rem] text-ink-800 focus:border-gold-500 focus:outline-none";
 
+/* Le même calcul que le serveur (`pickupQuote`, `pickupTotals`) : le
+   repassage sur les pièces qui comptent, le nettoyage à part, qui compte pour
+   le seuil de gratuité et porte seul la TPS et la TVQ. */
 function quoteOf(p: Pickup) {
-  return quotePickup(p.actual ?? p.estimate, p.prices.products, {
+  return quotePickup(pressingCounts(p), p.prices.products, {
     wash: p.wash, hanger: p.hanger, zone: p.zone,
     washCount: p.actual ? p.washCount : null, hangerCount: p.actual ? p.hangerCount : null,
+    extraCents: hasCleaning(p.cleaning) ? quoteCleaning(p.cleaning).subtotalCents : 0,
   }, p.prices, "fr");
+}
+function totalsOf(p: Pickup) {
+  const q = quoteOf(p);
+  const c = hasCleaning(p.cleaning) ? quoteCleaning(p.cleaning) : null;
+  const subtotalCents = q.totalCents + (c?.subtotalCents ?? 0);
+  return { q, c, subtotalCents, gstCents: c?.gstCents ?? 0, qstCents: c?.qstCents ?? 0, totalCents: subtotalCents + (c?.gstCents ?? 0) + (c?.qstCents ?? 0) };
 }
 
 function StatusChip({ status }: { status: PickupStatus }) {
@@ -120,7 +135,7 @@ async function fetchPickups(): Promise<Data | null> {
 export function PickupsPanel({ invoices }: { invoices: AdminInvoices }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState<"orders" | "round" | "settings">("orders");
+  const [view, setView] = useState<"orders" | "round" | "cleaning" | "settings">("orders");
 
   const load = useCallback(() => {
     fetchPickups().then((d) => {
@@ -141,7 +156,7 @@ export function PickupsPanel({ invoices }: { invoices: AdminInvoices }) {
   }
   if (!data) return <p className="text-[0.9rem] text-ink-500">Chargement des collectes…</p>;
 
-  const views = [["orders", "Commandes"], ["round", "Tournée du jour"], ["settings", "Réglages de la collecte"]] as const;
+  const views = [["orders", "Commandes"], ["round", "Tournée du jour"], ["cleaning", "Nettoyage des visites"], ["settings", "Réglages de la collecte"]] as const;
   return (
     <div>
       <div className="mb-8 flex flex-wrap gap-2">
@@ -154,6 +169,7 @@ export function PickupsPanel({ invoices }: { invoices: AdminInvoices }) {
       </div>
       {view === "orders" && <Orders data={data} invoices={invoices} reload={load} />}
       {view === "round" && <Round data={data} reload={load} />}
+      {view === "cleaning" && <ManualCleaning currency={data.currency} timezone={data.timezone} />}
       {view === "settings" && <SettingsEditor config={data.config} onSaved={load} />}
     </div>
   );
@@ -194,8 +210,10 @@ function Order({ p, data, invoice, reload }: {
 }) {
   const tz = data.timezone;
   const [open, setOpen] = useState(false);
-  const q = quoteOf(p);
-  const amount = p.totalCents ?? q.totalCents;
+  const tt = totalsOf(p);
+  const q = tt.q;
+  /* Le montant d'en-tête, taxes du nettoyage comprises. */
+  const amount = (p.totalCents ?? tt.subtotalCents) + tt.gstCents + tt.qstCents;
   return (
     <article className="border border-gold-300/60 bg-linen-50">
       <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open}
@@ -222,7 +240,7 @@ function Order({ p, data, invoice, reload }: {
         <span className="text-right">
           <span className="block font-display text-[1.2rem] text-ink-800">{money(amount, data.currency)}</span>
           <span className="block text-[0.72rem] text-ink-500">
-            {p.actual ? "pièces reçues" : "estimation"} · {q.pieces} pièce{q.pieces > 1 ? "s" : ""} · zone {p.zone}
+            {p.actual ? "pièces reçues" : "estimation"} · {q.pieces + (tt.c?.pieces ?? 0)} pièce{q.pieces + (tt.c?.pieces ?? 0) > 1 ? "s" : ""}{tt.c ? " dont nettoyage" : ""} · zone {p.zone}
           </span>
         </span>
       </button>
@@ -237,7 +255,10 @@ function OrderDetails({ p, data, invoice, reload }: {
   const tz = data.timezone;
   const products = p.prices.products.filter((x) => x.active || (p.estimate[x.key] ?? 0) > 0 || (p.actual?.[x.key] ?? 0) > 0);
   const [counts, setCounts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(products.map((x) => [x.key, String((p.actual ?? p.estimate)[x.key] ?? 0)])));
+    Object.fromEntries(products.map((x) => [x.key, String(pressingCounts(p)[x.key] ?? 0)])));
+  const [cleaningDraft, setCleaningDraft] = useState(() => cleaningDraftOf(p.cleaning));
+  /* L'ancien lavage à la pièce (avant le 29 décembre 2026) : seules les commandes d'avant l'ont encore. */
+  const legacyWash = p.prices.products.some((x) => x.washCents > 0);
   const [slip, setSlip] = useState(p.slipNo ?? "");
   const [washCount, setWashCount] = useState(p.washCount == null ? "" : String(p.washCount));
   const [hangerCount, setHangerCount] = useState(p.hangerCount == null ? "" : String(p.hangerCount));
@@ -254,8 +275,10 @@ function OrderDetails({ p, data, invoice, reload }: {
     ...p, ...opts,
     actual: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, Math.max(0, Math.round(Number(v) || 0))])),
     washCount: washCount === "" ? null : Number(washCount), hangerCount: hangerCount === "" ? null : Number(hangerCount),
+    cleaning: cleaningOfDraft(cleaningDraft, p.cleaning),
   };
-  const dq = quoteOf(draft);
+  const dt = totalsOf(draft);
+  const dq = dt.q;
 
   async function act(name: string, body: unknown, ok: (d: Record<string, unknown>) => string) {
     setBusy(name);
@@ -273,6 +296,7 @@ function OrderDetails({ p, data, invoice, reload }: {
       washCount: washCount === "" ? null : Math.max(0, Math.round(Number(washCount) || 0)),
       hangerCount: hangerCount === "" ? null : Math.max(0, Math.round(Number(hangerCount) || 0)),
       defects: defects.trim() || null, dropoff, dropoffNote: dropoffNote.trim() || null, ...opts,
+      cleaning: cleaningPayload(cleaningDraft),
     },
   }, () => "Enregistré. Le montant est recalculé.");
 
@@ -305,19 +329,26 @@ function OrderDetails({ p, data, invoice, reload }: {
           <label className="block text-[0.82rem] text-ink-600">N° de bordereau
             <input className={field} value={slip} onChange={(e) => setSlip(e.target.value)} maxLength={40} disabled={!live} />
           </label>
-          <label className="block text-[0.82rem] text-ink-600">Pièces lavées {opts.wash ? "" : "(sans lavage)"}
-            <input className={field} inputMode="numeric" value={washCount} placeholder={opts.wash ? "toutes" : "0"}
-              onChange={(e) => setWashCount(e.target.value.replace(/\D/g, ""))} disabled={!live || !opts.wash} />
-          </label>
+          {legacyWash && (
+            <label className="block text-[0.82rem] text-ink-600">Pièces lavées {opts.wash ? "" : "(sans lavage)"}
+              <input className={field} inputMode="numeric" value={washCount} placeholder={opts.wash ? "toutes" : "0"}
+                onChange={(e) => setWashCount(e.target.value.replace(/\D/g, ""))} disabled={!live || !opts.wash} />
+            </label>
+          )}
           <label className="block text-[0.82rem] text-ink-600">Pièces sur cintre {opts.hanger ? `(au plus ${p.prices.hangerMax})` : "(pliées)"}
             <input className={field} inputMode="numeric" value={hangerCount} placeholder={opts.hanger ? "le plafond" : "0"}
               onChange={(e) => setHangerCount(e.target.value.replace(/\D/g, ""))} disabled={!live || !opts.hanger} />
           </label>
         </div>
+        {p.cleaning && p.wash && (
+          <p className="mt-3 text-[0.8rem] text-ink-500">
+            Réservée avec nettoyage : les pièces qui ont leur prix dans la grille du nettoyage sont passées dans la section Nettoyage ; ne les recomptez pas ici.
+          </p>
+        )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {products.map((x) => (
             <label key={x.key} className="block text-[0.82rem] text-ink-600">
-              {x.fr} <span className="text-ink-400">({money(x.priceCents)} · estimé {p.estimate[x.key] ?? 0})</span>
+              {x.fr} <span className="text-ink-400">({money(x.priceCents)} · {p.wash && p.cleaning && PICKUP_TO_CLEANING[x.key] ? `estimé ${p.estimate[x.key] ?? 0}, au nettoyage` : `estimé ${p.estimate[x.key] ?? 0}`})</span>
               <input className={field} inputMode="numeric" value={counts[x.key] ?? "0"} disabled={!live}
                 onChange={(e) => setCounts((o) => ({ ...o, [x.key]: e.target.value.replace(/\D/g, "") }))} />
             </label>
@@ -330,7 +361,7 @@ function OrderDetails({ p, data, invoice, reload }: {
         <div>
           <h3 className="text-[10px] uppercase tracking-[0.22em] text-gold-600">Options</h3>
           <div className="mt-3 space-y-2 text-[0.88rem] text-ink-800">
-            {([["wash", "Lavage"], ["hanger", "Sur cintre, sous housse"], ["perfume", "Parfum"], ["starch", "Col légèrement amidonné"],
+            {([["wash", legacyWash ? "Lavage" : "Avec nettoyage (livraison en 3 à 4 jours ouvrables)"], ["hanger", "Sur cintre, sous housse"], ["perfume", "Parfum"], ["starch", "Col légèrement amidonné"],
               ["invoiceAuto", "Envoyer la facture à la livraison"]] as const).map(([k, label]) => (
               <label key={k} className="flex items-center gap-2">
                 <input type="checkbox" checked={opts[k]} disabled={!live} onChange={(e) => setOpts((o) => ({ ...o, [k]: e.target.checked }))} />
@@ -357,6 +388,15 @@ function OrderDetails({ p, data, invoice, reload }: {
         <Photos pickupId={p.id} count={p.photos} max={data.photoMax} maxBytes={data.photoBytes} disabled={!live} onChange={reload} />
       </section>
 
+      {/* — Le nettoyage (29 décembre 2026) — */}
+      <section>
+        <h3 className="text-[10px] uppercase tracking-[0.22em] text-gold-600">Nettoyage</h3>
+        <p className="mt-2 text-[0.8rem] text-ink-500">Les pièces confiées au nettoyeur, au prix de la grille, avant taxes. La TPS et la TVQ s&apos;appliquent au nettoyage seulement.</p>
+        <div className="mt-3">
+          <CleaningEditor draft={cleaningDraft} onChange={setCleaningDraft} previous={p.cleaning} disabled={!live} currency={data.currency} />
+        </div>
+      </section>
+
       {/* — Le montant — */}
       <section className="border border-gold-300/60 bg-linen-100 px-4 py-4">
         <h3 className="text-[10px] uppercase tracking-[0.22em] text-gold-600">Montant {p.actual ? "" : "(sur l'estimation tant que les pièces ne sont pas enregistrées)"}</h3>
@@ -367,12 +407,11 @@ function OrderDetails({ p, data, invoice, reload }: {
               <dd className="text-ink-800">{money(l.amountCents, data.currency)}</dd>
             </div>
           ))}
-          {dq.feeCents === 0 && dq.subtotalCents >= p.prices.freeFromCents && (
+          <CleaningLines c={draft.cleaning} currency={data.currency} />
+          {dq.feeCents === 0 && dq.subtotalCents + (dt.c?.subtotalCents ?? 0) >= p.prices.freeFromCents && (
             <div className="flex justify-between gap-3 text-ink-500"><dt>Collecte et livraison</dt><dd>offertes</dd></div>
           )}
-          <div className="flex justify-between gap-3 border-t border-gold-300/60 pt-2 font-display text-[1.15rem] text-ink-800">
-            <dt>Total</dt><dd>{money(dq.totalCents, data.currency)}</dd>
-          </div>
+          <TaxedTotals subtotalCents={dt.subtotalCents} gstCents={dt.gstCents} qstCents={dt.qstCents} cleaning={draft.cleaning} currency={data.currency} />
         </dl>
         {live && (
           <button type="button" onClick={save} disabled={busy !== null} className={`${btnInk} mt-4`}>
@@ -660,8 +699,10 @@ function RoundStop({ n, s, tz, currency, reload }: { n: number; s: Stop; tz: str
   const { p } = s;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const q = quoteOf(p);
-  const amount = p.totalCents ?? q.totalCents;
+  const tt = totalsOf(p);
+  const q = tt.q;
+  /* Le montant d'en-tête, taxes du nettoyage comprises. */
+  const amount = (p.totalCents ?? tt.subtotalCents) + tt.gstCents + tt.qstCents;
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.address}, ${p.postalCode}`)}`;
   /* Un passage d'abonné se livre au passage suivant, sans passer par « Prête ». */
   const to: PickupStatus | null = s.kind === "pickup" ? "picked"
@@ -690,7 +731,7 @@ function RoundStop({ n, s, tz, currency, reload }: { n: number; s: Stop; tz: str
         {DROPOFF_LABELS.fr[p.dropoff]}{p.dropoffNote ? ` · ${p.dropoffNote}` : ""}
       </p>
       <p className="mt-1 text-[0.9rem] text-ink-600">
-        {q.pieces} pièce{q.pieces > 1 ? "s" : ""}{p.wash ? " · lavage" : ""}{p.hanger ? " · cintre" : ""}
+        {q.pieces + (tt.c?.pieces ?? 0)} pièce{q.pieces + (tt.c?.pieces ?? 0) > 1 ? "s" : ""}{p.wash || tt.c ? " · nettoyage" : ""}{p.hanger ? " · cintre" : ""}
         {p.subscriptionId ? ` · abonnement collecte, passage ${p.seq ?? ""}` : s.kind === "delivery" ? ` · à encaisser : ${money(amount, currency)}` : ""}
         {p.slipNo ? ` · bordereau ${p.slipNo}` : ""}
       </p>

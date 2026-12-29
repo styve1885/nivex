@@ -1,3 +1,4 @@
+import { CLEANING_DAYS_MAX } from "./cleaning-shared";
 import { addDaysToKey, fromWall, parseDateKey, parseHM, weekdayOfKey } from "./time";
 
 /**
@@ -356,7 +357,8 @@ export type PickupQuote = {
 /**
  * Le montant d'une commande : chaque pièce à son prix, le lavage par pièce,
  * le cintre sous housse (au plus `hangerMax` pièces, jamais un drap ni une
- * nappe), puis les frais de la zone sous le seuil de gratuité. Sert à
+ * nappe), puis les frais de la zone sous le seuil de gratuité (le nettoyage
+ * de la commande, `extraCents`, y compte). Sert à
  * l'estimation du formulaire comme au montant final, sur les pièces reçues.
  *
  * `washCount` et `hangerCount` forcent le nombre réel quand l'artisan l'a
@@ -364,7 +366,8 @@ export type PickupQuote = {
  * de pièces que permis vont sur cintre.
  */
 export function quotePickup(
-  counts: PickupCounts, products: PickupProduct[], o: PickupOptions & { zone: PickupZone | null; washCount?: number | null; hangerCount?: number | null },
+  counts: PickupCounts, products: PickupProduct[],
+  o: PickupOptions & { zone: PickupZone | null; washCount?: number | null; hangerCount?: number | null; extraCents?: number },
   c: Pick<PickupConfig, "hangerCents" | "hangerMax" | "feeACents" | "feeBCents" | "freeFromCents">, locale: "fr" | "en" = "fr",
 ): PickupQuote {
   const lines: PickupLine[] = [];
@@ -403,7 +406,8 @@ export function quotePickup(
   }
   const subtotalCents = lines.reduce((s, l) => s + l.amountCents, 0);
   const zoneFee = o.zone === "B" ? c.feeBCents : o.zone === "A" ? c.feeACents : 0;
-  const feeCents = subtotalCents >= c.freeFromCents ? 0 : zoneFee;
+  /* Le nettoyage de la même commande (`extraCents`, avant taxes) compte pour le seuil de gratuité. */
+  const feeCents = subtotalCents + (o.extraCents ?? 0) >= c.freeFromCents ? 0 : zoneFee;
   if (feeCents > 0) lines.push({ key: "fee", label: L.fee, qty: 1, unitCents: feeCents, amountCents: feeCents, kind: "fee" });
   return { lines, pieces, subtotalCents, feeCents, totalCents: subtotalCents + feeCents, hangerCount, washCount };
 }
@@ -537,12 +541,14 @@ export function isPickupWindow(s: PickupSlot, windows: PickupWindow[]): boolean 
  * La livraison prévue d'une collecte.
  * - Sans lavage : le premier créneau de livraison qui commence au moins
  *   `readyHours` heures (24) après le début de la collecte.
- * - Avec lavage : le premier créneau de livraison à partir du jour de la
- *   collecte plus `washDays` jours (3), quelle que soit l'heure.
+ * - Avec nettoyage (29 décembre 2026, l'ancienne option lavage) : le premier
+ *   créneau de livraison à partir du jour de la collecte plus
+ *   `CLEANING_DAYS_MAX` jours ouvrables (4), quelle que soit l'heure. Le
+ *   réglage `washDays` ne sert plus qu'aux commandes d'avant.
  */
 export function deliveryFor(pickup: PickupSlot, wash: boolean, c: PickupConfig, tz: string): PickupSlot | null {
   const from = slotSpan(pickup, tz).start;
-  const firstDay = wash ? addDaysToKey(pickup.date, c.washDays) : pickup.date;
+  const firstDay = wash ? addBusinessDays(pickup.date, CLEANING_DAYS_MAX) : pickup.date;
   const earliest = wash ? -Infinity : from + c.readyHours * 3600_000;
   for (let i = 0; i < 60; i++) {
     const key = addDaysToKey(firstDay, i);
@@ -551,6 +557,17 @@ export function deliveryFor(pickup: PickupSlot, wash: boolean, c: PickupConfig, 
     }
   }
   return null;
+}
+
+/** Tant de jours ouvrables (du lundi au vendredi) après un jour donné. */
+export function addBusinessDays(key: string, days: number): string {
+  let k = key, n = 0;
+  while (n < days) {
+    k = addDaysToKey(k, 1);
+    const d = weekdayOfKey(k);
+    if (d !== 0 && d !== 6) n++;
+  }
+  return k;
 }
 
 /* ============================ Les statuts ============================ */

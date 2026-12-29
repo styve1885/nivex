@@ -93,6 +93,8 @@ export function SiteFooter({ t, locale, settings }: { t: Dict; locale: "fr" | "e
           </p>
           <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <Link href={`${home}/tarifs`} className="transition-colors hover:text-gold-300">{t.nav.pricing}</Link>
+            {/* Le nettoyage (29 décembre 2026) : secondaire, ici et sur Tarifs et la collecte, jamais au menu. */}
+            <Link href={`${home}/${locale === "en" ? "cleaning" : "nettoyage"}`} className="transition-colors hover:text-gold-300">{t.footer.cleaning}</Link>
             <Link href={`${home}/confidentialite`} className="transition-colors hover:text-gold-300">{t.footer.legal}</Link>
             <Link href={`${home}/conditions`} className="transition-colors hover:text-gold-300">{t.footer.terms}</Link>
             {/* Rouvre la bannière des témoins publicitaires, pour changer d'avis. */}

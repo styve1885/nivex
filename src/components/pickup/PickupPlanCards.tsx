@@ -23,8 +23,7 @@ export function PickupPlanCards({ c, p, locale, currency, id = "abonnements-coll
   const rules = [
     t.fees.replace("{feeA}", feeA).replace("{feeB}", feeB),
     t.first,
-    t.options.replace("{pants}", money(c.planPantsCents)).replace("{wash}", money(c.planWashCents))
-      .replace("{sheetWash}", money(c.planSheetWashCents)).replace("{hanger}", money(c.hangerCents)),
+    t.options.replace("{pants}", money(c.planPantsCents)).replace("{hanger}", money(c.hangerCents)),
     t.month,
     t.pay,
   ];

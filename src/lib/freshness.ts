@@ -69,10 +69,11 @@ export function publicSettings(s: Settings) {
  */
 export function publicPickup(c: PickupConfig) {
   return {
-    products: c.products.filter((p) => p.active).map((p) => [p.key, p.fr, p.en, p.priceCents, p.washCents]),
+    products: c.products.filter((p) => p.active).map((p) => [p.key, p.fr, p.en, p.priceCents]),
     hanger: [c.hangerCents, c.hangerMax],
     fees: [c.feeACents, c.feeBCents, c.freeFromCents],
-    delays: [c.readyHours, c.washDays],
+    /* Le délai avec nettoyage vient de la grille (lib/cleaning-shared.ts), plus de `washDays`. */
+    delays: [c.readyHours],
     places: servedPlaces(c),
   };
 }

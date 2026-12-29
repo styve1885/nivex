@@ -7,6 +7,8 @@ import { feeTable, feeZones, montrealTravelFree, servedText, type FeeRow } from 
 import { delayFill, pageDescription } from "./seo";
 import { DEFAULT_PICKUP_CONFIG, planMonthPieces, servedPlaces, type PickupConfig } from "./pickup-shared";
 import { getPickupText } from "./i18n/pickup";
+import { cleaningPath, getCleaningText } from "./i18n/cleaning";
+import { CLEANING_GROUPS, EXPRESS_PERCENT, cleaningDelayText, expressDelayText } from "./cleaning-shared";
 import { areasSentence } from "./areas";
 import { faqFill } from "@/components/home/faq-fill";
 import { openingLine } from "@/components/home/opening-line";
@@ -73,8 +75,7 @@ function pickupLines(c: PickupConfig, s: Settings, lang: "fr" | "en", full: bool
       "",
       p.prices.lede,
       "",
-      ...products.map((x) => `- ${lang === "en" ? x.en : x.fr} : ${money(x.priceCents)}`
-        + (x.washCents > 0 ? ` (${p.prices.withWash.toLowerCase()} : + ${money(x.washCents)})` : "")),
+      ...products.map((x) => `- ${lang === "en" ? x.en : x.fr} : ${money(x.priceCents)}`),
       ...(c.hangerMax > 0 ? [`- ${p.prices.hanger.replace("{price}", money(c.hangerCents)).replace("{max}", String(c.hangerMax))}`] : []),
       "",
       `### ${p.refused.title}`,
@@ -85,6 +86,31 @@ function pickupLines(c: PickupConfig, s: Settings, lang: "fr" | "en", full: bool
       "",
       ...p.conditions.items.map((x) => `- ${x}`),
     ] : []),
+    "",
+  ];
+}
+
+/**
+ * Le nettoyage (29 décembre 2026) : ce qu'il est et son délai ; dans la
+ * version détaillée, la grille, prix avant taxes. Le nettoyeur partenaire
+ * n'est jamais nommé.
+ */
+function cleaningLines(s: Settings, lang: "fr" | "en", full: boolean): string[] {
+  const t = getCleaningText(lang);
+  const money = (x: number) => formatMoney(x, s.currency, lang);
+  const percent = lang === "en" ? `${EXPRESS_PERCENT}%` : `${EXPRESS_PERCENT}\u00a0%`;
+  return [
+    `## ${t.eyebrow}`,
+    "",
+    ...(full ? [t.lede, ""] : []),
+    `- ${t.delay.replace("{days}", cleaningDelayText(lang)).replace("{express}", expressDelayText(lang)).replace("{percent}", percent)}`,
+    `- ${t.taxNote}.`,
+    ...(full ? CLEANING_GROUPS.flatMap((g) => [
+      "",
+      `### ${lang === "en" ? g.en : g.fr}`,
+      "",
+      ...g.items.map((x) => `- ${lang === "en" ? x.en : x.fr} : ${money(x.cents)} ${t.plusTax}`),
+    ]) : []),
     "",
   ];
 }
@@ -158,6 +184,7 @@ function shortSection(s: Settings, lang: "fr" | "en", pickup: PickupConfig): str
     `> ${pageDescription("home", lang, s)}`,
     "",
     ...pickupLines(pickup, s, lang, false),
+    ...cleaningLines(s, lang, false),
     `## ${L.zones}`,
     "",
     ...areaLines(s, lang, t),
@@ -183,6 +210,7 @@ function shortSection(s: Settings, lang: "fr" | "en", pickup: PickupConfig): str
     `- [${t.nav.home}](${origin}/${lang})`,
     `- [${t.nav.pickup}](${origin}/${lang}/collecte)`,
     `- [${t.tarifs.eyebrow}](${origin}/${lang}/tarifs)`,
+    `- [${t.footer.cleaning}](${origin}${cleaningPath(lang)})`,
     `- [${t.montreal.eyebrow}](${origin}/${lang}/montreal)`,
     `- [${t.booking.title}](${origin}/${lang}/reserver)`,
     `- [${t.tarifs.plans.title}](${origin}/${lang}/abonnement)`,
@@ -226,6 +254,7 @@ function section(s: Settings, lang: "fr" | "en", pickup: PickupConfig): string {
     `> ${pageDescription("home", lang, s)}`,
     "",
     ...pickupLines(pickup, s, lang, true),
+    ...cleaningLines(s, lang, true),
     `## ${L.prices}`,
     "",
     ...plans,
@@ -264,6 +293,7 @@ function section(s: Settings, lang: "fr" | "en", pickup: PickupConfig): string {
     `- [${t.nav.home}](${origin}/${lang})`,
     `- [${t.nav.pickup}](${origin}/${lang}/collecte)`,
     `- [${t.tarifs.eyebrow}](${origin}/${lang}/tarifs)`,
+    `- [${t.footer.cleaning}](${origin}${cleaningPath(lang)})`,
     `- [${t.booking.title}](${origin}/${lang}/reserver)`,
     `- [${t.tarifs.plans.title}](${origin}/${lang}/abonnement)`,
     `- [${t.montreal.eyebrow}](${origin}/${lang}/montreal)`,

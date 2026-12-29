@@ -624,12 +624,13 @@ test("la collecte et livraison : les titres de l'artisan, la description reprend
         const d = flat(pageDescription(page, lang, undefined, delayFill(c, lang)));
         assert.ok(d.length >= 140 && d.length <= 165, `${page} ${lang} : ${d.length} — ${d}`);
         assert.doesNotMatch(d, /[{}!]/, d);
-        assert.ok(d.includes(String(c.readyHours)) && d.includes(String(c.washDays)), d);
+        assert.ok(d.includes(String(c.readyHours)) && d.includes("3") && d.includes("4"), d);
+        assert.match(d, /nettoyage|cleaning/, "le lavage est devenu le nettoyage (29 décembre 2026)");
       }
     }
   }
   assert.ok(flat(pageDescription("collecte", "fr", undefined, delayFill(DEFAULT_PICKUP_CONFIG, "fr")))
-    .startsWith("Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en 24 heures, ou en 3 jours avec lavage."));
+    .startsWith("Repassage professionnel et pliage sur carton. Prêts à ranger en 24 heures, ou en 3 à 4 jours ouvrables avec nettoyage."));
   assert.ok(pageDescription("home", "fr").startsWith("Collecte et livraison"), "l'accueil nomme la collecte");
   assert.ok(pageDescription("home", "en").startsWith("Pickup and delivery"));
 });
@@ -1029,7 +1030,7 @@ async function avecEnv(vars, fn) {
 const plan = await avecEnv({}, () => sitemap());
 const planProduction = await avecEnv({ VERCEL_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://nivexrepassage.ca" }, () => sitemap());
 
-test("le plan du site : les six pages publiques, deux langues, leur vraie date, sans les tunnels", () => {
+test("le plan du site : les pages publiques, deux langues, leur vraie date, sans les tunnels", () => {
   const o = siteOrigin();
   assert.equal(plan.length, PUBLIC_PAGES.length * 2);
   assert.deepEqual(plan.map((x) => x.url), publicUrls(o).map((x) => x.url));
@@ -1039,7 +1040,7 @@ test("le plan du site : les six pages publiques, deux langues, leur vraie date, 
   assert.ok(!plan.some((x) => /reserver|abonnement|reservation|ne-pas-compter/.test(x.url)), "ni tunnels ni liens personnels");
   for (const x of plan) {
     assert.match(x.lastModified, /^\d{4}-\d{2}-\d{2}$/, "une date, pas l'heure de la construction");
-    const page = PUBLIC_PAGES.find((p) => x.url.endsWith(`/fr${p.path}`) || x.url.endsWith(`/en${p.path}`));
+    const page = publicUrls(o).find((u) => u.url === x.url).page;
     assert.equal(x.lastModified, page.updated);
     assert.deepEqual(Object.keys(x.alternates.languages), ["fr-CA", "en-CA", "x-default"]);
     assert.ok(Object.values(x.alternates.languages).every((u) => u.startsWith(`${o}/`)), "des adresses absolues");
@@ -1142,7 +1143,9 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   assert.equal(readFileSync(`public/${INDEXNOW_KEY}.txt`, "utf8"), INDEXNOW_KEY, "le fichier ne contient que la clé");
   const urls = currentStamps().map((x) => x.url);
   assert.equal(urls.length, PUBLIC_PAGES.length * 2);
-  assert.equal(urls.length, 16, "huit pages (NIVEX Pro et la collecte comprises), deux langues");
+  assert.equal(urls.length, 18, "neuf pages (NIVEX Pro, la collecte et le nettoyage comprises), deux langues");
+  assert.ok(urls.includes("https://www.nivexrepassage.ca/fr/nettoyage") && urls.includes("https://www.nivexrepassage.ca/en/cleaning"),
+    "le nettoyage, une adresse par langue");
   assert.ok(urls.every((u) => u.startsWith("https://www.nivexrepassage.ca/")), "jamais d'adresse sans www");
   assert.ok(!urls.some((u) => /reserver|abonnement/.test(u)));
   assert.deepEqual(indexNowBody(urls.slice(0, 2)), {
@@ -1153,7 +1156,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   });
   assert.equal(keyLocation(), `https://www.nivexrepassage.ca/${INDEXNOW_KEY}.txt`);
   const now = currentStamps();
-  assert.equal(changedStamps(now, new Map()).length, 16, "tout part au premier envoi");
+  assert.equal(changedStamps(now, new Map()).length, 18, "tout part au premier envoi");
   const sent = new Map(now.map((x) => [x.url, x.updated]));
   assert.deepEqual(changedStamps(now, sent), [], "un déploiement qui n'avance aucune date n'envoie rien");
   sent.set(now[1].url, "2026-01-01");
@@ -1161,7 +1164,7 @@ test("IndexNow : la clé publiée à la racine, un seul hôte, et seulement ce q
   sent.set(now[1].url, now[1].updated);
   const apresAdmin = currentStamps(SITE_URL, PLUS_TARD);
   assert.ok(apresAdmin.every((x) => x.updated === PLUS_TARD), "un tarif changé depuis l'admin date toutes les pages");
-  assert.equal(changedStamps(apresAdmin, sent).length, 16, "et les renvoie toutes, une fois");
+  assert.equal(changedStamps(apresAdmin, sent).length, 18, "et les renvoie toutes, une fois");
   const wf = readFileSync(".github/workflows/indexnow.yml", "utf8");
   assert.match(wf, /deployment_status/);
   assert.match(wf, /startsWith\(github\.event\.deployment\.environment, 'Production'\)/);
@@ -1353,7 +1356,10 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
     "# NIVEX Repassage à domicile",
     "> Collecte et livraison ou repassage à domicile à Montréal (Westmount, Outremont, L'Île-des-Sœurs, centre-ville) et sur la Rive-Sud (Saint-Lambert, Brossard, Longueuil).",
     /* La collecte et livraison, depuis les réglages de l'onglet Collectes. */
-    "## Collecte et livraison\n\nNous ramassons, nous repassons, nous vous rapportons. Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en 24 heures, ou en 3 jours avec lavage.",
+    "## Collecte et livraison\n\nNous ramassons, nous repassons, nous vous rapportons. Repassage professionnel, pliage sur carton et emballage. Prêts à ranger en 24 heures, ou en 3 à 4 jours ouvrables avec nettoyage.",
+    /* Le nettoyage (29 décembre 2026) : son délai, ses taxes, sa page. */
+    "## Nettoyage", "- Délai : 3 à 4 jours ouvrables. Express en 24 à 48 h : +20 %.", "- Prix avant taxes (TPS et TVQ en sus).", "/fr/nettoyage)",
+    "## Cleaning", "- Prices before taxes (GST and QST extra).", "/en/cleaning)",
     "- Zone A : 8 $", "- Zone B : 20 $", "- Gratuites dès 100 $ de commande.", "/fr/collecte)",
     "## Pickup and delivery\n\nWe pick up, we press, we bring it back.", "- Free from $100 per order.",
     "## Zones desservies\n\nÀ Montréal : centre-ville, Vieux-Montréal, Griffintown, L'Île-des-Sœurs, Westmount, Outremont, Ville de Mont-Royal et Verdun ; "
@@ -1413,17 +1419,20 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
     "No travel fees in Montreal.", "### Subscriptions in Zone B, per cycle", "- VIP: $400 + $60 travel, i.e. 4 visits × $15",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   /* Par langue : sept questions, une zone payante, et la collecte (abonnements, prix, refus, conditions). */
-  assert.equal((txt.match(/^### /gm) ?? []).length, 24, "sept questions, une zone payante et quatre rubriques de collecte par langue");
+  assert.equal((txt.match(/^### /gm) ?? []).length, 40, "sept questions, une zone payante, quatre rubriques de collecte et les huit familles du nettoyage, par langue");
+  for (const bit of ["## Nettoyage", "### Hauts", "- Chemise : 6,95 $ + taxes", "- Manteau d'hiver : 62,95 $ + taxes", "- Imperméabilisation : 10 $ + taxes",
+    "## Cleaning", "### Tops", "- Shirt: $6.95 + taxes"]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   for (const bit of ["### Abonnements collecte", "- Collecte 20 : 100 $ par mois, 20 chemises par mois, un passage par semaine",
     "- Collecte Maison : 260 $ par mois, 40 chemises par mois et 4 parures de draps", "Collecte et livraison comprises en zone",
     "### Pickup subscriptions", "- Pickup 10: $50 per month, 10 shirts per month, one pickup every two weeks"]) {
     assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   }
-  for (const bit of ["### Les prix\n\nÀ la pièce, sans taxe.", "- Chemise : 4 $ (lavage : + 2,50 $)", "### Ce que nous ne prenons pas",
+  for (const bit of ["### Les prix\n\nÀ la pièce, sans taxe.", "- Chemise : 4 $\n", "### Ce que nous ne prenons pas",
     "- En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.", "### Terms"]) {
     assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   }
   assert.doesNotMatch(txt, /Zone C|réduits de|reduced by/);
+  assert.doesNotMatch(txt, /lavage : \+|washing: \+/, "un seul prix pour une chemise nettoyée : celui de la grille (29 décembre 2026)");
   assert.doesNotMatch(txt, /\{|!|Découverte|Grand Foyer|Douce Nuit|Prolongation|velours|Corduroy/);
   assert.doesNotMatch(txt, /Confort|Comfort|Exécutif|Executive|Grande Famille|Large Family/, "plus aucun ancien nom");
 });

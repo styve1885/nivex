@@ -11,6 +11,10 @@ import { linkFromCode } from "./partners";
 import { shortOrigin, type ShortOrigin } from "./attribution";
 import type { InvoiceLine } from "./invoice-shared";
 import {
+  cleanCleaning, cleaningFromPickup, freezeCleaning, hasCleaning, pressingCounts, quoteCleaning,
+  type Cleaning, type CleaningQuote,
+} from "./cleaning-shared";
+import {
   cleanCounts, cleanPickupConfig, deliveryFor, DROPOFF_LABELS, DROPOFFS, isPickupWindow, pickupConfigProblems, pickupSlots,
   pickupZone, quotePickup, slotSpan, slotText, type Dropoff, type PickupConfig, type PickupCounts, type PickupProduct,
   type PickupSlot, type PickupStatus, type PickupZone,
@@ -122,6 +126,8 @@ export type Pickup = {
   seq: number | null;
   /** D'où vient la commande : source, campagne, clic Google Ads (`gclid`). */
   origin: ShortOrigin;
+  /** Le nettoyage (29 décembre 2026) : articles, express, coût du nettoyeur ; nul sans nettoyage. */
+  cleaning: Cleaning | null;
 };
 
 const date = (v: unknown) => (v ? new Date(v as string) : null);
@@ -162,6 +168,7 @@ function hydrate(r: Row): Pickup {
       campaign: (r.utm_campaign as string) ?? null,
       gclid: (r.gclid as string) ?? null,
     },
+    cleaning: r.cleaning ? cleanCleaning(r.cleaning) : null,
   };
 }
 
@@ -193,17 +200,48 @@ export function legSlot(start: Date, end: Date, tz: string): PickupSlot {
   return { date: dateKey(start, tz), start: hm(start), end: hm(end) };
 }
 
-/** Les pièces qui comptent : celles reçues, ou l'estimation tant qu'elles ne sont pas inscrites. */
+/**
+ * Les pièces à repasser qui comptent : celles reçues, ou l'estimation tant
+ * qu'elles ne sont pas inscrites. Une collecte réservée avec nettoyage
+ * (29 décembre 2026) a vu ses pièces passer au nettoyage (`cleaningFromPickup`) :
+ * son estimation de repassage ne garde que les pièces sans équivalent.
+ */
 export function countsOf(p: Pickup): PickupCounts {
-  return p.actual ?? p.estimate;
+  return pressingCounts(p);
 }
 
-/** Le montant d'une commande : sur les pièces reçues, ou l'estimation. */
+/** Le nettoyage d'une commande, chiffré ; nul sans nettoyage. */
+export function pickupCleaningQuote(p: Pick<Pickup, "cleaning">, locale: L = "fr"): CleaningQuote | null {
+  return hasCleaning(p.cleaning) ? quoteCleaning(p.cleaning, locale) : null;
+}
+
+/** Le repassage d'une commande : sur les pièces reçues, ou l'estimation ; son nettoyage compte pour le seuil de gratuité. */
 export function pickupQuote(p: Pickup, locale: L = p.locale) {
   return quotePickup(countsOf(p), p.prices.products, {
     wash: p.wash, hanger: p.hanger, zone: p.zone,
     washCount: p.actual ? p.washCount : null, hangerCount: p.actual ? p.hangerCount : null,
+    extraCents: pickupCleaningQuote(p)?.subtotalCents ?? 0,
   }, p.prices, locale);
+}
+
+export type PickupTotals = {
+  /** Repassage, options et frais, sans taxe. */
+  pressingCents: number;
+  cleaning: CleaningQuote | null;
+  /** Avant taxes : repassage, frais et nettoyage. */
+  subtotalCents: number;
+  gstCents: number;
+  qstCents: number;
+  totalCents: number;
+};
+
+/** Le sous-total, la TPS et la TVQ (sur le nettoyage), et le total d'une commande. */
+export function pickupTotals(p: Pickup, locale: L = p.locale): PickupTotals {
+  const q = pickupQuote(p, locale);
+  const c = pickupCleaningQuote(p, locale);
+  const subtotalCents = q.totalCents + (c?.subtotalCents ?? 0);
+  const gstCents = c?.gstCents ?? 0, qstCents = c?.qstCents ?? 0;
+  return { pressingCents: q.totalCents, cleaning: c, subtotalCents, gstCents, qstCents, totalCents: subtotalCents + gstCents + qstCents };
 }
 
 /**
@@ -213,18 +251,27 @@ export function pickupQuote(p: Pickup, locale: L = p.locale) {
  */
 export function pickupInvoiceLines(p: Pickup, tz: string): InvoiceLine[] {
   const q = pickupQuote(p);
+  const c = pickupCleaningQuote(p, p.locale);
+  const en = p.locale === "en";
   const day = dateKey(p.deliveryStart, tz);
-  const slip = p.slipNo ? (p.locale === "en" ? `Slip no. ${p.slipNo}` : `Bordereau n° ${p.slipNo}`) : null;
-  const zoneDetail = p.locale === "en" ? `Zone ${p.zone}` : `Zone ${p.zone}`;
-  return q.lines.map((l, i) => ({
-    date: day,
-    label: l.label,
-    detail: l.kind === "fee" ? zoneDetail : i === 0 ? slip : null,
-    qty: l.kind === "fee" ? null : l.qty,
-    unit: l.kind === "fee" ? null : "u",
-    unitCents: l.kind === "fee" ? null : l.unitCents,
-    amountCents: l.amountCents,
+  const slip = p.slipNo ? (en ? `Slip no. ${p.slipNo}` : `Bordereau n° ${p.slipNo}`) : null;
+  const zoneDetail = `Zone ${p.zone}`;
+  const lines: InvoiceLine[] = q.lines.filter((l) => l.kind !== "fee").map((l) => ({
+    date: day, label: l.label, detail: null, qty: l.qty, unit: "u", unitCents: l.unitCents, amountCents: l.amountCents,
   }));
+  /* Le nettoyage : une ligne par article, l'express en sus. Le nettoyeur n'est jamais nommé, son coût jamais écrit. */
+  if (c) {
+    const tag = en ? "Cleaning" : "Nettoyage";
+    for (const l of c.lines) lines.push({ date: day, label: `${tag} · ${l.label}`, detail: null, qty: l.qty, unit: "u", unitCents: l.unitCents, amountCents: l.amountCents });
+    if (c.expressCents > 0) {
+      lines.push({ date: day, label: en ? "Express cleaning" : "Nettoyage express", detail: en ? "24 to 48 hours" : "24 à 48 h", qty: null, unit: null, unitCents: null, amountCents: c.expressCents });
+    }
+  }
+  for (const l of q.lines.filter((x) => x.kind === "fee")) {
+    lines.push({ date: day, label: l.label, detail: zoneDetail, qty: null, unit: null, unitCents: null, amountCents: l.amountCents });
+  }
+  if (slip && lines[0]) lines[0] = { ...lines[0], detail: slip };
+  return lines;
 }
 
 /* ============================ Les créneaux proposés ============================ */
@@ -307,10 +354,27 @@ export function emailData(p: Pickup, tz: string, currency: string, extra: Partia
     address: [p.address, p.postalCode].join(", "),
     dropoff: DROPOFF_LABELS[p.locale][p.dropoff] + (p.dropoffNote ? ` (${p.dropoffNote})` : ""),
     wash: p.wash, hanger: p.hanger, perfume: p.perfume, starch: p.starch,
-    lines: q.lines.map((l) => ({ label: l.label, qty: l.qty, amount: money(l.amountCents) })),
-    total: money(q.totalCents),
+    lines: emailLines(p, q, money),
+    total: money(pickupTotals(p).totalCents),
     ...extra,
   };
+}
+
+/** Les lignes d'un courriel au client : le repassage, le nettoyage, les frais, puis TPS et TVQ s'il y a du nettoyage. */
+function emailLines(p: Pickup, q: ReturnType<typeof pickupQuote>, money: (c: number) => string) {
+  const en = p.locale === "en";
+  const t = pickupTotals(p);
+  const out = q.lines.filter((l) => l.kind !== "fee").map((l) => ({ label: l.label, qty: l.qty, amount: money(l.amountCents) }));
+  if (t.cleaning) {
+    for (const l of t.cleaning.lines) out.push({ label: `${en ? "Cleaning" : "Nettoyage"} · ${l.label}`, qty: l.qty, amount: money(l.amountCents) });
+    if (t.cleaning.expressCents > 0) out.push({ label: en ? "Express cleaning" : "Nettoyage express", qty: 1, amount: money(t.cleaning.expressCents) });
+  }
+  for (const l of q.lines.filter((x) => x.kind === "fee")) out.push({ label: l.label, qty: l.qty, amount: money(l.amountCents) });
+  if (t.cleaning) {
+    out.push({ label: en ? "GST (5%)" : "TPS (5 %)", qty: 1, amount: money(t.gstCents) });
+    out.push({ label: en ? "QST (9.975%)" : "TVQ (9,975 %)", qty: 1, amount: money(t.qstCents) });
+  }
+  return out;
 }
 
 const NOTED: Record<PickupEmailKind, string> = {
@@ -374,10 +438,10 @@ async function notifyOwner(p: Pickup, settings: Settings): Promise<void> {
 async function placeEvents(p: Pickup, settings: Settings): Promise<void> {
   const at = settings.connected ? await ownerAccessToken().catch(() => null) : null;
   if (!at) return;
-  const pieces = Object.values(countsOf(p)).reduce((s, n) => s + n, 0);
+  const pieces = Object.values(p.actual ?? p.estimate).reduce((s, n) => s + n, 0);
   const desc = [
     `${p.clientName} · ${p.clientPhone}`, `${DROPOFF_LABELS.fr[p.dropoff]}${p.dropoffNote ? ` (${p.dropoffNote})` : ""}`,
-    `Environ ${pieces} pièce${pieces > 1 ? "s" : ""}${p.wash ? ", avec lavage" : ""}`, `Référence ${p.ref}`,
+    `Environ ${pieces} pièce${pieces > 1 ? "s" : ""}${p.wash ? ", avec nettoyage" : ""}`, `Référence ${p.ref}`,
   ].join("\n");
   const location = `${p.address}, ${p.postalCode}`;
   const make = async (leg: "pickup" | "delivery", start: Date, end: Date) => {
@@ -423,11 +487,20 @@ export async function createPickup(input: PickupInputType, now = new Date()): Pr
   const slot = offered.find((s) => s.date === input.slot.date && s.start === input.slot.start && s.end === input.slot.end);
   if (!slot) throw new PickupError("slot_taken");
 
+  /* Le lavage à 2,50 $ la pièce n'existe plus (29 décembre 2026) : avec
+     nettoyage, chaque pièce prend son prix de la grille de nettoyage
+     (`cleaningFromPickup`), et une pièce sans équivalent reste au prix du
+     repassage. Les prix figés de la commande n'ont plus de supplément. */
+  const frozen = input.wash ? products.map((x) => ({ ...x, washCents: 0 })) : products;
   const prices: PickupPrices = {
-    products, hangerCents: config.hangerCents, hangerMax: config.hangerMax,
+    products: frozen, hangerCents: config.hangerCents, hangerMax: config.hangerMax,
     feeACents: config.feeACents, feeBCents: config.feeBCents, freeFromCents: config.freeFromCents,
   };
-  const quote = quotePickup(counts, products, { wash: input.wash, hanger: input.hanger, zone }, prices, input.locale);
+  const split = input.wash ? cleaningFromPickup(counts) : null;
+  const cleaning = split && hasCleaning(split.cleaning) ? split.cleaning : null;
+  const cleaningCents = cleaning ? quoteCleaning(cleaning).subtotalCents : 0;
+  const pressing = split ? split.unmatched : counts;
+  const quote = quotePickup(pressing, frozen, { wash: false, hanger: input.hanger, zone, extraCents: cleaningCents }, prices, input.locale);
   const pick = slotSpan(slot, tz), deliv = slotSpan(slot.delivery, tz);
   const postal = input.postalCode.toUpperCase().replace(/\s+/g, "").replace(/^(.{3})(.+)$/, "$1 $2");
   const origin = shortOrigin(input.attribution);
@@ -436,13 +509,13 @@ export async function createPickup(input: PickupInputType, now = new Date()): Pr
   const rows = (await sql()`
     INSERT INTO nivex_pickups (ref, locale, client_name, client_email, client_phone, address, postal_code, zone,
       dropoff, dropoff_note, wash, hanger, perfume, starch, comment, prices, estimate, estimate_cents,
-      pickup_start, pickup_end, delivery_start, delivery_end, utm_source, utm_campaign, gclid)
+      pickup_start, pickup_end, delivery_start, delivery_end, utm_source, utm_campaign, gclid, cleaning)
     VALUES (${ref()}, ${input.locale}, ${input.name}, ${input.email}, ${input.phone}, ${input.address}, ${postal}, ${zone},
       ${input.dropoff}, ${input.dropoffNote || null}, ${input.wash}, ${input.hanger}, ${input.perfume}, ${input.starch},
-      ${input.comment || null}, ${JSON.stringify(prices)}::jsonb, ${JSON.stringify(counts)}::jsonb, ${quote.totalCents},
+      ${input.comment || null}, ${JSON.stringify(prices)}::jsonb, ${JSON.stringify(counts)}::jsonb, ${quote.totalCents + cleaningCents},
       ${new Date(pick.start).toISOString()}, ${new Date(pick.end).toISOString()},
       ${new Date(deliv.start).toISOString()}, ${new Date(deliv.end).toISOString()},
-      ${origin.source}, ${origin.campaign}, ${origin.gclid})
+      ${origin.source}, ${origin.campaign}, ${origin.gclid}, ${cleaning ? JSON.stringify(cleaning) : null}::jsonb)
     RETURNING *`) as Row[];
   let p = hydrate(rows[0]);
   await logEvent("pickup_created", { ref: p.ref, zone, pieces, wash: p.wash });
@@ -479,6 +552,12 @@ export const DetailsInput = z.object({
   perfume: z.boolean().optional(),
   starch: z.boolean().optional(),
   invoiceAuto: z.boolean().optional(),
+  /** Le nettoyage : des quantités par article, l'express et le coût du nettoyeur (jamais montré au client). */
+  cleaning: z.object({
+    counts: z.record(z.string(), z.number().int().min(0).max(500)),
+    express: z.boolean().optional(),
+    costCents: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  }).nullable().optional(),
 });
 
 /**
@@ -504,14 +583,18 @@ export async function savePickupDetails(raw: z.input<typeof DetailsInput>): Prom
     comment: i.comment === undefined ? p.comment : i.comment || null,
     wash: i.wash ?? p.wash, hanger: i.hanger ?? p.hanger, perfume: i.perfume ?? p.perfume, starch: i.starch ?? p.starch,
     invoiceAuto: i.invoiceAuto ?? p.invoiceAuto,
+    cleaning: i.cleaning === undefined ? p.cleaning : i.cleaning === null ? null : freezeCleaning(i.cleaning, p.cleaning),
   };
-  const total = next.actual ? pickupQuote(next).totalCents : null;
+  if (next.cleaning && next.cleaning.lines.length === 0 && next.cleaning.costCents == null) next.cleaning = null;
+  /* Le montant gardé est avant taxes : repassage, frais et nettoyage. */
+  const total = next.actual || hasCleaning(next.cleaning) ? pickupTotals(next).subtotalCents : null;
   await sql()`
     UPDATE nivex_pickups SET slip_no = ${next.slipNo}, actual = ${next.actual ? JSON.stringify(next.actual) : null}::jsonb,
       wash_count = ${next.washCount}, hanger_count = ${next.hangerCount}, defects = ${next.defects},
       dropoff = ${next.dropoff}, dropoff_note = ${next.dropoffNote}, comment = ${next.comment},
       wash = ${next.wash}, hanger = ${next.hanger}, perfume = ${next.perfume}, starch = ${next.starch},
-      invoice_auto = ${next.invoiceAuto}, total_cents = ${total}, updated_at = now()
+      invoice_auto = ${next.invoiceAuto}, total_cents = ${total},
+      cleaning = ${next.cleaning ? JSON.stringify(next.cleaning) : null}::jsonb, updated_at = now()
     WHERE id = ${p.id}`;
   const { refreshDraftFor } = await import("./invoices");
   await refreshDraftFor({ kind: "pickup", pickupId: p.id }).catch(() => {});
@@ -812,7 +895,7 @@ export function roundOf(list: Pickup[], key: string, tz: string): RoundStop[] {
     const base = {
       pickupId: p.id, ref: p.ref, name: p.clientName, phone: p.clientPhone, address: p.address, postalCode: p.postalCode,
       dropoff: p.dropoff, dropoffNote: p.dropoffNote, wash: p.wash, status: p.status,
-      pieces: Object.values(countsOf(p)).reduce((s, n) => s + n, 0), totalCents: p.subscriptionId ? 0 : pickupQuote(p).totalCents,
+      pieces: Object.values(p.actual ?? p.estimate).reduce((s, n) => s + n, 0), totalCents: p.subscriptionId ? 0 : pickupTotals(p).totalCents,
     };
     if (dateKey(p.pickupStart, tz) === key) out.push({ ...base, leg: "pickup", start: p.pickupStart, end: p.pickupEnd });
     if (dateKey(p.deliveryStart, tz) === key) out.push({ ...base, leg: "delivery", start: p.deliveryStart, end: p.deliveryEnd });

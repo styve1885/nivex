@@ -318,7 +318,7 @@ export const SMS = {
     cancelled: (name: string, when: string) => toGsm7(`NIVEX : ${name} a annulé sa visite du ${when}.`),
     moved: (name: string, from: string, to: string) => toGsm7(`NIVEX : ${name} a déplacé sa visite du ${from} au ${to}.`),
     newPickup: (name: string, when: string, postal: string, pieces: number, wash: boolean) =>
-      toGsm7(`NIVEX : nouvelle collecte, ${name}, ${when}, ${postal}, environ ${pieces} pièce${pieces > 1 ? "s" : ""}${wash ? ", avec lavage" : ""}.`),
+      toGsm7(`NIVEX : nouvelle collecte, ${name}, ${when}, ${postal}, environ ${pieces} pièce${pieces > 1 ? "s" : ""}${wash ? ", avec nettoyage" : ""}.`),
     newPickupPlan: (name: string, plan: string, when: string, postal: string) =>
       toGsm7(`NIVEX : nouvel abonnement ${plan}, ${name}, premier passage le ${when}, ${postal}.`),
   },
