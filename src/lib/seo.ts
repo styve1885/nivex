@@ -11,7 +11,7 @@ import {
   PLANS, UNIT_PRICES, capacityPieces, cheapestPlanCents, planCents, planPieces, sessionLength, sessionPriceCents,
 } from "./pricing";
 import { shortDuration } from "./capacity";
-import { isMontrealSector, sectorsByRegion, thresholdText, type Sector } from "./travel";
+import { islandFallback, isMontrealSector, sectorsByRegion, thresholdText, type Sector } from "./travel";
 import { descriptionAreasServed } from "./areas";
 import { WEEK } from "@/components/home/opening-line";
 import { PRESENTATION, isoDuration, uploadDateTime } from "./video";
@@ -198,6 +198,18 @@ function place(s: Sector, montreal: boolean, lang: Lang) {
   };
 }
 
+/* Une ville entière (Montréal, Laval) ou le pays : les régions que la maison
+   dessert depuis le 30 décembre 2026, au-delà des secteurs nommés. */
+function city(name: string) {
+  return { "@type": "City", name, address: { "@type": "PostalAddress", addressLocality: name, addressRegion: "QC", addressCountry: "CA" } };
+}
+const CANADA = { "@type": "Country", name: "Canada" };
+
+/* Ce qu'une zone de repli couvre hors de ses secteurs. */
+function fallbackPlaces(fallback: string | undefined) {
+  return fallback === "H" ? [city("Montréal"), city("Laval")] : fallback === "*" ? [CANADA] : [];
+}
+
 /**
  * Les frais de déplacement, une offre par zone qui a des secteurs actifs,
  * avec les secteurs qu'elle couvre : zéro pour une zone sans frais —
@@ -211,14 +223,14 @@ function travelOffers(t: Dict, s: Settings, lang: Lang, provider: { "@id": strin
   const terms = t.tarifs.terms;
   return s.zonePolicy.zones
     .map((z) => ({ z, sectors: actifs.filter((x) => x.zoneKey === z.key) }))
-    .filter(({ sectors }) => sectors.length > 0)
+    .filter(({ z, sectors }) => sectors.length > 0 || Boolean(z.fallback))
     .map(({ z, sectors }) => {
       const name = `${terms.travel} · ${lang === "en" ? z.nameEn || z.nameFr : z.nameFr}`;
       const base = {
         "@type": "Offer",
         name,
         itemOffered: { "@type": "Service", name, provider },
-        areaServed: sectors.map((x) => place(x, isMontrealSector(x), lang)),
+        areaServed: [...sectors.map((x) => place(x, isMontrealSector(x), lang)), ...fallbackPlaces(z.fallback)],
       };
       if (z.shortFeeCents === z.longFeeCents) {
         return { ...base, price: z.shortFeeCents / 100, priceCurrency: s.currency };
@@ -315,11 +327,13 @@ export function localBusinessJsonLd(t: Dict, s: Settings, lang: Lang, now = new 
     priceRange: `${money(Math.min(sessionPriceCents(s), ...cycles))} – ${money(Math.max(...cycles))}`,
     currenciesAccepted: s.currency,
     address: { "@type": "PostalAddress", addressLocality: "Longueuil", addressRegion: "QC", addressCountry: "CA" },
-    /* La Rive-Sud d'abord, puis les quartiers de Montréal : l'ordre de la page. */
-    areaServed: [
-      ...south.map((x) => place(x, false, lang)),
-      ...montreal.map((x) => place(x, true, lang)),
-    ],
+    /* Depuis le 30 décembre 2026, les régions entières : Montréal et Laval
+       quand une zone reçoit toute l'île, puis les secteurs de la Rive-Sud ;
+       les quartiers de l'île ne s'énumèrent plus, la ville les couvre. Sans
+       zone pour l'île, les quartiers reviennent, comme avant. */
+    areaServed: islandFallback(s.zonePolicy)?.fallback === "H"
+      ? [city("Montréal"), city("Laval"), ...south.map((x) => place(x, false, lang))]
+      : [...south.map((x) => place(x, false, lang)), ...montreal.map((x) => place(x, true, lang))],
     ...sameAs(SOCIAL_PROFILES),
     /* La fiche Google, par son identifiant : relie le site à la fiche. */
     ...(GOOGLE_MAPS_URL ? { hasMap: GOOGLE_MAPS_URL } : {}),

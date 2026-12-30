@@ -147,6 +147,8 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
   const [notifyCancel, setNotifyCancel] = useState(true);
   const [confirmingClient, setConfirmingClient] = useState(false);
   const [clientSent, setClientSent] = useState<{ ok: boolean; error: string | null } | null>(null);
+  const [callBusy, setCallBusy] = useState(false);
+  const [callDone, setCallDone] = useState<{ ok: boolean; error: string | null } | null>(null);
   const router = useRouter();
   const cancelled = b.status === "cancelled";
 
@@ -168,6 +170,27 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
       setClientSent({ ok: false, error: "Le site n'a pas répondu. Réessayez." });
     } finally {
       setConfirmingClient(false);
+    }
+  }
+
+  /* Zone C : « Client appelé, séance confirmée ». La confirmation part au
+     client (courriel, texto, invitation à l'agenda) ; un second clic n'envoie
+     rien. S'il refuse la séance, l'artisan l'annule comme d'habitude. */
+  async function confirmCalled() {
+    setCallBusy(true);
+    setCallDone(null);
+    try {
+      const res = await fetch(`/api/admin/bookings?id=${b.id}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "callConfirmed" }),
+      });
+      const d = await res.json().catch(() => null);
+      const ok = res.ok && d?.ok === true;
+      setCallDone({ ok, error: ok ? d?.error ?? null : res.status === 401 ? "Votre session a expiré : reconnectez-vous." : "La confirmation n'a pas pu être posée. Réessayez." });
+      if (ok) router.refresh();
+    } catch {
+      setCallDone({ ok: false, error: "Le site n'a pas répondu. Réessayez." });
+    } finally {
+      setCallBusy(false);
     }
   }
 
@@ -272,6 +295,13 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
             Google Ads
           </span>
         )}
+        {/* Zone C : la séance attend l'appel de l'artisan. */}
+        {b.awaitingCall && !cancelled && (
+          <span title={`Appelez le client : ${b.clientPhone}`}
+            className="flex-none border border-[#B4453C]/50 bg-[#B4453C]/5 px-2 py-1 text-[9px] uppercase tracking-[0.14em] text-[#8E332C]">
+            {b.travelZone || "Zone C"}, client à appeler
+          </span>
+        )}
         {/* La planche à repasser : « À contacter » se voit sans ouvrir la fiche. */}
         {toContact && (
           <span title={`Planche à repasser : ${BOARD_LABELS_FR[b.ironingBoard!]}`}
@@ -302,6 +332,29 @@ function BookingCard({ b, tz, canCancel, invoices, slotStep, partners }: {
         style={{ gridTemplateRows: open ? "1fr" : "0fr", transitionTimingFunction: "var(--ease-silk)" }}>
         <div className="overflow-hidden">
           <div className="space-y-3 border-t border-gold-300/40 px-5 py-5 text-[0.85rem]">
+            {b.awaitingCall && !cancelled && (
+              <div className="border border-[#B4453C]/40 bg-[#B4453C]/5 px-4 py-3">
+                <p className="font-medium text-[#8E332C]">
+                  {b.travelZone || "Zone C"}, client à appeler :{" "}
+                  <a href={`tel:${b.clientPhone.replace(/[^\d+]/g, "")}`} className="underline">{b.clientPhone}</a>
+                </p>
+                <p className="mt-1 text-[0.78rem] text-ink-500">
+                  Le créneau est retenu, mais le client n&apos;a reçu qu&apos;un accusé : « Nous vous appellerons pour confirmer la séance et les détails du déplacement. » Appelez-le, puis confirmez ici. S&apos;il refuse, annulez la séance plus bas : le créneau se libère.
+                </p>
+                <button type="button" onClick={confirmCalled} disabled={callBusy}
+                  className="mt-3 border border-gold-500 px-3 py-2 text-[10px] uppercase tracking-[0.14em] text-gold-700 transition-colors hover:bg-gold-300/10 disabled:opacity-40">
+                  {callBusy ? "Envoi en cours…" : "Client appelé, séance confirmée"}
+                </button>
+                <span className="mt-1 block text-[0.74rem] text-ink-400">
+                  Le client reçoit la confirmation habituelle : courriel, texto et invitation à l&apos;agenda.
+                </span>
+                {callDone && (
+                  <span role="status" className={`mt-1 block text-[0.76rem] ${callDone.ok && !callDone.error ? "text-gold-700" : "text-[#8E332C]"}`}>
+                    {callDone.ok ? callDone.error ?? "Séance confirmée, la confirmation est partie." : callDone.error}
+                  </span>
+                )}
+              </div>
+            )}
             <Line label="Téléphone"><a href={`tel:${b.clientPhone.replace(/\D/g, "")}`} className="text-gold-700 hover:underline">{b.clientPhone}</a></Line>
             <Line label="Courriel"><a href={`mailto:${b.clientEmail}`} className="break-all text-gold-700 hover:underline">{b.clientEmail}</a></Line>
             <Line label="Adresse"><a href={maps} target="_blank" rel="noopener noreferrer" className="text-gold-700 hover:underline">{b.address}, {b.city} {b.postalCode}</a></Line>

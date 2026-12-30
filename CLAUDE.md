@@ -1451,14 +1451,76 @@ il n'appelle jamais le 911.
 Deux étages, dans `lib/travel.ts`. Des **secteurs** (Saint-Lambert, Verdun,
 Candiac… une vingtaine, ceux du profil Google), chacun reconnu aux trois premiers
 caractères du code postal, rattachés à des **zones** qui portent les deux
-tarifs et leur propre seuil. Un code hors de tout secteur actif ne peut pas
-réserver en ligne : le client est invité à appeler.
+tarifs et leur propre seuil.
 
-**Deux zones depuis le 23 octobre 2026.** La zone A, sans frais, réunit
+**Trois zones depuis le 30 décembre 2026, et plus aucun refus** (décision de
+l'artisan : une cliente de Montréal-Nord n'avait pas pu réserver). Seul un
+code postal mal écrit bloque une séance ou un abonnement (`isPostalCode`,
+au serveur comme au vérificateur, qui dit « Ce code postal n'est pas
+valide. »). Une zone peut porter un **repli** (`Zone.fallback`) : `"H"`
+prend tout code de l'île (H) qu'aucun secteur ne nomme, `"*"` tout autre
+code canadien. `zoneFor` lit d'abord les secteurs, puis le repli H, puis
+le repli `*`. Aujourd'hui :
+- **Zone A**, sans frais : les secteurs d'avant (Rive-Sud proche, centre de
+  Montréal), plus Hochelaga-Maisonneuve, Rosemont–La Petite-Patrie,
+  Villeray et Parc-Extension, Centre-Sud, Côte-des-Neiges, Petite-Bourgogne
+  et Pointe-Saint-Charles, Saint-Henri, les tours du centre-ville ;
+- **Zone B**, 15 $ sous 3 h, 10 $ dès 3 h : Saint-Jean-sur-Richelieu,
+  Sainte-Julie, Laval (H7), Saint-Basile-le-Grand, Belœil et McMasterville,
+  Mont-Saint-Hilaire, Saint-Constant, Delson, Sainte-Catherine, Châteauguay,
+  et, par son repli H, tout le reste de l'île (Montréal-Nord compris) ;
+- **Zone C**, 25 $ et 20 $, réglables dans l'onglet : sans secteur, le repli
+  `*`, partout ailleurs au Canada. Elle porte `callFirst`.
+
+**La zone C, client à appeler.** La séance ou l'abonnement s'écrit, le
+créneau est retenu (agenda compris, sans invité), mais le client ne lit
+jamais qu'il est confirmé : avant de réserver, puis dans son courriel et
+son texto, « Votre adresse est plus éloignée. Nous vous appellerons pour
+confirmer la séance et les détails du déplacement. » (`CALL_FIRST`,
+`lib/brand.ts`). La ligne porte `call_first` ; tant que `call_confirmed_at`
+est nul (`awaitingCall`, `subAwaitingCall`), l'avis de l'artisan dit « Zone
+C, client à appeler » avec le numéro (courriel et texto), l'onglet
+Rendez-vous ou Abonnés montre l'encadré et le bouton « Client appelé,
+séance confirmée » (`confirmCall`, `confirmSubscriptionCall` : une mise à
+jour atomique, puis la confirmation habituelle, courriel et texto, et
+l'invitation à l'événement, `inviteToEvent`) ; un second clic n'envoie
+rien. Le rappel de la veille attend l'appel. S'il refuse, l'artisan annule
+comme d'habitude, et le créneau se libère.
+
+**La phrase de la zone desservie** : « Partout à Montréal et sur la
+Rive-Sud. Plus loin, réservez en ligne et nous vous appelons. »
+(`zoneText.everywhere`), dès qu'une zone porte le repli `*` ; sans elle,
+les secteurs se nomment comme avant. Tarifs montre les trois zones en
+version courte (`summaryFr`, `summaryEn` ; les secteurs repliés dessous),
+leurs frais et le vérificateur. La liste « Copier pour Google » s'arrête à
+20 lignes : Montréal et Laval en tête quand le repli H existe, puis les
+secteurs dans l'ordre de l'onglet ; les arrondissements de Longueuil
+portent `google: false`, et ce qui dépasse se dit sous la liste
+(aujourd'hui McMasterville). Un quartier de la liste de l'artisan ne paraît
+que si chacun de ses codes est **nommé** par un secteur actif
+(`namedSector`, pas le repli) : la description de l'accueil garde ainsi sa
+garde. « Aucuns frais de déplacement à Montréal » ne paraît plus
+(`montrealTravelFree` est faux), ni aucun message « hors zone » des séances
+et abonnements : ils dorment dans `lib/i18n/retired.ts`. La collecte garde
+ses propres zones et ses frais, et le court `/llms.txt` ne liste plus les
+secteurs (il dépassait 6 Ko).
+
+La production y passe par la migration unique `zones-2026-12-abc`
+(`threeZones2026`, dans `bootstrap()`), qui part de la grille enregistrée :
+noms, tarifs et ordre gardés, Sainte-Julie passée de A à B, chaque secteur
+neuf ajouté seulement si ni son nom ni sa clé n'existent (Montréal-Nord
+ajouté à la main n'est pas doublé), un préfixe déjà pris jamais repris,
+zone C ajoutée (clé `c`, ou `c2`… si prise), le tout noté dans
+`nivex_zone_history`. Si la grille porte un conflit qu'on ne tranche pas à
+la place de l'artisan (`threeZones2026Problems`), la migration ne s'inscrit
+pas : elle note `zones_abc_blocked` au journal et réessaie au démarrage
+suivant. `mergeZonesAB` ne touche plus une grille qui porte un repli.
+
+**Deux zones du 23 octobre au 30 décembre 2026.** La zone A, sans frais, réunit
 l'ancienne A et l'ancienne B : la Rive-Sud proche, Chambly, Candiac, La
 Prairie et tous les quartiers de Montréal. La zone B est l'ancienne C :
 Saint-Jean-sur-Richelieu, à 15 $ sous trois heures et 10 $ à partir de trois
-heures. Il n'y a plus de zone C. La production y est passée par la
+heures. Il n'y avait plus de zone C. La production y est passée par la
 migration unique `zones-2026-ab` (`mergeZonesAB`, dans `bootstrap()`), qui
 ne transforme la grille que si elle porte encore les zones a, b et c, et
 seulement si personne ne l'a enregistrée entre la lecture et l'écriture ;
@@ -1494,7 +1556,8 @@ zone qu'ils portent.
   déplacement (`montrealTravelFree`), « Aucuns frais de déplacement à
   Montréal » paraît en tête de la page, dans ses conditions, dans sa
   question sur les frais et dans `/llms.txt` ; la phrase s'efface
-  d'elle-même si l'onglet remet un quartier dans une zone payante. La
+  d'elle-même si l'onglet remet un quartier dans une zone payante (c'est le
+  cas depuis le 30 décembre 2026 : le reste de l'île est en zone B). La
   réponse sur les zones de l'accueil, qui la portait (`{check}`), a cédé
   sa place le 13 novembre 2026 à « Venez-vous dans mon quartier ? ».
 - L'ancienne colonne `service_area` n'est plus lue du tout. Elle reste en
@@ -1516,10 +1579,10 @@ Candiac, Saint-Jean-sur-Richelieu…), et rien n'en est retiré. C'est une
 vitrine tenue par la grille : un quartier ne paraît que si la réservation
 accepte chacun de ses codes (`servedAreas`), si bien qu'un secteur
 désactivé dans l'onglet l'efface de lui-même. Elle paraît :
-- sur l'accueil, juste avant les tarifs (`#secteurs`, `components/home/Areas.tsx`),
-  centrée, des noms sans code postal, puis « Votre secteur n'y est pas ?
-  Écrivez-nous : nous vous répondons rapidement. », le lien menant au bloc
-  « Nous écrire » ;
+- sur l'accueil, juste avant les tarifs (`#secteurs`, `components/home/Areas.tsx`) :
+  depuis le 30 décembre 2026, la phrase « Partout à Montréal et sur la
+  Rive-Sud… » et un lien vers les frais de chaque zone (la liste des noms
+  y revient si la zone C disparaît) ;
 - sur Tarifs, en tête du bloc des frais de déplacement, à la place de la
   phrase de tous les secteurs, que le tableau des zones donne juste
   dessous ;
@@ -1884,7 +1947,7 @@ desservie, journal, provenance, familles de sources, robots, bilan,
 lectures de la vidéo, Google Ads : script du head joué sur un faux
 navigateur, conversion unique, gclid, bannière et politique),
 `travel` (secteurs, zones, frais,
-conflits de préfixes, historique, Montréal, les quartiers de l'artisan et
+conflits de préfixes, historique, les trois zones et leur migration, le repli de l'île et du Canada, le code mal écrit, la liste pour Google à 20 lignes, Montréal, les quartiers de l'artisan et
 leur migration, l'horaire daté dans la ligne, la fiche et llms.txt, titres et descriptions de chaque
 page, hreflang, fiche LocalBusiness, llms.txt, robots, plan du site, origine
 www, IndexNow, la vidéo : fichier en lecture continue, VideoObject, page de
@@ -2009,6 +2072,14 @@ Ce que les tests ne couvrent pas, et qu'il faut éprouver autrement :
   ajoutée dans les revenus et absent du suivi
   (`tools/local/scenario-nettoyage.mjs`, relais lancé ; tout s'efface,
   `KEEP=1` garde tout pour regarder l'onglet Collectes).
+
+- **Les trois zones, par le vrai code** : les codes d'essai de l'artisan
+  au vérificateur (J4K et H2S sans frais, H1G et H7N à 15 $ et 10 $, J6A et
+  G1R à 25 $ et 20 $ avec l'appel, un code mal écrit refusé), une séance en
+  zone B et une en zone C (reçue, jamais dite confirmée, sans invitation ni
+  rappel avant l'appel, puis « Client appelé, séance confirmée », une seule
+  fois), un abonnement en zone B et un en zone C
+  (`tools/local/scenario-trois-zones.mjs`, relais lancé ; tout s'efface).
 
 - **Le schéma.** `bootstrap()` ne s'exécute qu'en production. Passez-le
   sur un vrai PostgreSQL, **deux fois** pour l'idempotence : le banc le

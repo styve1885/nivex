@@ -1,22 +1,20 @@
+import Link from "next/link";
 import { Reveal } from "../Reveal";
-import { AreaList, AreaMissing } from "../AreaList";
 import type { Dict } from "@/lib/i18n";
-import type { ZonePolicy } from "@/lib/travel";
-import { servedAreas } from "@/lib/areas";
+import { servedText, type ZonePolicy } from "@/lib/travel";
 
 /**
- * « Secteurs desservis », juste avant les tarifs : les quartiers de
- * l'artisan, Montréal puis la Rive-Sud, et l'invitation à écrire pour les
- * autres. Courte, centrée, lisible au téléphone : des noms, aucun code
- * postal.
- *
- * Tenue par la grille de la réservation (lib/areas.ts) : un quartier refusé
- * ne paraît pas, et sans aucun quartier la section disparaît.
+ * « Secteurs desservis », juste avant les tarifs. Depuis le 30 décembre
+ * 2026, la maison se déplace partout : la section annonce les régions
+ * entières (`servedText`, la phrase de `zoneText.everywhere`), puis mène aux
+ * frais de chaque zone sur la page Tarifs. La liste des quartiers de
+ * l'artisan (`AreaList`) n'est plus rendue.
  */
 export function Areas({ t, locale, policy }: {
-  t: Pick<Dict, "areas">; locale: "fr" | "en"; policy: ZonePolicy;
+  t: Pick<Dict, "areas" | "zoneText">; locale: "fr" | "en"; policy: ZonePolicy;
 }) {
-  if (!servedAreas(policy).length) return null;
+  const served = servedText(policy, locale, t.zoneText);
+  if (!served) return null;
 
   return (
     <section id="secteurs" className="scroll-mt-24 bg-linen-100 py-24 sm:py-32">
@@ -27,11 +25,14 @@ export function Areas({ t, locale, policy }: {
             {t.areas.title}
           </h2>
         </Reveal>
-        <Reveal delay={90} className="mt-12">
-          <AreaList t={t.areas} locale={locale} policy={policy} />
-        </Reveal>
-        <Reveal delay={150} className="mt-10 text-center">
-          <AreaMissing t={t.areas} href="#contact" />
+        <Reveal delay={90} className="mx-auto mt-10 max-w-2xl text-center">
+          <p className="text-balance font-display text-[1.35rem] font-light leading-[1.7] text-ink-800 sm:text-[1.6rem]">
+            {served}
+          </p>
+          <Link href={`/${locale}/tarifs#deplacement`}
+            className="mt-8 inline-block text-[0.9rem] text-gold-700 underline decoration-gold-400 decoration-1 underline-offset-4 transition-colors hover:text-gold-600">
+            {t.areas.fees}
+          </Link>
         </Reveal>
       </div>
     </section>

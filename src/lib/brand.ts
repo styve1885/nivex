@@ -279,3 +279,13 @@ export const SUBSCRIBER_HOURLY_DISCOUNT_CENTS = 500;
  * rythme, jusqu'à ce nombre ; au-delà, l'artisan la replace à la main.
  */
 export const MAKEUP_SEARCH_STEPS = 8;
+
+/**
+ * La phrase de l'artisan pour une adresse de la zone C (30 décembre 2026),
+ * mot pour mot : avant de confirmer, dans le courriel et dans le texto. Elle
+ * ne dit jamais que la séance est confirmée.
+ */
+export const CALL_FIRST = {
+  fr: "Votre adresse est plus éloignée. Nous vous appellerons pour confirmer la séance et les détails du déplacement.",
+  en: "Your address is farther away. We will call you to confirm the session and the travel details.",
+} as const;

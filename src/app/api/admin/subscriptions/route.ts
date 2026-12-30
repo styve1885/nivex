@@ -14,6 +14,7 @@ import {
   setEarlyArrival, setGuaranteedPrice, setSubscriptionReminders,
   setPaid, setTravelFee, syncVisitCalendar,
   SubscriptionError, type SubscriptionFull, type VisitMoved,
+  confirmSubscriptionCall, subAwaitingCall,
 } from "@/lib/subscriptions";
 import { clientBehind, type Booking } from "@/lib/bookings";
 
@@ -60,6 +61,8 @@ function serialise(f: SubscriptionFull, tz: string) {
     lastClientEmailAt: lastEmail?.clientEmailedAt?.toISOString() ?? null,
     lastClientEmailKind: lastEmail?.clientEmailKind ?? null,
     clientNeverEmailed: !visits.some((v) => v.clientEmailKind),
+    /* Zone C : l'abonnement attend l'appel de l'artisan. */
+    awaitingCall: subAwaitingCall(sub),
     clientBehind: visits.filter((v) => clientBehind(v, now)).length,
     cycles: view.cycles.map((c) => ({
       cycle: c.cycle, done: c.done, complete: c.complete, paidAt: c.paidAt, overdue: c.overdue,
@@ -151,6 +154,7 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("renew"), id: Id, skipConflicts: z.boolean().default(false), notify: Notify }),
   z.object({ action: z.literal("end"), id: Id, notify: Notify }),
   z.object({ action: z.literal("update"), id: Id }),
+  z.object({ action: z.literal("callConfirmed"), id: Id }),
   z.object({ action: z.literal("delete"), id: Id }),
   z.object({ action: z.literal("resync"), id: Id }),
 ]);
@@ -265,6 +269,11 @@ export async function POST(req: NextRequest) {
         /* « Envoyer la confirmation au client » : l'horaire à jour, d'un
            seul courriel. */
         const r = await sendSubscriptionUpdate(a.id, host);
+        return NextResponse.json({ ok: r.ok, detail: r.error ?? undefined });
+      }
+      case "callConfirmed": {
+        /* Zone C : « Client appelé, abonnement confirmé ». */
+        const r = await confirmSubscriptionCall(a.id, host);
         return NextResponse.json({ ok: r.ok, detail: r.error ?? undefined });
       }
       case "resync": {

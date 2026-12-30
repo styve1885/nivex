@@ -1,5 +1,5 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
-import { DEFAULT_ZONE_POLICY, addAreaSectors, describeChanges, mergeZonesAB, type ZonePolicy } from "./travel";
+import { DEFAULT_ZONE_POLICY, addAreaSectors, describeChanges, mergeZonesAB, threeZones2026, threeZones2026Problems, type ZonePolicy } from "./travel";
 import { DATACENTER_CITIES, PERSONAL_PATH } from "./attribution";
 import { repricePickup2026 } from "./pickup-shared";
 
@@ -1222,6 +1222,57 @@ async function bootstrap() {
     }
   }
 
+  /* Le 30 décembre 2026, trois zones et plus aucun refus (`threeZones2026`) :
+     la zone A reçoit les quartiers de l'île nommés par l'artisan, la zone B
+     garde ses frais, reçoit la Rive-Sud plus éloignée et Montréal-Nord, et
+     couvre tout autre code en H ; une zone C couvre tout autre code postal
+     canadien, à 25 $ et 20 $, le client appelé avant la confirmation. La
+     grille enregistrée est le point de départ ; même garde que les
+     migrations des zones d'avant. Les réservations et les abonnements
+     gardent les frais qu'ils portent. */
+  const abcDone = (await q`SELECT 1 FROM nivex_migrations WHERE name = 'zones-2026-12-abc'`).length > 0;
+  if (!abcDone) {
+    const row = (await q`SELECT travel_policy FROM nivex_settings WHERE id = 1`)[0] as { travel_policy?: unknown } | undefined;
+    const before = row?.travel_policy;
+    const after = threeZones2026(before);
+    const blocked = threeZones2026Problems(before);
+    if (blocked.length) {
+      /* La grille de l'artisan poserait un conflit : rien ne change, rien ne
+         s'inscrit, et le journal le dit ; la migration repasse ensuite. */
+      await q`INSERT INTO nivex_events (kind, detail)
+        VALUES ('zones_abc_blocked', ${JSON.stringify({ problems: blocked.slice(0, 5) })}::jsonb)`.catch(() => {});
+    } else if (!after) {
+      await q`INSERT INTO nivex_migrations (name) VALUES ('zones-2026-12-abc') ON CONFLICT (name) DO NOTHING`;
+    } else {
+      const changes = [ABC_NOTE, ...describeChanges(before as ZonePolicy, after)];
+      await q`
+        WITH upd AS (
+          UPDATE nivex_settings SET travel_policy = ${JSON.stringify(after)}::jsonb, updated_at = now()
+          WHERE id = 1 AND travel_policy = ${JSON.stringify(before)}::jsonb
+            AND NOT EXISTS (SELECT 1 FROM nivex_migrations WHERE name = 'zones-2026-12-abc')
+          RETURNING 1
+        ), done AS (
+          INSERT INTO nivex_migrations (name) SELECT 'zones-2026-12-abc' FROM upd
+          ON CONFLICT (name) DO NOTHING
+          RETURNING name
+        )
+        INSERT INTO nivex_zone_history (summary, author)
+        SELECT value, 'migration'
+        FROM jsonb_array_elements_text(${JSON.stringify(changes)}::jsonb) WITH ORDINALITY
+        WHERE EXISTS (SELECT 1 FROM done)
+        ORDER BY ordinality`;
+    }
+  }
+
+  /* Le client à appeler (30 décembre 2026) : une séance ou un abonnement
+     pris dans une zone qui le demande (zone C) s'enregistre et retient son
+     créneau ; le client lit qu'on l'appellera, et l'artisan confirme depuis
+     l'admin. Faux pour tout ce qui existait. */
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS call_first boolean NOT NULL DEFAULT false`;
+  await q`ALTER TABLE nivex_bookings ADD COLUMN IF NOT EXISTS call_confirmed_at timestamptz`;
+  await q`ALTER TABLE nivex_subscriptions ADD COLUMN IF NOT EXISTS call_first boolean NOT NULL DEFAULT false`;
+  await q`ALTER TABLE nivex_subscriptions ADD COLUMN IF NOT EXISTS call_confirmed_at timestamptz`;
+
   /* Le suivi de sécurité (11 décembre 2026, lib/safety.ts) : la personne
      qui fait chaque visite (`nivex_staff`, l'artisan seul pour l'instant),
      les visites ajoutées à la main, les gestes posés sur chaque visite
@@ -1438,6 +1489,7 @@ const ZONES_NOTE = "Deux zones au lieu de trois : la zone A réunit les ancienne
   + "l'ancienne zone C devient la zone B, à 15 $ sous 3 h et 10 $ à partir de 3 h.";
 
 /* La première ligne de l'historique de la migration des quartiers. */
+const ABC_NOTE = "Trois zones : tout code postal canadien bien écrit peut réserver. Zone B pour tout autre code en H (île de Montréal et Laval), zone C pour le reste du Canada, client appelé avant la confirmation.";
 const AREAS_NOTE = "Liste de quartiers du site : Ville de Mont-Royal entre dans la grille, et Griffintown y est nommé.";
 
 /* La note de la bascule, écrite depuis la grille qu'elle pose. */

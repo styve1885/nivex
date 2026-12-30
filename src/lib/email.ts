@@ -1,5 +1,5 @@
 import { formatDateTime, formatLongDate, minutesToText, formatMoney } from "./time";
-import { CANCEL_WINDOW_HOURS, CONTACT_EMAIL, PHONE, PHONE_HREF } from "./brand";
+import { CALL_FIRST, CANCEL_WINDOW_HOURS, CONTACT_EMAIL, PHONE, PHONE_HREF } from "./brand";
 import { estimateRange, itemText, moneyRange, type ItemLike } from "./items";
 import { BOARD_LABELS_FR, boardNeedsContact, type BoardAnswer } from "./board";
 
@@ -57,6 +57,10 @@ export type BookingEmailData = {
   /* L'invitation à l'agenda est-elle réellement partie ? Faux, la
      confirmation n'en parle pas. Absent, elle en parle comme avant. */
   invited?: boolean;
+  /* Zone C, en attente de l'appel de l'artisan (30 décembre 2026) : le
+     client lit qu'on l'appellera, jamais que la séance est confirmée ;
+     l'artisan lit « Zone C, client à appeler ». */
+  callFirst?: boolean;
   /* D'où vient ce client. Absent pour les rendez-vous pris avant la mesure,
      et absent aussi du courriel du client : cela ne regarde que l'artisan. */
   origin?: {
@@ -118,6 +122,8 @@ function button(href: string, label: string): string {
 const T = {
   fr: {
     subject: (ref: string) => `Votre séance NIVEX est confirmée · ${ref}`,
+    receivedSubject: (ref: string) => `Demande de séance NIVEX reçue · ${ref}`,
+    receivedIntro: "Nous avons bien reçu votre demande de séance, et le créneau vous est réservé.",
     hi: (n: string) => `Bonjour ${n},`,
     intro: "Votre séance de repassage à domicile est confirmée. Votre artisan a été prévenu et l'invitation a été ajoutée à votre agenda.",
     introNoInvite: "Votre séance de repassage à domicile est confirmée. Votre artisan a été prévenu.",
@@ -151,6 +157,8 @@ const T = {
     cancelBye: "Au plaisir de vous revoir.",
     // Artisan
     ownerSubject: (n: string, ref: string) => `Nouvelle réservation — ${n} · ${ref}`,
+    toCall: (zone: string) => `${zone}, client à appeler`,
+    toCallNote: "Le créneau est retenu. Appelez le client pour confirmer la séance et le déplacement, puis touchez « Client appelé, séance confirmée » dans l'onglet Rendez-vous : la confirmation lui part alors. Si vous refusez, annulez comme d'habitude.",
     board: "Planche à repasser", toContact: "À contacter",
     boardContactNote: "Le client n'a pas de planche en bon état, ou n'en est pas sûr : contactez-le avant la séance.",
     ownerIntro: "Une nouvelle séance vient d'être réservée sur le site.",
@@ -162,6 +170,8 @@ const T = {
   },
   en: {
     subject: (ref: string) => `Your NIVEX session is confirmed · ${ref}`,
+    receivedSubject: (ref: string) => `NIVEX session request received · ${ref}`,
+    receivedIntro: "We have received your session request, and the time slot is held for you.",
     hi: (n: string) => `Hello ${n},`,
     intro: "Your in-home ironing session is confirmed. Your craftsman has been notified and the invitation has been added to your calendar.",
     introNoInvite: "Your in-home ironing session is confirmed. Your craftsman has been notified.",
@@ -266,7 +276,9 @@ export function clientConfirmation(d: BookingEmailData) {
   const when = formatDateTime(d.startsAt, d.timezone, d.locale);
   const dur = minutesToText(d.durationMinutes, d.locale);
   const money = estimateText(d);
-  const intro = d.invited === false ? t.introNoInvite : t.intro;
+  /* Zone C : la demande est reçue et le créneau retenu, rien de plus. */
+  const intro = d.callFirst ? `${t.receivedIntro} ${CALL_FIRST[d.locale]}`
+    : d.invited === false ? t.introNoInvite : t.intro;
 
   const inner = `
   <tr><td style="padding:36px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
@@ -314,7 +326,7 @@ export function clientConfirmation(d: BookingEmailData) {
     `NIVEX · ${d.businessPhone} · ${d.businessEmail}`,
   ].filter(Boolean).join("\n");
 
-  return { subject: t.subject(d.ref), html: shell(inner, `${when} — ${d.ref}`, d.businessEmail, d.locale), text };
+  return { subject: d.callFirst ? t.receivedSubject(d.ref) : t.subject(d.ref), html: shell(inner, `${when} — ${d.ref}`, d.businessEmail, d.locale), text };
 }
 
 /**
@@ -457,6 +469,14 @@ function boardText(d: BookingEmailData): string {
   return `${t.board}: ${BOARD_LABELS_FR[d.ironingBoard]}${boardNeedsContact(d.ironingBoard) ? ` · ${t.toContact}` : ""}`;
 }
 
+/** L'encadré « Zone C, client à appeler » des avis de l'artisan : la zone, le numéro, la marche à suivre. */
+export function callBoxHtml(title: string, phone: string, note: string): string {
+  return `<div style="margin:0 0 22px;padding:14px 18px;border-left:3px solid #8E332C;background:${LINEN};">
+      <div style="font-size:15px;color:#8E332C;"><strong>${esc(title)}</strong> · <a href="tel:${esc(phone.replace(/[^\d+]/g, ""))}" style="color:#8E332C;">${esc(phone)}</a></div>
+      <div style="margin-top:6px;font-size:13px;line-height:1.7;color:${MUTED};">${esc(note)}</div>
+    </div>`;
+}
+
 export function ownerNotification(d: BookingEmailData, cancelled = false) {
   const t = T.fr; // l'artisan lit en français
   /* Les montants aussi, même quand le client a réservé en anglais : sinon
@@ -466,10 +486,13 @@ export function ownerNotification(d: BookingEmailData, cancelled = false) {
   const dur = minutesToText(d.durationMinutes, "fr");
   const money = estimateText(fr);
   const maps = `https://maps.google.com/?q=${encodeURIComponent(`${d.address}, ${d.city}, QC ${d.postalCode}`)}`;
+  const toCall = !cancelled && Boolean(d.callFirst);
+  const zoneName = d.travelZone || "Zone C";
 
   const inner = `
   <tr><td style="padding:34px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
     <p style="margin:0 0 22px;font-size:15px;line-height:1.7;color:${MUTED};">${esc(cancelled ? t.ownerCancelIntro : t.ownerIntro)}</p>
+    ${toCall ? callBoxHtml(t.toCall(zoneName), d.clientPhone, t.toCallNote) : ""}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${row(t.when, `<strong style="font-size:16px;${cancelled ? "text-decoration:line-through;" : ""}">${esc(when)}</strong>`)}
       ${row(t.client, `<strong>${esc(d.clientName)}</strong>`)}
@@ -490,6 +513,7 @@ export function ownerNotification(d: BookingEmailData, cancelled = false) {
 
   const text = [
     cancelled ? t.ownerCancelIntro : t.ownerIntro, "",
+    ...(toCall ? [`${t.toCall(zoneName).toUpperCase()} : ${d.clientPhone}`, t.toCallNote, ""] : []),
     `${t.when}: ${when}`, `${t.client}: ${d.clientName}`,
     `${t.phone}: ${d.clientPhone}`, `${t.email}: ${d.clientEmail}`,
     `${t.where}: ${d.address}, ${d.city} ${d.postalCode}`, `${t.what}:`, itemsText(d),
@@ -505,7 +529,7 @@ export function ownerNotification(d: BookingEmailData, cancelled = false) {
   return {
     subject: cancelled
       ? t.ownerCancelSubject(d.clientName, d.ref)
-      : `${t.ownerSubject(d.clientName, d.ref)}${contact ? ` · ${t.toContact}` : ""}`,
+      : `${t.ownerSubject(d.clientName, d.ref)}${toCall ? ` · ${t.toCall(zoneName)}` : ""}${contact ? ` · ${t.toContact}` : ""}`,
     html: shell(inner, `${when} — ${d.clientName}`, d.businessEmail),
     text,
   };
@@ -777,6 +801,8 @@ export type SubscriptionEmailData = {
   siteUrl: string;
   businessPhone: string;
   businessEmail: string;
+  /** Zone C, en attente de l'appel de l'artisan (30 décembre 2026) : la demande est reçue, rien n'est encore confirmé. */
+  callFirst?: boolean;
 };
 
 /** Une visite précise, pour un rappel ou un changement. */
@@ -813,6 +839,8 @@ const S = {
     rhythm: (w: number) => w === 1 ? "chaque semaine" : w === 2 ? "aux deux semaines" : `toutes les ${w === 4 ? "quatre" : w} semaines`,
     slot: (wd: string, hm: string) => `le ${wd}, à ${hm}`,
     subject: (plan: string, ref: string) => `Votre abonnement ${plan} est confirmé · ${ref}`,
+    receivedSubject: (plan: string, ref: string) => `Demande d'abonnement ${plan} reçue · ${ref}`,
+    receivedIntro: "Nous avons bien reçu votre demande d'abonnement, et ces créneaux vous sont réservés.",
     intro: "Votre abonnement est en place. Vos visites sont réservées dans notre agenda : personne d'autre ne peut prendre ces créneaux.",
     plan: "Formule", rhythmLabel: "Rythme", first: "Première visite", series: "Visites réservées",
     seriesValue: (n: number, last: string) => n === 1 ? `Une visite, le ${last}` : `${n} visites, jusqu'au ${last}`,
@@ -858,6 +886,8 @@ const S = {
     rhythm: (w: number) => w === 1 ? "every week" : w === 2 ? "every other week" : `every ${w === 4 ? "four" : w} weeks`,
     slot: (wd: string, hm: string) => `${wd}s at ${hm}`,
     subject: (plan: string, ref: string) => `Your ${plan} subscription is confirmed · ${ref}`,
+    receivedSubject: (plan: string, ref: string) => `${plan} subscription request received · ${ref}`,
+    receivedIntro: "We have received your subscription request, and these time slots are held for you.",
     intro: "Your subscription is in place. Your visits are reserved in our calendar: nobody else can take these slots.",
     plan: "Plan", rhythmLabel: "Rhythm", first: "First visit", series: "Visits reserved",
     seriesValue: (n: number, last: string) => n === 1 ? `One visit, on ${last}` : `${n} visits, until ${last}`,
@@ -961,10 +991,12 @@ export function subscriptionConfirmation(d: SubscriptionEmailData) {
   const seriesText = t.seriesValue(d.visits.length, dayOf(last, d.timezone, d.locale));
   const next = d.visits.slice(0, 6).map((v) => dayOf(v, d.timezone, d.locale));
   const fee = formatMoney(d.feePerVisitCents, d.currency, d.locale);
+  /* Zone C : la demande est reçue, les créneaux retenus, rien de plus. */
+  const intro = d.callFirst ? `${t.receivedIntro} ${CALL_FIRST[d.locale]}` : t.intro;
 
   const inner = `
   <tr><td style="padding:36px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
-    ${opening(d.clientName, t.intro, d.locale)}
+    ${opening(d.clientName, intro, d.locale)}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${row(t.plan, `<strong>${esc(d.planName)}</strong>`)}
       ${row(t.rhythmLabel, esc(`${slot}, ${t.rhythm(d.everyWeeks)}`))}
@@ -988,7 +1020,7 @@ export function subscriptionConfirmation(d: SubscriptionEmailData) {
   </td></tr>`;
 
   const text = [
-    T[d.locale].hi(d.clientName.split(" ")[0]), "", t.intro, "",
+    T[d.locale].hi(d.clientName.split(" ")[0]), "", intro, "",
     `${t.plan}: ${d.planName}`,
     `${t.rhythmLabel}: ${slot}, ${t.rhythm(d.everyWeeks)}`,
     `${t.first}: ${firstText}`,
@@ -1005,7 +1037,7 @@ export function subscriptionConfirmation(d: SubscriptionEmailData) {
     `NIVEX · ${d.businessPhone} · ${d.businessEmail}`,
   ].filter((x) => x !== null).join("\n");
 
-  return { subject: t.subject(d.planName, d.ref), html: shell(inner, `${slot} — ${d.ref}`, d.businessEmail, d.locale), text };
+  return { subject: (d.callFirst ? t.receivedSubject : t.subject)(d.planName, d.ref), html: shell(inner, `${slot} — ${d.ref}`, d.businessEmail, d.locale), text };
 }
 
 /** La fiche de l'artisan pour un nouvel abonnement. */
@@ -1019,10 +1051,14 @@ export function subscriptionOwnerNotification(d: SubscriptionEmailData, byOwner 
     ? "L'abonnement que vous venez d'entrer est en place, et ses visites sont dans votre agenda."
     : "Un nouvel abonnement vient d'être pris sur le site. Ses visites sont dans votre agenda.")
     + (quiet ? ` ${QUIET_NOTE}` : "");
+  const toCall = Boolean(d.callFirst) && !byOwner;
+  const callTitle = T.fr.toCall(d.travelZone || "Zone C");
+  const callNote = "Les créneaux sont retenus. Appelez le client pour confirmer l'abonnement et le déplacement, puis touchez « Client appelé, abonnement confirmé » dans l'onglet Abonnés : la confirmation lui part alors. Si vous refusez, mettez fin à l'abonnement comme d'habitude.";
 
   const inner = `
   <tr><td style="padding:34px 40px 8px;font-family:Helvetica,Arial,sans-serif;color:${INK};">
     <p style="margin:0 0 22px;font-size:15px;line-height:1.7;color:${MUTED};">${esc(intro)}</p>
+    ${toCall ? callBoxHtml(callTitle, d.clientPhone, callNote) : ""}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${row("Client", `<strong>${esc(d.clientName)}</strong>`)}
       ${row("Téléphone", `<a href="tel:${esc(d.clientPhone.replace(/[^\d+]/g, ""))}" style="color:${GOLD};text-decoration:none;">${esc(d.clientPhone)}</a>`)}
@@ -1041,6 +1077,7 @@ export function subscriptionOwnerNotification(d: SubscriptionEmailData, byOwner 
 
   const text = [
     intro, "",
+    ...(toCall ? [`${callTitle.toUpperCase()} : ${d.clientPhone}`, callNote, ""] : []),
     `Client : ${d.clientName}`, `Téléphone : ${d.clientPhone}`, `Courriel : ${d.clientEmail}`,
     `Adresse : ${d.address}, ${d.city} ${d.postalCode}`,
     `Formule : ${d.planName}`, `Rythme : ${slot}, ${S.fr.rhythm(d.everyWeeks)}`,
@@ -1052,7 +1089,7 @@ export function subscriptionOwnerNotification(d: SubscriptionEmailData, byOwner 
   ].filter(Boolean).join("\n");
 
   return {
-    subject: `${byOwner ? "Abonnement entré" : "Nouvel abonnement"}${quiet ? ", client non averti" : ""} — ${d.clientName} · ${d.planName}`,
+    subject: `${byOwner ? "Abonnement entré" : "Nouvel abonnement"}${quiet ? ", client non averti" : ""} — ${d.clientName} · ${d.planName}${toCall ? ` · ${callTitle}` : ""}`,
     html: shell(inner, `${d.clientName} — ${d.planName}`, d.businessEmail),
     text,
   };

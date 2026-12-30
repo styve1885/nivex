@@ -2,7 +2,8 @@
 
 import { addDaysToKey } from "@/lib/time";
 
-export const POSTAL_RE = /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/;
+/* La règle du serveur (lib/travel.ts) : seul un code mal écrit bloque. */
+export { POSTAL_CODE_RE as POSTAL_RE } from "@/lib/travel";
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function normalisePostal(v: string): string {

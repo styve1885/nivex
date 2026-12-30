@@ -15,6 +15,7 @@ const {
   activePrefixes, thresholdText, policyProblems, describeChanges, orderedSectors, joinList,
   isMontrealSector, montrealNames, montrealFees, sectorsByRegion, servedRegions,
   montrealTravelFree, feeZones, mergeZonesAB, addAreaSectors, zoneFeeCents, DEFAULT_ZONE_POLICY,
+  isPostalCode, threeZones2026, threeZones2026Problems, googleAreas, islandFallback, canadaZone,
 } = await import("../src/lib/travel.ts");
 const { faqFill } = await import("../src/components/home/faq-fill.ts");
 const { cycleTravel, cycleTravelText } = await import("../src/lib/pricing.ts");
@@ -41,7 +42,7 @@ const { indexNowBody, changedStamps, currentStamps, keyLocation } = await import
 const { siteOrigin } = await import("../src/lib/google.ts");
 const { readFileSync, readdirSync, statSync } = await import("node:fs");
 const { createHash } = await import("node:crypto");
-const { retiredFr } = await import("../src/lib/i18n/retired.ts");
+const { retiredFr, retiredEn } = await import("../src/lib/i18n/retired.ts");
 const {
   AREAS, DESCRIPTION_AREAS, areaBookable, areaLabel, areasSentence, descriptionAreasServed, servedAreas,
 } = await import("../src/lib/areas.ts");
@@ -76,6 +77,21 @@ const SOIRS = [
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 const P = DEFAULT_ZONE_POLICY;
+/* La grille du code d'avant le 30 décembre 2026 : deux zones, vingt-trois
+   secteurs, aucun repli. Les migrations d'avant partent d'elle. */
+const AVANT_DEC = (() => {
+  const keys = ["saint-lambert", "vieux-longueuil", "longueuil", "greenfield-park", "saint-hubert", "brossard", "boucherville",
+    "saint-bruno", "sainte-julie", "varennes", "chambly", "candiac", "la-prairie", "ile-des-soeurs", "verdun", "vieux-montreal",
+    "westmount", "outremont", "centre-ville", "plateau", "saint-jean", "griffintown", "ville-mont-royal"];
+  return {
+    version: 2,
+    zones: P.zones.slice(0, 2).map(({ fallback, callFirst, summaryFr, summaryEn, ...z }) => z),
+    sectors: keys.map((k) => {
+      const { google, ...x } = clone(P.sectors.find((y) => y.key === k));
+      return { ...x, zoneKey: k === "saint-jean" ? "b" : "a" };
+    }),
+  };
+})();
 const COURT = 120;   // 2 h
 const LONG = 180;    // 3 h pile
 
@@ -96,39 +112,52 @@ const TROIS = {
     { key: "c", nameFr: "Zone C", nameEn: "Zone C", shortFeeCents: 2500, longFeeCents: 2000, thresholdMinutes: 180 },
   ],
   sectors: ORDRE_AVANT.map((k) => {
-    const s = P.sectors.find((x) => x.key === k);
+    const s = AVANT_DEC.sectors.find((x) => x.key === k);
     return { ...s, prefixes: [...s.prefixes], zoneKey: ZONE_AVANT(k, isMontrealSector(s)) };
   }),
 };
 
 console.log("\nLes secteurs, Rive-Sud d'abord, Montréal ensuite");
 
-test("vingt-trois secteurs : Saint-Lambert en tête, puis la Rive-Sud, puis Montréal", () => {
+test("quarante secteurs : Saint-Lambert en tête, puis la Rive-Sud, puis Montréal", () => {
   assert.deepEqual(sectorNames(P, "fr"), [
     "Saint-Lambert", "Vieux-Longueuil", "Longueuil", "Greenfield Park", "Saint-Hubert",
-    "Brossard", "Boucherville", "Saint-Bruno-de-Montarville", "Sainte-Julie", "Varennes",
-    "Chambly", "Candiac", "La Prairie", "Saint-Jean-sur-Richelieu",
+    "Brossard", "Boucherville", "Saint-Bruno-de-Montarville", "Varennes",
+    "Chambly", "Candiac", "La Prairie", "Saint-Jean-sur-Richelieu", "Sainte-Julie",
+    "Châteauguay", "Belœil", "Mont-Saint-Hilaire", "Saint-Constant", "Saint-Basile-le-Grand",
+    "Sainte-Catherine", "Delson", "McMasterville",
     "L'Île-des-Sœurs", "Verdun", "Vieux-Montréal", "Westmount", "Outremont",
     "Centre-ville de Montréal", "Le Plateau-Mont-Royal", "Griffintown", "Ville de Mont-Royal",
+    "Hochelaga-Maisonneuve", "Rosemont–La Petite-Patrie", "Villeray et Parc-Extension", "Centre-Sud",
+    "Côte-des-Neiges", "Petite-Bourgogne et Pointe-Saint-Charles", "Saint-Henri", "Tours du centre-ville",
+    "Montréal-Nord",
   ]);
   const parZone = (k) => P.sectors.filter((s) => s.zoneKey === k).length;
-  assert.equal(parZone("a"), 22);
-  assert.equal(parZone("b"), 1);
-  assert.deepEqual(P.zones.map((z) => z.key), ["a", "b"], "plus de zone C");
+  assert.equal(parZone("a"), 29);
+  assert.equal(parZone("b"), 11);
+  assert.equal(parZone("c"), 0, "la zone C n'a aucune liste : elle reçoit tout le reste du Canada");
+  assert.deepEqual(P.zones.map((z) => [z.key, z.fallback ?? "", Boolean(z.callFirst)]),
+    [["a", "", false], ["b", "H", false], ["c", "*", true]]);
 });
 
 test("chaque préfixe tombe dans sa zone", () => {
   const attendu = {
     a: ["J4G", "J4H", "J4J", "J4K", "J4L", "J4M", "J4N", "J3Y", "J3Z", "J4T", "J4V", "J4P", "J4R", "J4S",
-        "J4W", "J4X", "J4Y", "J4Z", "J4B", "J3V", "J3E", "J3X",
+        "J4W", "J4X", "J4Y", "J4Z", "J4B", "J3V", "J3X",
         "H3E", "H4G", "H4H", "H2Y", "H3Y", "H3Z", "H2V", "H3A", "H3B", "H3G", "H3H",
-        "H3C", "H2Z", "H2L", "H2X", "H2J", "H2T", "H2W", "H2H", "J3L", "J5R", "H3P", "H3R"],
-    b: ["J2W", "J2X", "J2Y", "J3A", "J3B"],
+        "H3C", "H2Z", "H2L", "H2X", "H2J", "H2T", "H2W", "H2H", "J3L", "J5R", "H3P", "H3R",
+        /* 30 décembre 2026 */
+        "H1V", "H1W", "H1T", "H1X", "H1Y", "H2G", "H2S", "H2E", "H2P", "H2R", "H3N", "H2K",
+        "H3S", "H3T", "H3V", "H3W", "H3X", "H3J", "H3K", "H4C", "H4Z", "H5A", "H5B"],
+    b: ["J2W", "J2X", "J2Y", "J3A", "J3B", "J3E", "J6J", "J6K", "J3G", "J3H", "J5A", "J3N", "J5C", "J5B", "H1G", "H1H",
+        /* Le reste de l'île et Laval, par le repli en H. */
+        "H1A", "H4P", "H8N", "H9W", "H7N", "H7A"],
+    c: ["J6A", "G1R", "K1A", "J8X", "J0J", "T2P", "V6B", "J3M"],
   };
   for (const [zone, codes] of Object.entries(attendu)) {
     for (const code of codes) assert.equal(evaluateZone(`${code} 1A1`, COURT, P).zoneKey, zone, `${code} devrait être en zone ${zone.toUpperCase()}`);
   }
-  assert.equal(activePrefixes(P).length, 22 + 23 + 5, "aucun préfixe en trop, aucun oublié");
+  assert.equal(activePrefixes(P).length, 21 + 23 + 23 + 16, "aucun préfixe en trop, aucun oublié");
 });
 
 test("la grille par défaut ne pose aucun problème, et aucun préfixe dans deux zones", () => {
@@ -149,7 +178,7 @@ test("J5R, partagé par Candiac et La Prairie, est en zone A, sans frais", () =>
   assert.deepEqual(deux, ["Candiac", "La Prairie"]);
 });
 
-console.log("\nLes six codes de la vérification, en 2 h et en 3 h");
+console.log("\nLes codes de la vérification, en 2 h et en 3 h");
 
 const VERIF = [
   ["J4J 1A1", "a", 0, 0],
@@ -157,6 +186,13 @@ const VERIF = [
   ["H3E 1A1", "a", 0, 0],
   ["H3B 1A1", "a", 0, 0],
   ["J2W 1A1", "b", 1500, 1000],
+  /* Les essais demandés par l'artisan, le 30 décembre 2026. */
+  ["J4K 2B3", "a", 0, 0],
+  ["H2S 1A1", "a", 0, 0],
+  ["H1G 3K5", "b", 1500, 1000],
+  ["H7N 1A1", "b", 1500, 1000],
+  ["J6A 1A1", "c", 2500, 2000],
+  ["G1R 4P5", "c", 2500, 2000],
 ];
 
 test("frais de la zone selon la durée réservée", () => {
@@ -170,16 +206,17 @@ test("frais de la zone selon la durée réservée", () => {
     assert.equal(a.shortFeeCents, court, "le verdict porte les deux tarifs");
     assert.equal(a.longFeeCents, long);
     assert.equal(a.thresholdMinutes, 180);
+    /* Seule la zone C fait appeler le client avant la confirmation. */
+    assert.equal(a.callFirst, zone === "c", `${code} : appel`);
+    assert.equal(bookable(a), true, `${code} se réserve en ligne`);
   }
 });
 
-test("H1A est hors zone, en 2 h comme en 3 h", () => {
-  for (const d of [COURT, LONG]) {
-    const v = evaluateZone("H1A 1A1", d, P);
-    assert.equal(v.status, "out");
-    assert.equal(bookable(v), false);
-    assert.equal(v.feeCents, 0, "on ne facture pas ce qu'on refuse");
-  }
+test("Montréal-Nord n'existe qu'une fois, en zone B ; un code n'est jamais dans deux zones", () => {
+  assert.deepEqual(P.sectors.filter((s) => s.prefixes.includes("H1G") || s.prefixes.includes("H1H")).map((s) => s.key), ["montreal-nord"]);
+  const zonesDe = new Map();
+  for (const s of P.sectors) for (const x of s.prefixes) zonesDe.set(x, new Set([...(zonesDe.get(x) ?? []), s.zoneKey]));
+  for (const [x, z] of zonesDe) assert.equal(z.size, 1, x);
 });
 
 console.log("\nLe seuil est atteint, non dépassé, et propre à chaque zone");
@@ -199,18 +236,30 @@ test("un seuil changé sur une zone ne touche pas les autres", () => {
   assert.equal(evaluateZone("H3E 1A1", 180, p).feeCents, 1000, "la zone B garde 3 h");
 });
 
-console.log("\nHors zone");
+console.log("\nSeul un code mal écrit est refusé");
 
-test("le reste du Québec ne peut pas réserver en ligne", () => {
-  for (const code of ["G1A 1A1", "H1A 1A1", "J0J 1R0", "H3T 1A1", "K1A 0A6", "J8X 1A1", "J3M 1A1"]) {
-    assert.equal(evaluateZone(code, COURT, P).status, "out", `${code} devrait être hors zone`);
+test("tout code canadien valide se réserve : la zone C reçoit ce que les autres ne prennent pas", () => {
+  for (const code of ["G1A 1A1", "J0J 1R0", "K1A 0A6", "J8X 1A1", "J3M 1A1", "T2P 1J9", "A1A 1A1"]) {
+    const v = evaluateZone(code, COURT, P);
+    assert.equal(v.zoneKey, "c", code);
+    assert.equal(bookable(v), true, code);
   }
 });
 
-test("un code postal incomplet est hors zone, jamais deviné", () => {
-  assert.equal(evaluateZone("J4", COURT, P).status, "out");
-  assert.equal(evaluateZone("", COURT, P).status, "out");
+test("un code mal écrit est refusé, jamais deviné : le serveur et le vérificateur appliquent la même règle", () => {
+  for (const code of ["J4", "", "ZZZ 999", "D1A 1A1", "J4K 1A", "J4K1A1X", "123 456", "W1A 1A1", "J4K 1D1"]) {
+    const v = evaluateZone(code, COURT, P);
+    assert.equal(v.status, "out", `« ${code} » devrait être refusé`);
+    assert.equal(bookable(v), false);
+    assert.equal(v.feeCents, 0, "on ne facture pas ce qu'on refuse");
+    assert.equal(isPostalCode(code), false, code);
+  }
   assert.equal(zoneFor("J4", P), null);
+  for (const code of ["J4K 2B3", "h2s1a1", "G1R-4P5"]) assert.equal(isPostalCode(code), true, code);
+  /* Le tunnel, le serveur et l'admin lisent la même expression. */
+  for (const f of ["src/components/booking/Stepper.helpers.ts", "src/lib/bookings.ts", "src/lib/subscriptions.ts", "src/app/api/zone/route.ts"]) {
+    assert.match(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /POSTAL_CODE_RE|isPostalCode/, f);
+  }
 });
 
 test("l'espacement et la casse n'y changent rien", () => {
@@ -235,12 +284,26 @@ test("il escompte la séance, jamais la route", () => {
 
 console.log("\nCe que l'onglet « Zones et frais » peut faire");
 
-test("un secteur désactivé cesse d'être desservi, les autres non", () => {
+test("un secteur désactivé cesse d'être nommé, et ses codes passent à la zone de repli", () => {
   const p = clone(P);
   p.sectors.find((s) => s.key === "saint-jean").enabled = false;
-  assert.equal(evaluateZone("J2W 1A1", COURT, p).status, "out");
+  assert.equal(evaluateZone("J2W 1A1", COURT, p).zoneKey, "c", "hors de la Rive-Sud nommée : tout le Canada");
+  p.sectors.find((s) => s.key === "outremont").enabled = false;
+  assert.equal(evaluateZone("H2V 1A1", COURT, p).zoneKey, "b", "un code de l'île : le reste de l'île");
   assert.equal(evaluateZone("J4K 1A1", COURT, p).status, "free");
   assert.ok(!sectorNames(p, "fr").includes("Saint-Jean-sur-Richelieu"), "il disparaît du texte public");
+  /* Sans aucune zone de repli, un code hors des secteurs ne se réserve plus en ligne. */
+  p.zones = p.zones.map((z) => ({ ...z, fallback: "" }));
+  assert.equal(evaluateZone("J2W 1A1", COURT, p).status, "out");
+});
+
+test("une seule zone par repli, et un repli inconnu est refusé", () => {
+  const p = clone(P);
+  p.zones.find((z) => z.key === "a").fallback = "*";
+  assert.match(policyProblems(p).join("\n"), /Zone A et Zone C couvrent chacune tout autre code postal canadien/);
+  const q = clone(P);
+  q.zones.find((z) => z.key === "a").fallback = "X";
+  assert.ok(policyProblems(q).length > 0);
 });
 
 test("désactiver La Prairie laisse J5R desservi par Candiac", () => {
@@ -297,9 +360,11 @@ test("préfixe mal formé, secteur sans nom, zone disparue : refusés", () => {
   assert.match(pb, /zone qui n'existe plus/);
 });
 
-test("plus aucun secteur actif : refusé, sinon plus personne ne réserve", () => {
+test("plus aucun secteur actif : refusé, sauf si une zone reçoit les autres codes", () => {
   const p = clone(P);
   for (const s of p.sectors) s.enabled = false;
+  assert.deepEqual(policyProblems(p), [], "la zone de repli dessert encore tout le monde");
+  p.zones = p.zones.map((z) => ({ ...z, fallback: "" }));
   assert.match(policyProblems(p).join("\n"), /Au moins un secteur doit rester actif/);
 });
 
@@ -366,9 +431,13 @@ test("les seuils se lisent en heures, décimales ou « 2 h 30 »", () => {
 
 test("l'ordre suit les zones, puis le tableau", () => {
   const p = clone(P);
-  const sj = p.sectors.pop();
+  const i = p.sectors.findIndex((x) => x.key === "saint-jean");
+  const [sj] = p.sectors.splice(i, 1);
   p.sectors.unshift(sj);                 // Saint-Jean en tête du tableau…
-  assert.equal(orderedSectors(p).at(-1).key, "saint-jean", "…mais toujours après la zone A");
+  const ordre = orderedSectors(p).map((x) => x.key);
+  assert.ok(ordre.indexOf("saint-jean") > ordre.lastIndexOf(ordre.find((k) => p.sectors.find((x) => x.key === k).zoneKey === "a")),
+    "…mais toujours après la zone A");
+  assert.equal(ordre.filter((k) => p.sectors.find((x) => x.key === k).zoneKey === "b")[0], "saint-jean", "en tête de la zone B");
 });
 
 console.log("\nLecture de ce qui est enregistré");
@@ -420,60 +489,76 @@ test("des montants ou un seuil absurdes retombent sur des valeurs sûres", () =>
 
 console.log("\nLe texte public, la liste pour Google, le tableau des frais");
 
-test("la phrase de la zone : la Rive-Sud, puis Montréal, en français et en anglais", () => {
-  const f = flat(servedText(P, "fr", fr.zoneText));
+test("la phrase de la zone : la Rive-Sud, puis Montréal, en français et en anglais (sans zone pour tout le Canada)", () => {
+  /* Avec la zone C, la phrase dit les régions entières (provenance.test.mjs).
+     Sans elle, elle nomme encore les secteurs, Rive-Sud d'abord. */
+  const sansC = { ...P, zones: P.zones.filter((z) => z.fallback !== "*") };
+  const f = flat(servedText(sansC, "fr", fr.zoneText));
   assert.ok(f.startsWith("Secteurs desservis : Saint-Lambert, Vieux-Longueuil, Longueuil, Greenfield Park, Saint-Hubert, Brossard,"));
-  assert.ok(f.includes("La Prairie et Saint-Jean-sur-Richelieu. À Montréal : L'Île-des-Sœurs, Verdun,"));
-  assert.ok(f.endsWith("Centre-ville de Montréal, Le Plateau-Mont-Royal, Griffintown et Ville de Mont-Royal."));
-  const e = servedText(P, "en", en.zoneText);
+  assert.ok(f.includes("Delson et McMasterville. À Montréal : L'Île-des-Sœurs, Verdun,"));
+  assert.ok(f.endsWith("Saint-Henri, Tours du centre-ville et Montréal-Nord."), f);
+  const e = servedText(sansC, "en", en.zoneText);
   assert.match(e, /^Areas served: Saint-Lambert, Vieux-Longueuil, /);
-  assert.ok(e.includes("La Prairie and Saint-Jean-sur-Richelieu. In Montreal: Nuns' Island, Verdun, Old Montreal,"));
-  assert.ok(e.endsWith("Downtown Montreal, Plateau-Mont-Royal, Griffintown and Town of Mount Royal."));
+  assert.ok(e.includes(". In Montreal: Nuns' Island, Verdun, Old Montreal,"));
+  assert.equal(flat(servedText(P, "fr", fr.zoneText)), fr.zoneText.everywhere);
 });
 
 test("sans quartier de Montréal, la phrase s'arrête à la Rive-Sud ; sans Rive-Sud, elle ne dit que Montréal", () => {
-  const p = clone(P);
+  const p = { ...clone(P), zones: P.zones.filter((z) => z.fallback !== "*") };
   for (const x of p.sectors) if (isMontrealSector(x)) x.enabled = false;
   assert.doesNotMatch(flat(servedText(p, "fr", fr.zoneText)), /Montréal :/);
-  const q = clone(P);
+  const q = { ...clone(P), zones: P.zones.filter((z) => z.fallback !== "*") };
   for (const x of q.sectors) if (!isMontrealSector(x)) x.enabled = false;
   assert.match(flat(servedText(q, "fr", fr.zoneText)), /^À Montréal : L'Île-des-Sœurs/);
 });
 
 test("aucun point d'exclamation dans les textes générés", () => {
   for (const t of [servedText(P, "fr", fr.zoneText), servedText(P, "en", en.zoneText), fr.zoneText.none, en.zoneText.none,
-                   fr.zoneCheck.served, fr.zoneCheck.servedWithFee, fr.zoneCheck.tooFar,
-                   en.zoneCheck.served, en.zoneCheck.servedWithFee, en.zoneCheck.tooFar]) {
+                   fr.zoneText.everywhere, en.zoneText.everywhere, fr.zoneText.callFirst, en.zoneText.callFirst,
+                   fr.zoneCheck.served, fr.zoneCheck.servedWithFee, fr.zoneCheck.unknown, fr.zoneCheck.callFirst,
+                   en.zoneCheck.served, en.zoneCheck.servedWithFee, en.zoneCheck.unknown, en.zoneCheck.callFirst,
+                   ...P.zones.flatMap((z) => [z.summaryFr ?? "", z.summaryEn ?? ""])]) {
+    assert.equal(typeof t, "string");
     assert.doesNotMatch(t, /!/);
   }
 });
 
-test("la liste pour Google : un secteur actif par ligne, dans l'ordre", () => {
+test("la liste pour Google : vingt lignes au plus, les régions d'abord, puis la Rive-Sud dans l'ordre", () => {
+  const g = googleAreas(P);
   const l = googleList(P).split("\n");
-  assert.equal(l.length, 23);
-  assert.deepEqual(l.slice(0, 5), ["Saint-Lambert", "Vieux-Longueuil", "Longueuil", "Greenfield Park", "Saint-Hubert"]);
-  assert.equal(l[13], "Saint-Jean-sur-Richelieu");
-  assert.equal(l[14], "L'Île-des-Sœurs", "Montréal vient après la Rive-Sud");
-  assert.equal(l[20], "Le Plateau-Mont-Royal");
-  assert.deepEqual(l.slice(21), ["Griffintown", "Ville de Mont-Royal"]);
+  assert.equal(l.length, 20, "Google n'en accepte pas davantage");
+  assert.deepEqual(l, g.lines);
+  assert.deepEqual(l.slice(0, 2), ["Montréal", "Laval"], "l'île et Laval, desservies en entier, tiennent en deux lignes");
+  assert.deepEqual(l.slice(2, 5), ["Saint-Lambert", "Longueuil", "Brossard"]);
+  assert.ok(!l.includes("Verdun") && !l.includes("Montréal-Nord"), "les quartiers de l'île sont dans « Montréal »");
+  assert.ok(!l.includes("Vieux-Longueuil") && !l.includes("Greenfield Park") && !l.includes("Saint-Hubert"), "ni les quartiers de Longueuil");
+  assert.deepEqual(g.left, ["McMasterville"], "ce qui dépasse est dit, jamais tu");
+  /* Un secteur retiré de la liste fait de la place. */
   const p = clone(P);
-  p.sectors.find((s) => s.key === "candiac").enabled = false;
-  assert.equal(googleList(p).split("\n").length, 22, "un secteur inactif n'y figure pas");
+  p.sectors.find((s) => s.key === "candiac").google = false;
+  assert.ok(!googleList(p).includes("Candiac"));
+  assert.ok(googleList(p).includes("McMasterville"));
+  assert.deepEqual(googleAreas(p).left, []);
 });
 
 test("le tableau des frais montre chaque zone, ses secteurs et ses deux tarifs", () => {
   const money = (c) => `${Math.round(c / 100)} $`;
   const rows = feeTable(P, "fr", money);
-  assert.deepEqual(rows.map((r) => r.zone), ["Zone A", "Zone B"], "plus de zone C");
+  assert.deepEqual(rows.map((r) => r.zone), ["Zone A", "Zone B", "Zone C"]);
   assert.equal(rows[0].free, true);
-  assert.equal(rows[0].sectors.length, 22);
+  assert.equal(rows[0].sectors.length, 29);
   assert.deepEqual(rows[0].sectors.slice(0, 5), ["Saint-Lambert", "Vieux-Longueuil", "Longueuil", "Greenfield Park", "Saint-Hubert"]);
-  assert.deepEqual(rows[0].sectors.slice(10, 13), ["Chambly", "Candiac", "La Prairie"], "la Rive-Sud d'abord, dans la zone aussi");
-  assert.equal(rows[0].sectors[13], "L'Île-des-Sœurs", "les quartiers de l'île ensuite");
-  assert.equal(rows[0].sectors.at(-1), "Ville de Mont-Royal");
+  assert.deepEqual(rows[0].sectors.slice(9, 12), ["Chambly", "Candiac", "La Prairie"], "la Rive-Sud d'abord, dans la zone aussi");
+  assert.equal(rows[0].sectors[12], "L'Île-des-Sœurs", "les quartiers de l'île ensuite");
+  assert.equal(rows[0].sectors.at(-1), "Tours du centre-ville");
   assert.equal(rows[1].free, false);
-  assert.deepEqual(rows[1].sectors, ["Saint-Jean-sur-Richelieu"]);
+  assert.equal(rows[1].sectors[0], "Saint-Jean-sur-Richelieu");
+  assert.equal(rows[1].sectors.at(-1), "Montréal-Nord");
+  assert.equal(rows[1].fallback, "H");
   assert.deepEqual({ short: rows[1].short, long: rows[1].long, threshold: rows[1].threshold }, { short: "15 $", long: "10 $", threshold: "3 h" });
+  assert.deepEqual({ short: rows[2].short, long: rows[2].long, fallback: rows[2].fallback, callFirst: rows[2].callFirst, n: rows[2].sectors.length },
+    { short: "25 $", long: "20 $", fallback: "*", callFirst: true, n: 0 });
+  for (const r of rows) assert.ok(r.summary.length > 10, r.zone);
   assert.equal(feeTable(P, "en", money)[1].threshold, "3 hours");
   assert.ok(feeTable(P, "en", money)[0].sectors.includes("Old Montreal"));
 });
@@ -497,65 +582,65 @@ test("un quartier de Montréal se reconnaît à ses préfixes en H, Laval à par
   assert.equal(isMontrealSector(s([])), false);
 });
 
-test("les quartiers de Montréal : les neuf secteurs de l'île, et eux seuls", () => {
+test("les quartiers de Montréal : les dix-huit secteurs de l'île, et eux seuls", () => {
   assert.deepEqual(montrealNames(P, "fr"), [
     "L'Île-des-Sœurs", "Verdun", "Vieux-Montréal", "Westmount", "Outremont",
     "Centre-ville de Montréal", "Le Plateau-Mont-Royal", "Griffintown", "Ville de Mont-Royal",
+    "Hochelaga-Maisonneuve", "Rosemont–La Petite-Patrie", "Villeray et Parc-Extension", "Centre-Sud",
+    "Côte-des-Neiges", "Petite-Bourgogne et Pointe-Saint-Charles", "Saint-Henri", "Tours du centre-ville",
+    "Montréal-Nord",
   ]);
   assert.equal(montrealNames(P, "en")[0], "Nuns' Island");
   assert.equal(sectorsByRegion(P).south.some(isMontrealSector), false);
 });
 
-test("les frais de Montréal : la zone A, sans frais, et ses seuls quartiers de l'île", () => {
+test("les frais de Montréal : la zone A et ses quartiers, puis la zone B pour le reste de l'île", () => {
   const money = (c) => `${Math.round(c / 100)} $`;
   const rows = montrealFees(P, "fr", money);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].zone, "Zone A");
+  assert.deepEqual(rows.map((r) => r.zone), ["Zone A", "Zone B"]);
   assert.equal(rows[0].free, true);
-  assert.equal(rows[0].sectors.length, 9);
+  assert.equal(rows[0].sectors.length, 17);
   assert.ok(!rows[0].sectors.includes("Chambly"));
+  assert.deepEqual(rows[1].sectors, ["Montréal-Nord"], "ses seuls quartiers de l'île");
+  assert.equal(rows[1].fallback, "H", "et tout le reste de l'île");
   const p = clone(P);
-  p.sectors.find((x) => x.key === "verdun").zoneKey = "b";
-  assert.equal(montrealFees(p, "fr", money).length, 2, "deux zones, deux lignes");
+  p.zones.find((z) => z.key === "b").fallback = "";
+  p.sectors.find((x) => x.key === "montreal-nord").zoneKey = "a";
+  assert.deepEqual(montrealFees(p, "fr", money).map((r) => r.zone), ["Zone A", "Zone C"], "le reste de l'île passe alors à la zone C");
 });
 
 test("« Aucuns frais de déplacement à Montréal » tient tant que la grille le dit", () => {
-  assert.equal(montrealTravelFree(P), true);
+  assert.equal(montrealTravelFree(P), false, "le reste de l'île paie, en zone B");
   assert.equal(montrealTravelFree(TROIS), false, "l'ancienne zone B facturait Montréal");
-  const p = clone(P);
+  /* La grille d'avant le 30 décembre 2026 : l'île nommée en zone A, sans repli. */
+  const deux = clone(P);
+  deux.zones = deux.zones.map((z) => ({ ...z, fallback: "" }));
+  deux.sectors.find((x) => x.key === "montreal-nord").enabled = false;
+  assert.equal(montrealTravelFree(deux), true);
+  const p = clone(deux);
   p.sectors.find((x) => x.key === "verdun").zoneKey = "b";
   assert.equal(montrealTravelFree(p), false, "un seul quartier payant suffit à la retirer");
-  const q = clone(P);
+  const q = clone(deux);
   for (const x of q.sectors) if (isMontrealSector(x)) x.enabled = false;
   assert.equal(montrealTravelFree(q), false, "sans quartier desservi, rien à annoncer");
-  const r = clone(P);
+  const r = clone(deux);
   r.zones[0].longFeeCents = 500;
   assert.equal(montrealTravelFree(r), false, "des frais à partir du seuil sont des frais");
+  /* Et la phrase ne paraît plus nulle part tant que la grille ne la permet pas. */
+  assert.doesNotMatch(llmsText(FALLBACK_SETTINGS), /Aucuns frais de déplacement à Montréal/);
 });
 
-test("« Venez-vous dans mon quartier ? » : la liste de l'artisan en une phrase, puis l'invitation à écrire", () => {
-  const item = (t) => t.faq.items.find((f) => f.a.includes("{areas}"));
+test("« Venez-vous dans mon quartier ? » : partout à Montréal et sur la Rive-Sud, puis les frais selon la zone", () => {
+  const item = (t) => t.faq.items.find((f) => f.a.includes("{everywhere}"));
   const s = { ...FALLBACK_SETTINGS, zonePolicy: P };
   assert.equal(flat(item(fr).q), "Venez-vous dans mon quartier ?");
   assert.equal(item(en).q, "Do you come to my neighbourhood?");
   assert.equal(flat(faqFill(item(fr).a, fr, s, "fr")),
-    "À Montréal : centre-ville, Vieux-Montréal, Griffintown, L'Île-des-Sœurs, Westmount, Outremont, Ville de Mont-Royal et Verdun ; "
-    + "sur la Rive-Sud : Saint-Lambert, Brossard et Longueuil (dont le Vieux-Longueuil). "
-    + "Votre secteur n'y est pas ? Écrivez-nous : nous vous répondons rapidement.");
-  assert.equal(faqFill(item(en).a, en, s, "en"),
-    "In Montreal: Downtown, Old Montreal, Griffintown, Nuns' Island, Westmount, Outremont, Town of Mount Royal and Verdun; "
-    + "on the South Shore: Saint-Lambert, Brossard and Longueuil (including Old Longueuil). "
-    + "Your area isn't listed? Write to us: we reply quickly.");
-  /* Un quartier que la réservation refuse ne s'annonce pas. */
-  const p = clone(P);
-  p.sectors.find((x) => x.key === "westmount").enabled = false;
-  const g = flat(faqFill(item(fr).a, fr, { ...s, zonePolicy: p }, "fr"));
-  assert.ok(!g.includes("Westmount") && g.includes("Outremont, Ville de Mont-Royal et Verdun ;"), g);
-  /* Sans aucun quartier de la liste, la phrase des secteurs actifs reprend sa place. */
-  const q = clone(P);
-  for (const x of q.sectors) if (!["chambly", "saint-jean"].includes(x.key)) x.enabled = false;
-  const h = flat(faqFill(item(fr).a, fr, { ...s, zonePolicy: q }, "fr"));
-  assert.equal(h, "Secteurs desservis : Chambly et Saint-Jean-sur-Richelieu. Votre secteur n'y est pas ? Écrivez-nous : nous vous répondons rapidement.");
+    "Partout à Montréal et sur la Rive-Sud. Plus loin, réservez en ligne et nous vous appelons. "
+    + "Les frais de déplacement dépendent de la zone : la page Tarifs les donne, et votre code postal vous dit tout de suite dans quelle zone vous êtes.");
+  assert.match(faqFill(item(en).a, en, s, "en"), /^Everywhere in Montreal and on the South Shore\. Farther away, book online and we will call you\. /);
+  /* Plus aucune réponse ne promet Montréal sans frais, ni ne parle de hors zone. */
+  for (const t of [fr, en]) for (const f of t.faq.items) assert.doesNotMatch(f.a, /hors zone|outside our area|\{areas\}|\{missing\}/i, f.q);
 });
 
 console.log("\nCe que lisent les moteurs et les assistants");
@@ -835,19 +920,23 @@ test("la fiche de la maison : un DryCleaningOrLaundry, son identité, ses lieux 
   assert.equal(ld.geo, undefined, "aucune coordonnée publiée");
   assert.equal(ld.description, pageDescription("home", "fr", FALLBACK_SETTINGS), "la description de l'accueil");
   const lieux = ld.areaServed.map((x) => x.name);
-  assert.equal(lieux[0], "Saint-Lambert");
-  assert.equal(lieux.length, 23);
-  /* Chaque quartier de la liste de l'artisan a son lieu : « centre-ville »
-     est le secteur « Centre-ville de Montréal », Longueuil a aussi le
-     Vieux-Longueuil. */
-  for (const a of AREAS) {
+  /* Depuis le 30 décembre 2026, une zone reçoit toute l'île : Montréal et
+     Laval en villes entières, puis les secteurs de la Rive-Sud. */
+  assert.deepEqual(ld.areaServed.slice(0, 2).map((x) => [x["@type"], x.name]), [["City", "Montréal"], ["City", "Laval"]]);
+  assert.equal(lieux[2], "Saint-Lambert");
+  assert.equal(lieux.length, 2 + 22);
+  for (const a of AREAS.filter((x) => x.region === "south")) {
     const nom = a.fr.split(" (")[0].toLowerCase();
     assert.ok(lieux.some((l) => l.toLowerCase().startsWith(nom)), `${a.fr} absent de areaServed`);
   }
-  assert.ok(lieux.includes("Griffintown") && lieux.includes("Ville de Mont-Royal"));
-  const premierMontreal = ld.areaServed.findIndex((x) => x.address.addressLocality === "Montréal");
-  assert.equal(lieux[premierMontreal], "L'Île-des-Sœurs");
-  assert.ok(ld.areaServed.slice(premierMontreal).every((x) => x.address.addressLocality === "Montréal"), "Montréal en dernier, d'un bloc");
+  assert.ok(!lieux.includes("Verdun"), "les quartiers de l'île sont dans Montréal");
+  /* Sans zone pour l'île, les quartiers reviennent, Montréal en dernier, d'un bloc. */
+  const sansIle = { ...FALLBACK_SETTINGS, zonePolicy: { ...P, zones: P.zones.map((z) => ({ ...z, fallback: "" })) } };
+  const ld2 = localBusinessJsonLd(fr, sansIle, "fr");
+  const premierMontreal = ld2.areaServed.findIndex((x) => x.address.addressLocality === "Montréal");
+  assert.equal(ld2.areaServed[0].name, "Saint-Lambert");
+  assert.equal(ld2.areaServed[premierMontreal].name, "L'Île-des-Sœurs");
+  assert.ok(ld2.areaServed.slice(premierMontreal).every((x) => x.address.addressLocality === "Montréal"), "Montréal en dernier, d'un bloc");
   assert.equal(localBusinessJsonLd(en, FALLBACK_SETTINGS, "en").url, `${o}/en`);
 });
 
@@ -881,19 +970,23 @@ test("la fiche : le catalogue des cinq abonnements et de la séance d'essai, cha
     assert.equal(x.itemOffered["@type"], "Service", JSON.stringify(x));
     assert.deepEqual(x.itemOffered.provider, provider);
   }
-  assert.doesNotMatch(JSON.stringify(ld), /Product|AggregateOffer|Zone C|165/);
+  assert.doesNotMatch(JSON.stringify(ld), /Product|AggregateOffer|165/);
   assert.deepEqual(reste.slice(0, 5).map((x) => x.itemOffered.name),
     ["Chemises", "Complets et vestons", "Robes et pièces délicates", "Uniformes scolaires et de travail", "Draps et linge de maison"]);
   const route = reste.slice(5, -1);
-  assert.deepEqual(route.map((x) => x.name), ["Frais de déplacement · Zone A", "Frais de déplacement · Zone B"]);
+  assert.deepEqual(route.map((x) => x.name), ["Frais de déplacement · Zone A", "Frais de déplacement · Zone B", "Frais de déplacement · Zone C"]);
   /* La collecte et livraison, en dernier : sa page porte le détail. */
   const collecte = reste[reste.length - 1];
   assert.equal(collecte.itemOffered.name, "Collecte et livraison de repassage");
   assert.equal(collecte.url, `${siteOrigin()}/fr/collecte`);
   assert.equal(route[0].price, 0, "la zone A ne facture rien");
-  assert.equal(route[0].areaServed.length, 22);
+  assert.equal(route[0].areaServed.length, 29);
   assert.ok(route[0].areaServed.some((x) => x.name === "Verdun" && x.address.addressLocality === "Montréal"), "Montréal en zone A");
-  assert.deepEqual(route[1].areaServed.map((x) => x.name), ["Saint-Jean-sur-Richelieu"]);
+  assert.deepEqual(route[1].areaServed.map((x) => x.name).slice(0, 2), ["Saint-Jean-sur-Richelieu", "Sainte-Julie"]);
+  assert.deepEqual(route[1].areaServed.slice(-2).map((x) => [x["@type"], x.name]), [["City", "Montréal"], ["City", "Laval"]],
+    "le reste de l'île et Laval");
+  assert.deepEqual(route[2].areaServed.map((x) => [x["@type"], x.name]), [["Country", "Canada"]]);
+  assert.deepEqual(route[2].priceSpecification.map((x) => x.price), [25, 20]);
   assert.deepEqual(route[1].priceSpecification.map((x) => [x.price, flat(x.description)]),
     [[15, "15 $ pour une séance de moins de 3 h"], [10, "10 $ pour une séance de 3 h ou plus"]], "un prix chiffré par durée");
   assert.equal(flat(route[1].description), "15 $ pour une séance de moins de 3 h, 10 $ pour une séance de 3 h ou plus.");
@@ -1362,11 +1455,10 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
     "## Cleaning", "- Prices before taxes (GST and QST extra).", "/en/cleaning)",
     "- Zone A : 8 $", "- Zone B : 20 $", "- Gratuites dès 100 $ de commande.", "/fr/collecte)",
     "## Pickup and delivery\n\nWe pick up, we press, we bring it back.", "- Free from $100 per order.",
-    "## Zones desservies\n\nÀ Montréal : centre-ville, Vieux-Montréal, Griffintown, L'Île-des-Sœurs, Westmount, Outremont, Ville de Mont-Royal et Verdun ; "
-      + "sur la Rive-Sud : Saint-Lambert, Brossard et Longueuil (dont le Vieux-Longueuil). Votre secteur n'y est pas ? Écrivez-nous : nous vous répondons rapidement.\n\n"
-      + "Secteurs desservis : Saint-Lambert",
-    "Aucuns frais de déplacement à Montréal.",
-    "- Zone B (Saint-Jean-sur-Richelieu) : 15 $ pour une séance de moins de 3 h",
+    "## Zones desservies\n\nPartout à Montréal et sur la Rive-Sud. Plus loin, réservez en ligne et nous vous appelons.\n\n- Zone A : Sans frais de déplacement. Le centre de Montréal et la Rive-Sud proche.\n",
+    "- Zone B : 15 $ pour une séance de moins de 3 h ; 10 $ pour une séance de 3 h ou plus. Le reste de l'île de Montréal, Laval et la Rive-Sud plus éloignée.\n",
+    "- Zone C : 25 $ pour une séance de moins de 3 h ; 20 $ pour une séance de 3 h ou plus. Partout ailleurs au Canada. "
+      + "Votre adresse est plus éloignée. Nous vous appellerons pour confirmer la séance et les détails du déplacement.",
     "- Essentiel : 100 $ / cycle, 1 visite de 2 h", "- Premium : 150 $ / cycle, 1 visite de 3 h", "- Premium Plus : 200 $ / cycle",
     "- VIP : 400 $ / cycle", "- Prestige : 600 $ / cycle", "- Essential: $100 / cycle, one 2-hour visit",
     "## Séance d'essai", "Pour un premier essai : la séance de 2 heures, 50 $ la première fois (110 $ ensuite).",
@@ -1374,17 +1466,15 @@ test("llms.txt, version courte : le service, les zones, les prix, le contact et 
     "/fr/tarifs)", "/fr/montreal)", "/fr/reserver)", "/fr/abonnement)", "/llms-full.txt)",
     "# NIVEX In-Home Ironing",
     "> Pickup and delivery or in-home ironing in Montreal (Westmount, Outremont, Nuns' Island, Downtown) and on the South Shore (Saint-Lambert, Brossard, Longueuil).",
-    "## Areas served\n\nIn Montreal: Downtown, Old Montreal, Griffintown, Nuns' Island, Westmount, Outremont, Town of Mount Royal and Verdun; "
-      + "on the South Shore: Saint-Lambert, Brossard and Longueuil (including Old Longueuil). Your area isn't listed? Write to us: we reply quickly.\n\n"
-      + "Areas served: Saint-Lambert",
-    "No travel fees in Montreal.", "- VIP: $400 / cycle, four 2-hour visits", "## Trial session",
+    "Everywhere in Montreal and on the South Shore. Farther away, book online and we will call you.",
+    "- Zone C: ", "Anywhere else in Canada.", "- VIP: $400 / cycle, four 2-hour visits", "## Trial session",
     "For a first try: a session of 2 hours, $50 the first time ($110 after that).", "- Phone: +1 450 367 6231", "/en/tarifs)",
     "- Horaire : 7 h – 22 h, du lundi au samedi", "- Hours: 7 am – 10 pm, Monday to Saturday",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   /* Deux langues, l'horaire, la présentation en vidéo, la liste de quartiers
      et la collecte compris : moins de 6 Ko. */
   assert.ok(txt.length < 6000, `la version courte reste courte : ${txt.length}`);
-  assert.doesNotMatch(txt, /###|Zone C|\{|!|Découverte|velours|Corduroy/);
+  assert.doesNotMatch(txt, /###|\{|!|Découverte|velours|Corduroy|Aucuns frais de déplacement à Montréal|No travel fees in Montreal|hors zone|Votre secteur n'y est pas/);
   assert.doesNotMatch(txt, /Confort|Comfort|Exécutif|Executive|Grande Famille|Large Family/, "plus aucun ancien nom");
 });
 
@@ -1406,20 +1496,22 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
     "# NIVEX — Repassage à domicile", "Abonnement VIP : 400 $ / cycle (au lieu de 440 $)",
     "Abonnement Essentiel : 100 $ / cycle (au lieu de 110 $)",
     "Pour un premier essai : la séance de 2 heures, 50 $ la première fois (110 $ ensuite).", "Première séance à 50 $ : Sur toute première réservation d'une séance de 2 heures ou plus, au lieu de 110 $.", "Une heure de plus, décidée sur place : 55 $.",
-    "Nappe de réception : 12 $ – 18 $", "Secteurs desservis : Saint-Lambert",
+    "Nappe de réception : 12 $ – 18 $", "- Zone A : Sans frais de déplacement. Le centre de Montréal et la Rive-Sud proche. (Saint-Lambert,",
     "### Faut-il fournir la planche et le fer ?", "### Puis-je annuler ou déplacer mon rendez-vous ?",
-    "### Venez-vous dans mon quartier ?\n\nÀ Montréal : centre-ville,", "## Frais de déplacement\n\nÀ Montréal : centre-ville,",
-    "Aucuns frais de déplacement à Montréal.", "- Zone B (Saint-Jean-sur-Richelieu) : 15 $ pour une séance de moins de 3 h",
+    "### Venez-vous dans mon quartier ?\n\nPartout à Montréal et sur la Rive-Sud. Plus loin, réservez en ligne et nous vous appelons. Les frais",
+    "## Frais de déplacement\n\nPartout à Montréal et sur la Rive-Sud.",
+    "- Zone B : 15 $ pour une séance de moins de 3 h ; 10 $ pour une séance de 3 h ou plus.",
+    "### Abonnements en Zone C, par cycle", "- VIP : 400 $ + 100 $ de déplacement, soit 4 visites × 25 $",
     "### Abonnements en Zone B, par cycle", "- VIP : 400 $ + 60 $ de déplacement, soit 4 visites × 15 $",
     "- Essentiel : 100 $ + 15 $ de déplacement, soit 1 visite × 15 $",
     "- Premium : 150 $ + 10 $ de déplacement, soit 1 visite × 10 $",
     "# NIVEX — In-home ironing", "VIP subscription: $400 / cycle (instead of $440)",
     "For a first try: a session of 2 hours, $50 the first time ($110 after that).", "### Can I cancel or reschedule?",
-    "### Do you come to my neighbourhood?\n\nIn Montreal: Downtown,",
-    "No travel fees in Montreal.", "### Subscriptions in Zone B, per cycle", "- VIP: $400 + $60 travel, i.e. 4 visits × $15",
+    "### Do you come to my neighbourhood?\n\nEverywhere in Montreal and on the South Shore.",
+    "### Subscriptions in Zone C, per cycle", "### Subscriptions in Zone B, per cycle", "- VIP: $400 + $60 travel, i.e. 4 visits × $15",
   ]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   /* Par langue : sept questions, une zone payante, et la collecte (abonnements, prix, refus, conditions). */
-  assert.equal((txt.match(/^### /gm) ?? []).length, 40, "sept questions, une zone payante, quatre rubriques de collecte et les huit familles du nettoyage, par langue");
+  assert.equal((txt.match(/^### /gm) ?? []).length, 42, "sept questions, deux zones payantes, quatre rubriques de collecte et les huit familles du nettoyage, par langue");
   for (const bit of ["## Nettoyage", "### Hauts", "- Chemise : 6,95 $ + taxes", "- Manteau d'hiver : 62,95 $ + taxes", "- Imperméabilisation : 10 $ + taxes",
     "## Cleaning", "### Tops", "- Shirt: $6.95 + taxes"]) assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   for (const bit of ["### Abonnements collecte", "- Collecte 20 : 100 $ par mois, 20 chemises par mois, un passage par semaine",
@@ -1431,7 +1523,7 @@ test("llms-full.txt : les mêmes prix, zones et questions que les pages, dans le
     "- En cas de perte ou de dommage causé par notre faute, nous vous indemnisons entièrement.", "### Terms"]) {
     assert.ok(txt.includes(bit), `« ${bit} » manquant`);
   }
-  assert.doesNotMatch(txt, /Zone C|réduits de|reduced by/);
+  assert.doesNotMatch(txt, /réduits de|reduced by|Aucuns frais de déplacement à Montréal|hors zone/);
   assert.doesNotMatch(txt, /lavage : \+|washing: \+/, "un seul prix pour une chemise nettoyée : celui de la grille (29 décembre 2026)");
   assert.doesNotMatch(txt, /\{|!|Découverte|Grand Foyer|Douce Nuit|Prolongation|velours|Corduroy/);
   assert.doesNotMatch(txt, /Confort|Comfort|Exécutif|Executive|Grande Famille|Large Family/, "plus aucun ancien nom");
@@ -1636,7 +1728,12 @@ test("la migration donne exactement la grille du code : zone A réunie et sans f
   /* Les deux migrations, dans l'ordre de bootstrap() : les zones du
      23 octobre, puis les quartiers du 13 novembre. */
   const apres = addAreaSectors(mergeZonesAB(clone(TROIS)));
-  assert.deepEqual(apres, P, "même zones, mêmes secteurs, même ordre");
+  assert.deepEqual(apres, AVANT_DEC, "même zones, mêmes secteurs, même ordre");
+  /* Puis les trois zones du 30 décembre : la grille du code, à l'ordre du tableau près. */
+  const abc = threeZones2026(apres);
+  assert.deepEqual(abc.zones, P.zones);
+  const parCle = (q) => Object.fromEntries(q.sectors.map((x) => [x.key, x]));
+  assert.deepEqual(parCle(abc), parCle(P));
   assert.deepEqual(apres.zones.map((z) => [z.key, z.shortFeeCents, z.longFeeCents, z.thresholdMinutes]),
     [["a", 0, 0, 180], ["b", 1500, 1000, 180]]);
   assert.deepEqual(policyProblems(apres), [], "aucun préfixe dans deux zones");
@@ -1653,7 +1750,8 @@ test("la migration note chaque secteur déplacé, et la zone C supprimée", () =
 });
 
 test("la migration ne repasse pas, et ne touche à rien d'autre qu'aux trois zones", () => {
-  assert.equal(mergeZonesAB(P), null, "sans zone C, rien à faire");
+  assert.equal(mergeZonesAB(AVANT_DEC), null, "sans zone C, rien à faire");
+  assert.equal(mergeZonesAB(P), null, "la zone C du 30 décembre, qui reçoit tout le Canada, n'est pas l'ancienne");
   assert.equal(mergeZonesAB(mergeZonesAB(clone(TROIS))), null, "un second passage ne fait rien");
   for (const rien of [null, undefined, 42, "x", {}, { version: 1, zones: [], sectors: [] }, { version: 2, zones: "a", sectors: [] }]) {
     assert.equal(mergeZonesAB(rien), null, JSON.stringify(rien));
@@ -1681,14 +1779,17 @@ test("la migration ne repasse pas, et ne touche à rien d'autre qu'aux trois zon
   assert.deepEqual([s.zones[1].shortFeeCents, s.zones[1].longFeeCents], [1500, 1000]);
 });
 
-test("les zones payantes : la seule zone B, avec Saint-Jean", () => {
+test("les zones payantes : la zone B et ses secteurs, puis la zone C, qui n'en a pas", () => {
   const z = feeZones(P);
-  assert.deepEqual(z.map((x) => [x.zone.key, x.sectors.map((s) => s.nameFr)]), [["b", ["Saint-Jean-sur-Richelieu"]]]);
+  assert.deepEqual(z.map((x) => [x.zone.key, x.sectors.length]), [["b", 11], ["c", 0]]);
+  assert.equal(z[0].sectors[0].nameFr, "Saint-Jean-sur-Richelieu");
   assert.equal(zoneFeeCents(z[0].zone, 120), 1500);
   assert.equal(zoneFeeCents(z[0].zone, 180), 1000);
-  const p = clone(P);
+  assert.equal(zoneFeeCents(z[1].zone, 120), 2500);
+  assert.equal(zoneFeeCents(z[1].zone, 180), 2000);
+  const p = clone(AVANT_DEC);
   p.sectors.find((s) => s.key === "saint-jean").enabled = false;
-  assert.deepEqual(feeZones(p), [], "une zone sans secteur actif ne se détaille pas");
+  assert.deepEqual(feeZones(p), [], "une zone sans secteur actif ni repli ne se détaille pas");
 });
 
 test("le coût d'un cycle en zone B : chaque visite paie les frais de sa durée", () => {
@@ -1764,7 +1865,7 @@ const CODES_ARTISAN = [
    ses zones (Sainte-Julie en zone B, Carignan à part), et ce qu'elle
    accepte — tout sauf H3P et H3R parmi les codes de la liste. */
 const PROD = (() => {
-  const p = clone(P);
+  const p = clone(AVANT_DEC);
   p.sectors = p.sectors.filter((s) => !["griffintown", "ville-mont-royal"].includes(s.key));
   p.sectors.find((s) => s.key === "vieux-longueuil").nameFr = "Vieux Longueuil";
   p.sectors.find((s) => s.key === "sainte-julie").zoneKey = "b";
@@ -1807,7 +1908,7 @@ test("un quartier ne paraît que si la réservation accepte chacun de ses codes"
   }
   assert.deepEqual(servedAreas(PROD).flatMap((g) => g.areas.map((a) => a.key)),
     AREAS.map((a) => a.key).filter((k) => k !== "mont-royal"));
-  assert.ok(!flat(areasSentence(PROD, "fr", fr.areas)).includes("Mont-Royal"));
+  assert.ok(!flat(areasSentence(PROD, "fr", retiredFr.areas)).includes("Mont-Royal"));
   /* Un seul code refusé suffit : le centre-ville sans H2Z ne s'annonce plus. */
   const p = clone(P);
   const cv = p.sectors.find((s) => s.key === "centre-ville");
@@ -1818,11 +1919,11 @@ test("un quartier ne paraît que si la réservation accepte chacun de ses codes"
   const q = clone(P);
   for (const s of q.sectors) if (!isMontrealSector(s)) s.enabled = false;
   assert.deepEqual(servedAreas(q).map((g) => g.region), ["montreal"]);
-  assert.match(flat(areasSentence(q, "fr", fr.areas)), /^À Montréal : centre-ville, .* et Verdun\.$/);
-  assert.match(areasSentence(q, "en", en.areas), /^In Montreal: Downtown, .* and Verdun\.$/);
+  assert.match(flat(areasSentence(q, "fr", retiredFr.areas)), /^À Montréal : centre-ville, .* et Verdun\.$/);
+  assert.match(areasSentence(q, "en", retiredEn.areas), /^In Montreal: Downtown, .* and Verdun\.$/);
   const r = clone(P);
   for (const s of r.sectors) if (s.key !== "saint-jean") s.enabled = false;
-  assert.equal(areasSentence(r, "fr", fr.areas), "");
+  assert.equal(areasSentence(r, "fr", retiredFr.areas), "");
   assert.deepEqual(servedAreas(r), []);
 });
 
@@ -1877,6 +1978,90 @@ test("la migration des quartiers laisse sa grille à l'artisan", () => {
   for (const bad of [null, [], { version: 1 }, { version: 2, zones: [], sectors: [] }, { ...clone(PROD), sectors: [null] }]) {
     assert.equal(addAreaSectors(bad), null);
   }
+});
+
+console.log("\nTrois zones, et plus aucun refus (30 décembre 2026)");
+
+/* La grille de la production relevée le 30 décembre 2026 : celle de
+   novembre, quartiers ajoutés, Carignan à part, Sainte-Julie en zone B,
+   « Vieux Longueuil » sans trait d'union. */
+const PROD_DEC = addAreaSectors(clone(PROD));
+
+test("la migration part de la grille enregistrée, garde les réglages de l'artisan et ajoute les trois zones", () => {
+  const apres = threeZones2026(clone(PROD_DEC));
+  assert.ok(apres);
+  assert.deepEqual(policyProblems(apres), [], "aucun code dans deux zones");
+  assert.deepEqual(apres.zones.map((z) => [z.key, z.shortFeeCents, z.longFeeCents, z.thresholdMinutes, z.fallback ?? "", Boolean(z.callFirst)]),
+    [["a", 0, 0, 180, "", false], ["b", 1500, 1000, 180, "H", false], ["c", 2500, 2000, 180, "*", true]]);
+  /* Rien de ce qui était là ne bouge, sinon la liste pour Google des quartiers de Longueuil. */
+  assert.deepEqual(apres.sectors.slice(0, PROD_DEC.sectors.length).map(({ google, ...x }) => x), PROD_DEC.sectors);
+  assert.equal(apres.sectors.find((x) => x.key === "vieux-longueuil").nameFr, "Vieux Longueuil");
+  assert.ok(apres.sectors.some((x) => x.key === "p-carignan"));
+  /* Les essais de l'artisan. */
+  for (const [code, zone, court, long] of [["J4K 2B3", "a", 0, 0], ["H2S 1A1", "a", 0, 0], ["H1G 3K5", "b", 1500, 1000],
+    ["H7N 1A1", "b", 1500, 1000], ["J6A 1A1", "c", 2500, 2000], ["G1R 4P5", "c", 2500, 2000], ["J3E 1A1", "b", 1500, 1000]]) {
+    const v = evaluateZone(code, COURT, apres);
+    assert.deepEqual([v.zoneKey, v.feeCents, evaluateZone(code, LONG, apres).feeCents, v.callFirst], [zone, court, long, zone === "c"], code);
+  }
+  assert.equal(evaluateZone("J4K 1D1", COURT, apres).status, "out", "un code mal écrit reste refusé");
+  /* Le reste de l'île et Laval en zone B, sans liste. */
+  for (const c of ["H1A", "H4P", "H8N", "H9W", "H7A"]) assert.equal(evaluateZone(`${c} 1A1`, COURT, apres).zoneKey, "b", c);
+  assert.ok(googleAreas(apres).lines.length <= 20);
+  /* L'historique de l'onglet le dit. */
+  const l = describeChanges(PROD_DEC, apres);
+  assert.ok(l.some((x) => /Zone « Zone C » créée : 25 \$ sous 3 h, 20 \$ à partir de 3 h/.test(x)), l.join("\n"));
+  assert.ok(l.some((x) => /Secteur « Montréal-Nord » ajouté en Zone B \(H1G, H1H\)/.test(x)), l.join("\n"));
+  /* Un second passage n'a rien à faire, et l'ancienne migration non plus. */
+  assert.equal(threeZones2026(apres), null);
+  assert.equal(mergeZonesAB(apres), null);
+  assert.deepEqual(threeZones2026Problems(apres), []);
+});
+
+test("Montréal-Nord déjà ajouté à la main n'est pas créé en double", () => {
+  const p = clone(PROD_DEC);
+  p.zones[1] = { ...p.zones[1] };
+  p.sectors.push({ key: "p-montreal-nord", nameFr: "Montréal-Nord", nameEn: "", prefixes: ["H1G", "H1H"], zoneKey: "b", enabled: true });
+  const apres = threeZones2026(p);
+  assert.deepEqual(apres.sectors.filter((x) => /montr[ée]al-nord/i.test(x.nameFr)).map((x) => x.key), ["p-montreal-nord"]);
+  assert.equal(apres.sectors.filter((x) => x.prefixes.includes("H1G")).length, 1);
+  /* Ajouté sous un autre nom : ses codes ne sont pas repris. */
+  const q = clone(PROD_DEC);
+  q.sectors.push({ key: "p-nord", nameFr: "Nord de l'île", nameEn: "", prefixes: ["H1G"], zoneKey: "b", enabled: true });
+  const qq = threeZones2026(q);
+  assert.equal(qq.sectors.filter((x) => x.prefixes.includes("H1G")).length, 1);
+  assert.deepEqual(qq.sectors.find((x) => x.key === "montreal-nord").prefixes, ["H1H"]);
+  /* Un code de la liste que l'artisan avait mis ailleurs y reste : un code, une zone. */
+  const r = clone(PROD_DEC);
+  r.sectors.push({ key: "p-rosemont", nameFr: "Petite-Patrie", nameEn: "", prefixes: ["H2S"], zoneKey: "b", enabled: true });
+  const rr = threeZones2026(r);
+  assert.equal(evaluateZone("H2S 1A1", COURT, rr).zoneKey, "b");
+  assert.deepEqual(policyProblems(rr), []);
+});
+
+test("une grille en conflit ne bascule pas, et la migration le dit au lieu de s'inscrire", () => {
+  const p = clone(PROD_DEC);
+  p.sectors.push({ key: "p-x", nameFr: "X", nameEn: "", prefixes: ["J4K"], zoneKey: "b", enabled: true });
+  assert.equal(threeZones2026(p), null);
+  assert.ok(threeZones2026Problems(p).some((x) => /J4K/.test(x)));
+  for (const rien of [null, undefined, 42, "x", {}, { version: 1 }, { version: 2, zones: "a", sectors: [] }, P]) {
+    assert.equal(threeZones2026(rien), null, JSON.stringify(rien)?.slice(0, 40));
+    assert.deepEqual(threeZones2026Problems(rien), []);
+  }
+  /* bootstrap() : une grille en conflit ne s'inscrit pas comme faite. */
+  const db = readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
+  assert.match(db, /zones_abc_blocked/);
+});
+
+test("le client à appeler : seul ce qui reste à confirmer le demande, et ni le rappel ni l'invitation ne partent avant", () => {
+  const book = readFileSync(new URL("../src/lib/bookings.ts", import.meta.url), "utf8");
+  const subs = readFileSync(new URL("../src/lib/subscriptions.ts", import.meta.url), "utf8");
+  assert.match(book, /call_first AND call_confirmed_at IS NULL|callFirst && !b\.callConfirmedAt/);
+  assert.match(subs, /call_first AND .*call_confirmed_at IS NULL/s);
+  assert.match(book, /export async function confirmCall/);
+  assert.match(subs, /export async function confirmSubscriptionCall/);
+  /* La confirmation se prend en une instruction, une seule fois. */
+  assert.match(book, /SET call_confirmed_at = now\(\)[\s\S]{0,200}call_confirmed_at IS NULL/);
+  assert.match(subs, /SET call_confirmed_at = now\(\)[\s\S]{0,200}call_confirmed_at IS NULL/);
 });
 
 console.log(`\n${n} réussis, 0 échoués\n`);

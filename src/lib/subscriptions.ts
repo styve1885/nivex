@@ -8,7 +8,7 @@ import {
   computeSlots, horizonEnd, loadBusyRange, loadOccupations, onSlotGrid, slotProblem, slotVerdict,
   type Occupation, type SlotVerdict,
 } from "./availability";
-import { bookable, evaluateZone } from "./travel";
+import { POSTAL_CODE_RE, bookable, evaluateZone } from "./travel";
 import {
   createEvent, createRecurringEvent, deleteEvent, goneGoogleError, listInstances, moveEvent, ownerAccessToken, patchEvent,
   sendGmail, siteOrigin, withRetry, GoogleError, type EventMove,
@@ -79,7 +79,16 @@ export type Subscription = {
   paidAmounts: Record<string, number>;
   pendingMakeups: number; noticeSeries: number;
   createdBy: "client" | "owner"; createdAt: Date; endedAt: Date | null;
+  /* Zone C (30 décembre 2026) : pris en ligne dans une zone où l'on appelle
+     avant de confirmer. Tant que `callConfirmedAt` est nul, le client n'a lu
+     qu'« on vous appellera ». */
+  callFirst: boolean; callConfirmedAt: Date | null;
 };
+
+/** Un abonnement qui attend l'appel de l'artisan. */
+export function subAwaitingCall(sub: Pick<Subscription, "callFirst" | "callConfirmedAt" | "status">): boolean {
+  return sub.callFirst && !sub.callConfirmedAt && sub.status === "active";
+}
 
 type Row = Record<string, unknown>;
 
@@ -106,6 +115,8 @@ function hydrateSub(r: Row): Subscription {
     createdBy: r.created_by === "owner" ? "owner" : "client",
     createdAt: new Date(r.created_at as string),
     endedAt: r.ended_at ? new Date(r.ended_at as string) : null,
+    callFirst: r.call_first === true,
+    callConfirmedAt: r.call_confirmed_at ? new Date(r.call_confirmed_at as string) : null,
   };
 }
 
@@ -127,7 +138,7 @@ export class SubscriptionError extends Error {
 
 /* ============================ Entrées ============================ */
 
-const POSTAL = /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/;
+const POSTAL = POSTAL_CODE_RE;
 
 const Client = {
   locale: z.enum(["fr", "en"]).default("fr"),
@@ -451,6 +462,9 @@ async function insertSubscription(p: {
   const verdict = evaluateZone(input.postalCode, plan.minutesPerVisit, settings.zonePolicy);
   if (!bookable(verdict)) throw new SubscriptionError("out_of_area");
   const quote = quoteCycle(plan, settings, verdict.feeCents);
+  /* Zone C : un abonnement pris en ligne attend l'appel de l'artisan ; celui
+     que l'artisan pose lui-même a déjà parlé au client. */
+  const callFirst = verdict.callFirst && p.createdBy === "client";
 
   const id = randomUUID();
   const grid = gridFrom(p.starts[0], plan.everyWeeks, tz);
@@ -489,14 +503,14 @@ async function insertSubscription(p: {
           visits_per_cycle, every_weeks, minutes_per_visit, grid_anchor, grid_hm,
           client_name, client_email, client_phone, address, city, postal_code, notes,
           cycle_cents, travel_fee_cents, travel_zone, currency, setup_minutes,
-          start_cycle, start_done, paid_cycles, paid_amounts, created_by
+          start_cycle, start_done, paid_cycles, paid_amounts, created_by, call_first
         ) VALUES (
           ${id}, ${bookingRef().replace("NVX-", "ABO-")}, ${token(24)}, ${input.locale}, 'active', ${plan.key}, ${plan.fr.name},
           ${plan.visits}, ${plan.everyWeeks}, ${plan.minutesPerVisit}, ${grid.anchor}, ${grid.hm},
           ${input.name}, ${input.email}, ${input.phone}, ${input.address}, ${input.city},
           ${input.postalCode.toUpperCase()}, ${input.notes || null},
           ${quote.planCents}, ${quote.feePerVisitCents}, ${verdict.labelFr}, ${settings.currency}, 0,
-          ${p.startCycle}, ${p.startDone}, ${JSON.stringify(paid)}::jsonb, ${JSON.stringify(paidAmounts)}::jsonb, ${p.createdBy}
+          ${p.startCycle}, ${p.startDone}, ${JSON.stringify(paid)}::jsonb, ${JSON.stringify(paidAmounts)}::jsonb, ${p.createdBy}, ${callFirst}
         )`,
       q`INSERT INTO nivex_bookings (
           ref, manage_token, locale, status, client_name, client_email, client_phone,
@@ -548,13 +562,17 @@ async function insertSubscription(p: {
     const l = full.sub.locale;
     await Promise.all([
       p.notify
-        ? sendSms(full.sub.clientPhone, SMS.subscriptionConfirmed(l, planName(full.sub, l),
-            smsWhen(first.startsAt, settings.timezone, l), rhythmPhrase(full.sub.everyWeeks, l),
-            `${origin}/${l}/abonnement/${full.sub.manageToken}`), full.sub.ref)
+        ? sendSms(full.sub.clientPhone, callFirst
+            ? SMS.subscriptionReceived(l, planName(full.sub, l), smsWhen(first.startsAt, settings.timezone, l),
+                `${origin}/${l}/abonnement/${full.sub.manageToken}`)
+            : SMS.subscriptionConfirmed(l, planName(full.sub, l),
+                smsWhen(first.startsAt, settings.timezone, l), rhythmPhrase(full.sub.everyWeeks, l),
+                `${origin}/${l}/abonnement/${full.sub.manageToken}`), full.sub.ref)
         : Promise.resolve(false),
       p.createdBy === "client"
         ? sendSms(ownerSmsNumber(), SMS.owner.newSubscription(full.sub.clientName, planName(full.sub, "fr"),
-            smsWhen(first.startsAt, settings.timezone, "fr")), full.sub.ref)
+            smsWhen(first.startsAt, settings.timezone, "fr"))
+            + (callFirst ? SMS.owner.toCall(full.sub.travelZone || "Zone C", full.sub.clientPhone) : ""), full.sub.ref)
         : Promise.resolve(false),
     ]);
   }
@@ -980,6 +998,39 @@ function emailBase(full: SubscriptionFull, s: Settings, origin: string, visits?:
     currency: sub.currency, timezone: s.timezone,
     manageUrl: `${origin}/${sub.locale}/abonnement/${sub.manageToken}`,
     siteUrl: origin, businessPhone: PHONE, businessEmail: contactEmail(),
+    callFirst: subAwaitingCall(sub),
+  };
+}
+
+/**
+ * « Client appelé, abonnement confirmé » (onglet Abonnés, 30 décembre
+ * 2026) : un abonnement pris en zone C attend l'appel de l'artisan ; ce
+ * geste le confirme et envoie au client sa confirmation d'abonnement,
+ * courriel et texto. Une fois seulement : la note se pose avec le contrôle.
+ */
+export async function confirmSubscriptionCall(subId: string, host?: string | null): Promise<{ ok: boolean; already: boolean; emailSent: boolean; error: string | null }> {
+  const rows = (await sql()`
+    UPDATE nivex_subscriptions SET call_confirmed_at = now()
+    WHERE id = ${subId} AND call_first AND call_confirmed_at IS NULL AND status = 'active'
+    RETURNING id`) as Row[];
+  if (!rows[0]) return { ok: true, already: true, emailSent: false, error: null };
+  const full = await findSubscription(subId);
+  if (!full) return { ok: false, already: false, emailSent: false, error: "Abonnement introuvable." };
+  const settings = await getSettingsStrict();
+  const origin = siteOrigin(host);
+  const at = await ownerAccessToken().catch(() => null);
+  const emailSent = at ? await sendConfirmation(full, at, settings, origin, false, undefined, { owner: false }) : false;
+  const first = full.visits.find((v) => v.status === "confirmed" && v.startsAt.getTime() > Date.now());
+  if (first) {
+    const l = full.sub.locale;
+    await sendSms(full.sub.clientPhone, SMS.subscriptionConfirmed(l, planName(full.sub, l),
+      smsWhen(first.startsAt, settings.timezone, l), rhythmPhrase(full.sub.everyWeeks, l),
+      `${origin}/${l}/abonnement/${full.sub.manageToken}`), full.sub.ref);
+  }
+  await logEvent("subscription_call_confirmed", { ref: full.sub.ref, email: emailSent });
+  return {
+    ok: true, already: false, emailSent,
+    error: emailSent ? null : "L'abonnement est confirmé, mais le courriel n'est pas parti. Vérifiez la connexion Google, puis « Envoyer la confirmation au client ».",
   };
 }
 
@@ -1983,6 +2034,13 @@ export async function runDaily(host?: string | null, now = new Date()): Promise<
     SELECT * FROM nivex_bookings
     WHERE status = 'confirmed'
       AND (reminder_sent_at IS NULL OR sms_reminded_at IS NULL)
+      /* Zone C : pas de rappel tant que l'artisan n'a pas confirmé la séance
+         au téléphone ; il dirait « à demain » à une demande pas encore
+         acceptée (30 décembre 2026). */
+      AND NOT (call_first AND call_confirmed_at IS NULL)
+      AND (subscription_id IS NULL OR NOT EXISTS (
+        SELECT 1 FROM nivex_subscriptions s
+        WHERE s.id = nivex_bookings.subscription_id AND s.call_first AND s.call_confirmed_at IS NULL))
       AND starts_at > ${new Date(now.getTime() + 3600_000).toISOString()}
       AND starts_at < ${new Date(now.getTime() + 2 * DAY).toISOString()}
     ORDER BY starts_at`) as Row[]);

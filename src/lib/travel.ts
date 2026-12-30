@@ -39,7 +39,26 @@ export type Zone = {
    * a annoncée.
    */
   thresholdMinutes: number;
+  /**
+   * Ce que la zone reconnaît en plus de ses secteurs (30 décembre 2026) :
+   * rien (`""`), tout autre code postal en H — le reste de l'île de Montréal
+   * et Laval (`"H"`) —, ou tout autre code postal canadien valide (`"*"`).
+   * Un secteur l'emporte toujours, puis la zone du H, puis celle du Canada :
+   * plus aucune adresse canadienne n'est refusée.
+   */
+  fallback?: ZoneFallback;
+  /**
+   * La réservation s'enregistre et le créneau est retenu, mais le client lit
+   * qu'on l'appellera pour confirmer la séance et le déplacement ; l'artisan
+   * confirme ensuite depuis l'admin (« Client appelé, séance confirmée »).
+   */
+  callFirst?: boolean;
+  /** La version courte de la zone, pour la page Tarifs. Vide : la liste de ses secteurs. */
+  summaryFr?: string;
+  summaryEn?: string;
 };
+
+export type ZoneFallback = "" | "H" | "*";
 
 export type Sector = {
   key: string;
@@ -49,6 +68,12 @@ export type Sector = {
   prefixes: string[];
   zoneKey: string;
   enabled: boolean;
+  /**
+   * Le secteur paraît dans la liste « Copier pour Google » (vrai par défaut).
+   * La fiche Google n'accepte que 20 zones desservies : un arrondissement que
+   * sa ville couvre déjà s'en retire sans quitter la grille.
+   */
+  google?: boolean;
 };
 
 /**
@@ -68,18 +93,71 @@ const sector = (key: string, nameFr: string, nameEn: string, zoneKey: string, pr
   ({ key, nameFr, nameEn, prefixes, zoneKey, enabled: true });
 
 /*
- * Deux zones depuis le 23 octobre 2026. La zone A, sans frais, réunit
- * l'ancienne A et l'ancienne B : la Rive-Sud proche, Chambly, Candiac, La
- * Prairie et les quartiers de Montréal. La zone B est l'ancienne C :
- * Saint-Jean-sur-Richelieu, à 15 $ sous trois heures et 10 $ à partir de
- * trois heures. La production y est passée par la migration `zones-2026-ab`
- * (db.ts, `mergeZonesAB`).
+ * Trois zones depuis le 30 décembre 2026 (décision de l'artisan : « je me
+ * déplace maintenant partout »). La zone A, sans frais : la Rive-Sud proche,
+ * Chambly, Candiac, La Prairie et le centre de Montréal, élargi ce jour-là à
+ * Hochelaga, Rosemont, Villeray, Côte-des-Neiges et au sud-ouest. La zone B,
+ * à 15 $ sous trois heures et 10 $ à partir de trois heures :
+ * Saint-Jean-sur-Richelieu, Sainte-Julie, la Rive-Sud plus éloignée, et tout
+ * autre code en H, le reste de l'île et Laval (`fallback: "H"`). La zone C, à
+ * 25 $ et 20 $ : tout autre code postal canadien (`fallback: "*"`), le client
+ * appelé avant la confirmation (`callFirst`). La production y est passée par
+ * la migration `zones-2026-12-abc` (db.ts, `threeZones2026`), à partir de la
+ * grille enregistrée.
  */
+
+/** Les textes courts des trois zones, posés par la migration quand ils manquent. */
+export const ZONE_SUMMARIES = {
+  a: { fr: "Le centre de Montréal et la Rive-Sud proche.", en: "Central Montreal and the nearby South Shore." },
+  b: { fr: "Le reste de l'île de Montréal, Laval et la Rive-Sud plus éloignée.", en: "The rest of the island of Montreal, Laval and the outer South Shore." },
+  c: { fr: "Partout ailleurs au Canada.", en: "Anywhere else in Canada." },
+} as const;
+
+/** La zone C du 30 décembre 2026 : tout autre code canadien, client appelé avant la confirmation. */
+export const ZONE_C: Zone = {
+  key: "c", nameFr: "Zone C", nameEn: "Zone C", shortFeeCents: 2500, longFeeCents: 2000, thresholdMinutes: 180,
+  fallback: "*", callFirst: true, summaryFr: ZONE_SUMMARIES.c.fr, summaryEn: ZONE_SUMMARIES.c.en,
+};
+
+/** Les quartiers de l'île qui entrent en zone A le 30 décembre 2026. */
+export const ZONE_A_2026_12: Sector[] = [
+  sector("hochelaga-maisonneuve", "Hochelaga-Maisonneuve", "Hochelaga-Maisonneuve", "a", ["H1V", "H1W"]),
+  sector("rosemont", "Rosemont–La Petite-Patrie", "Rosemont–La Petite-Patrie", "a", ["H1T", "H1X", "H1Y", "H2G", "H2S"]),
+  sector("villeray", "Villeray et Parc-Extension", "Villeray and Parc-Extension", "a", ["H2E", "H2P", "H2R", "H3N"]),
+  sector("centre-sud", "Centre-Sud", "Centre-Sud", "a", ["H2K"]),
+  sector("cote-des-neiges", "Côte-des-Neiges", "Côte-des-Neiges", "a", ["H3S", "H3T", "H3V", "H3W", "H3X"]),
+  sector("petite-bourgogne", "Petite-Bourgogne et Pointe-Saint-Charles", "Little Burgundy and Pointe-Saint-Charles", "a", ["H3J", "H3K"]),
+  sector("saint-henri", "Saint-Henri", "Saint-Henri", "a", ["H4C"]),
+  sector("tours-centre-ville", "Tours du centre-ville", "Downtown towers", "a", ["H4Z", "H5A", "H5B"]),
+];
+
+/**
+ * Les secteurs nommés de la zone B, ajoutés le 30 décembre 2026. Le reste de
+ * l'île et Laval y entrent sans liste, par la zone du H ; Montréal-Nord y est
+ * nommé parce qu'une cliente de Montréal-Nord n'avait pas pu réserver.
+ */
+export const ZONE_B_2026_12: Sector[] = [
+  /* Dans l'ordre de la liste « Copier pour Google », qui s'arrête à 20
+     lignes : les villes les plus peuplées d'abord. */
+  sector("chateauguay", "Châteauguay", "Châteauguay", "b", ["J6J", "J6K"]),
+  sector("beloeil", "Belœil", "Belœil", "b", ["J3G"]),
+  sector("mont-saint-hilaire", "Mont-Saint-Hilaire", "Mont-Saint-Hilaire", "b", ["J3H"]),
+  sector("saint-constant", "Saint-Constant", "Saint-Constant", "b", ["J5A"]),
+  sector("saint-basile-le-grand", "Saint-Basile-le-Grand", "Saint-Basile-le-Grand", "b", ["J3N"]),
+  sector("sainte-catherine", "Sainte-Catherine", "Sainte-Catherine", "b", ["J5C"]),
+  sector("delson", "Delson", "Delson", "b", ["J5B"]),
+  sector("mcmasterville", "McMasterville", "McMasterville", "b", ["J3G"]),
+  sector("montreal-nord", "Montréal-Nord", "Montréal-Nord", "b", ["H1G", "H1H"]),
+];
+
 export const DEFAULT_ZONE_POLICY: ZonePolicy = {
   version: POLICY_VERSION,
   zones: [
-    { key: "a", nameFr: "Zone A", nameEn: "Zone A", shortFeeCents: 0, longFeeCents: 0, thresholdMinutes: 180 },
-    { key: "b", nameFr: "Zone B", nameEn: "Zone B", shortFeeCents: 1500, longFeeCents: 1000, thresholdMinutes: 180 },
+    { key: "a", nameFr: "Zone A", nameEn: "Zone A", shortFeeCents: 0, longFeeCents: 0, thresholdMinutes: 180,
+      summaryFr: ZONE_SUMMARIES.a.fr, summaryEn: ZONE_SUMMARIES.a.en },
+    { key: "b", nameFr: "Zone B", nameEn: "Zone B", shortFeeCents: 1500, longFeeCents: 1000, thresholdMinutes: 180,
+      fallback: "H", summaryFr: ZONE_SUMMARIES.b.fr, summaryEn: ZONE_SUMMARIES.b.en },
+    ZONE_C,
   ],
   sectors: [
     /* Saint-Lambert d'abord, toujours : c'est le secteur que la maison met en
@@ -87,14 +165,16 @@ export const DEFAULT_ZONE_POLICY: ZonePolicy = {
        même zone : le premier nomme l'arrondissement qu'on cherche, le second
        la ville. */
     sector("saint-lambert", "Saint-Lambert", "Saint-Lambert", "a", ["J4P", "J4R", "J4S"]),
-    sector("vieux-longueuil", "Vieux-Longueuil", "Vieux-Longueuil", "a", ["J4G", "J4H", "J4J", "J4K", "J4L", "J4M", "J4N"]),
+    { ...sector("vieux-longueuil", "Vieux-Longueuil", "Vieux-Longueuil", "a", ["J4G", "J4H", "J4J", "J4K", "J4L", "J4M", "J4N"]), google: false },
     sector("longueuil", "Longueuil", "Longueuil", "a", ["J4G", "J4H", "J4J", "J4K", "J4L", "J4M", "J4N"]),
-    sector("greenfield-park", "Greenfield Park", "Greenfield Park", "a", ["J4V"]),
-    sector("saint-hubert", "Saint-Hubert", "Saint-Hubert", "a", ["J3Y", "J3Z", "J4T"]),
+    /* Greenfield Park, Saint-Hubert et le Vieux-Longueuil sont des
+       arrondissements de Longueuil : la fiche Google, limitée à 20 zones, les
+       a par Longueuil. */
+    { ...sector("greenfield-park", "Greenfield Park", "Greenfield Park", "a", ["J4V"]), google: false },
+    { ...sector("saint-hubert", "Saint-Hubert", "Saint-Hubert", "a", ["J3Y", "J3Z", "J4T"]), google: false },
     sector("brossard", "Brossard", "Brossard", "a", ["J4W", "J4X", "J4Y", "J4Z"]),
     sector("boucherville", "Boucherville", "Boucherville", "a", ["J4B"]),
     sector("saint-bruno", "Saint-Bruno-de-Montarville", "Saint-Bruno-de-Montarville", "a", ["J3V"]),
-    sector("sainte-julie", "Sainte-Julie", "Sainte-Julie", "a", ["J3E"]),
     sector("varennes", "Varennes", "Varennes", "a", ["J3X"]),
     /* J3L couvre aussi Carignan, et J5R à la fois Candiac et La Prairie : le
        code postal ne sépare pas ces villes, qui restent donc dans la même
@@ -111,6 +191,9 @@ export const DEFAULT_ZONE_POLICY: ZonePolicy = {
       ["H3A", "H3B", "H3G", "H3H", "H3C", "H2Z", "H2L", "H2X"]),
     sector("plateau", "Le Plateau-Mont-Royal", "Plateau-Mont-Royal", "a", ["H2J", "H2T", "H2W", "H2H"]),
     sector("saint-jean", "Saint-Jean-sur-Richelieu", "Saint-Jean-sur-Richelieu", "b", ["J2W", "J2X", "J2Y", "J3A", "J3B"]),
+    /* Sainte-Julie est passée en zone B chez l'artisan avant le 30 décembre
+       2026 : la grille par défaut la range de même. */
+    sector("sainte-julie", "Sainte-Julie", "Sainte-Julie", "b", ["J3E"]),
     /* Griffintown et Ville de Mont-Royal depuis le 13 novembre 2026, pour la
        liste de quartiers de l'artisan (lib/areas.ts), à la suite, comme la
        migration `secteurs-2026-11` les a posés en production
@@ -119,8 +202,96 @@ export const DEFAULT_ZONE_POLICY: ZonePolicy = {
        zone peuvent partager un préfixe. */
     sector("griffintown", "Griffintown", "Griffintown", "a", ["H3C"]),
     sector("ville-mont-royal", "Ville de Mont-Royal", "Town of Mount Royal", "a", ["H3P", "H3R"]),
+    ...ZONE_A_2026_12,
+    ...ZONE_B_2026_12,
   ],
 };
+
+/**
+ * La grille du 30 décembre 2026, à partir de celle que la production porte
+ * (`zones-2026-12-abc`, db.ts).
+ *
+ * La zone A garde ses secteurs et reçoit les quartiers de l'île nommés par
+ * l'artisan ; la zone B garde ses frais, reçoit la Rive-Sud plus éloignée et
+ * Montréal-Nord, et couvre désormais tout autre code en H ; une zone C, à
+ * 25 $ et 20 $, couvre tout autre code postal canadien, le client appelé
+ * avant la confirmation. Rien n'est retiré, renommé ni déplacé : un secteur
+ * qui porte déjà la clé ou le nom d'un ajout l'emporte (Montréal-Nord ajouté
+ * par l'artisan ne se double pas), et un préfixe déjà tenu par un secteur
+ * reste où il est (un préfixe, une zone). Une grille qui a déjà une zone pour
+ * tout le Canada, ou qui n'a pas ses zones a et b, ne se touche pas. Elle lit
+ * la colonne telle quelle, comme `mergeZonesAB`.
+ */
+export function threeZones2026(stored: unknown): ZonePolicy | null {
+  const r = threeZonesPlan(stored);
+  return r && !r.problems.length ? r.after : null;
+}
+
+/**
+ * Pourquoi la grille enregistrée ne peut pas passer à trois zones, si elle
+ * devait y passer : vide quand elle y passe, ou n'a rien à faire. La
+ * migration ne s'inscrit alors pas comme faite : elle repasse au démarrage
+ * suivant, une fois la grille corrigée dans l'onglet.
+ */
+export function threeZones2026Problems(stored: unknown): string[] {
+  return threeZonesPlan(stored)?.problems ?? [];
+}
+
+function threeZonesPlan(stored: unknown): { after: ZonePolicy; problems: string[] } | null {
+  if (!stored || typeof stored !== "object") return null;
+  const p = stored as Partial<ZonePolicy>;
+  if (p.version !== POLICY_VERSION || !Array.isArray(p.zones) || !Array.isArray(p.sectors)) return null;
+  if (p.zones.some((z) => !z || typeof z !== "object")) return null;
+  const sectors = p.sectors.filter((s): s is Sector => Boolean(s) && typeof s === "object" && Array.isArray(s.prefixes));
+  if (sectors.length !== p.sectors.length) return null;
+  if (p.zones.some((z) => z.fallback === "*")) return null;
+  const za = p.zones.find((z) => z.key === "a");
+  const zb = p.zones.find((z) => z.key === "b");
+  if (!za || !zb) return null;
+  const hTaken = p.zones.some((z) => z.fallback === "H" && z.key !== "b");
+
+  let cKey = "c";
+  for (let n = 2; p.zones.some((z) => z.key === cKey); n++) cKey = `c${n}`;
+  const zones: Zone[] = [
+    ...p.zones.map((z) => z.key === "a"
+      ? { ...z, summaryFr: z.summaryFr || ZONE_SUMMARIES.a.fr, summaryEn: z.summaryEn || ZONE_SUMMARIES.a.en }
+      : z.key === "b"
+        ? { ...z, ...(hTaken ? {} : { fallback: "H" as const }),
+            summaryFr: z.summaryFr || ZONE_SUMMARIES.b.fr, summaryEn: z.summaryEn || ZONE_SUMMARIES.b.en }
+        : z),
+    { ...ZONE_C, key: cKey },
+  ];
+
+  /* Les arrondissements de Longueuil quittent la liste pour Google, que
+     Longueuil couvre déjà : la fiche n'accepte que 20 zones desservies. */
+  const borough = (name: unknown) => typeof name === "string"
+    && /^(vieux[- ]longueuil|greenfield park|saint-hubert)$/i.test(name.trim());
+  /* Sainte-Julie, nommée en zone B par l'artisan : la production l'y avait
+     déjà mise ; une grille qui la porte encore en zone A l'y fait passer. */
+  const julie = (x: Sector) => x.key === "sainte-julie"
+    || (typeof x.nameFr === "string" && x.nameFr.trim().toLowerCase() === "sainte-julie");
+  const kept = sectors
+    .map((s) => (julie(s) && s.zoneKey === za.key ? { ...s, zoneKey: zb.key } : s))
+    .map((s) => (borough(s.nameFr) && s.google === undefined ? { ...s, google: false } : s));
+
+  const used = new Set(sectors.flatMap((s) => s.prefixes));
+  const named = (x: Sector) => sectors.some((s) => s.key === x.key
+    || (typeof s.nameFr === "string" && s.nameFr.trim().toLowerCase() === x.nameFr.toLowerCase()));
+  const added: Sector[] = [];
+  for (const x of [...ZONE_A_2026_12, ...ZONE_B_2026_12]) {
+    if (named(x)) continue;
+    const prefixes = x.prefixes.filter((pre) => !used.has(pre));
+    if (!prefixes.length) continue;
+    added.push({ ...x, prefixes });
+  }
+
+  const after: ZonePolicy = { version: POLICY_VERSION, zones, sectors: [...kept, ...added] };
+  try {
+    return { after, problems: policyProblems(after) };
+  } catch {
+    return { after, problems: ["grille illisible"] };
+  }
+}
 
 /**
  * La grille du 23 octobre 2026, à partir de celle que la production portait.
@@ -143,6 +314,9 @@ export function mergeZonesAB(stored: unknown): ZonePolicy | null {
   if (p.version !== POLICY_VERSION || !Array.isArray(p.zones) || !Array.isArray(p.sectors)) return null;
   const keys = new Set(p.zones.map((z) => z?.key));
   if (!keys.has("a") || !keys.has("b") || !keys.has("c")) return null;
+  /* La grille à trois zones du 30 décembre 2026 porte aussi a, b et c :
+     une zone de repli la signe, et cette migration-ci n'y touche jamais. */
+  if (p.zones.some((z) => z?.fallback)) return null;
 
   const zones = p.zones
     .filter((z) => z.key !== "c")
@@ -230,7 +404,11 @@ export type ZoneStatus =
   | "free"
   /** Desservi, avec des frais de route. */
   | "fee"
-  /** Hors zone : la réservation en ligne ne peut pas aboutir. */
+  /**
+   * Aucune zone : un code impossible, ou une grille sans zone de repli.
+   * Depuis le 30 décembre 2026, aucun code canadien bien écrit n'y tombe
+   * tant que la zone du Canada existe.
+   */
   | "out";
 
 export type ZoneVerdict = {
@@ -245,11 +423,13 @@ export type ZoneVerdict = {
   shortFeeCents: number;
   longFeeCents: number;
   thresholdMinutes: number;
+  /** La zone demande d'appeler le client avant de confirmer (zone C). */
+  callFirst: boolean;
 };
 
 export const OUT_OF_ZONE: ZoneVerdict = {
   status: "out", zoneKey: null, labelFr: null, labelEn: null,
-  feeCents: 0, shortFeeCents: 0, longFeeCents: 0, thresholdMinutes: 0,
+  feeCents: 0, shortFeeCents: 0, longFeeCents: 0, thresholdMinutes: 0, callFirst: false,
 };
 
 /** Les trois premiers caractères, sans espace ni casse. */
@@ -258,22 +438,63 @@ export function postalHead(postal: string): string {
 }
 
 /**
+ * Un code postal canadien bien écrit : lettre, chiffre, lettre, puis
+ * chiffre, lettre, chiffre, espace ou trait d'union facultatif. Les lettres
+ * que Postes Canada n'emploie pas (D, F, I, O, Q, U, et W ou Z en tête) n'y
+ * passent pas. C'est la seule chose qui bloque encore une réservation à
+ * cause de l'adresse (30 décembre 2026) : le tunnel, le vérificateur et le
+ * serveur lisent cette même règle.
+ */
+export const POSTAL_CODE_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/i;
+
+/** Le code postal est-il bien écrit ? */
+export function isPostalCode(postal: string): boolean {
+  return POSTAL_CODE_RE.test(postal.trim());
+}
+
+/** Un début de code postal possible : la règle de `POSTAL_CODE_RE`, sur trois caractères. */
+const HEAD_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]$/;
+
+/**
  * La zone qui reconnaît ce code postal, ou rien.
  *
- * Seuls comptent les secteurs actifs rattachés à une zone qui existe. Un
- * préfixe partagé par deux secteurs de la même zone — J5R, La Prairie et
- * Candiac — donne la même réponse par l'un ou l'autre ; deux zones pour un
- * même préfixe, l'enregistrement le refuse (`policyProblems`).
+ * Les secteurs actifs d'abord, rattachés à une zone qui existe. Un préfixe
+ * partagé par deux secteurs de la même zone — J5R, La Prairie et Candiac —
+ * donne la même réponse par l'un ou l'autre ; deux zones pour un même
+ * préfixe, l'enregistrement le refuse (`policyProblems`). Puis, depuis le
+ * 30 décembre 2026, la zone qui couvre tout autre code en H (le reste de
+ * l'île et Laval), puis celle qui couvre tout autre code canadien. Rien
+ * seulement pour un début de code impossible, ou une grille sans zone de
+ * repli.
  */
 export function zoneFor(postal: string, policy: ZonePolicy): Zone | null {
   const p = postalHead(postal);
-  if (p.length !== 3) return null;
+  if (!HEAD_RE.test(p)) return null;
   for (const s of policy.sectors) {
     if (!s.enabled || !s.prefixes.includes(p)) continue;
     const z = policy.zones.find((x) => x.key === s.zoneKey);
     if (z) return z;
   }
-  return null;
+  return (p.startsWith("H") ? policy.zones.find((z) => z.fallback === "H") : undefined)
+    ?? policy.zones.find((z) => z.fallback === "*")
+    ?? null;
+}
+
+/** Le premier préfixe de l'adresse est-il nommé par un secteur actif, d'une zone qui existe ? */
+export function namedSector(postal: string, policy: ZonePolicy): Sector | null {
+  const p = postalHead(postal);
+  if (!HEAD_RE.test(p)) return null;
+  return policy.sectors.find((s) => s.enabled && s.prefixes.includes(p) && policy.zones.some((z) => z.key === s.zoneKey)) ?? null;
+}
+
+/** La zone qui reçoit les codes en H qu'aucun secteur ne nomme : celle du H, sinon celle du Canada. */
+export function islandFallback(policy: ZonePolicy): Zone | null {
+  return policy.zones.find((z) => z.fallback === "H") ?? policy.zones.find((z) => z.fallback === "*") ?? null;
+}
+
+/** La zone de tout le reste du Canada, s'il y en a une. */
+export function canadaZone(policy: ZonePolicy): Zone | null {
+  return policy.zones.find((z) => z.fallback === "*") ?? null;
 }
 
 /**
@@ -288,6 +509,10 @@ export function evaluateZone(
   durationMinutes: number,
   policy: ZonePolicy,
 ): ZoneVerdict {
+  /* Seul un code mal écrit est refusé (30 décembre 2026) : le code entier
+     doit être un code canadien bien formé, la même règle que le tunnel,
+     le vérificateur et le serveur (`POSTAL_CODE_RE`). */
+  if (!isPostalCode(postal)) return OUT_OF_ZONE;
   const z = zoneFor(postal, policy);
   if (!z) return OUT_OF_ZONE;
 
@@ -303,6 +528,7 @@ export function evaluateZone(
     shortFeeCents: z.shortFeeCents,
     longFeeCents: z.longFeeCents,
     thresholdMinutes: z.thresholdMinutes,
+    callFirst: Boolean(z.callFirst),
   };
 }
 
@@ -398,8 +624,11 @@ export function montrealNames(policy: ZonePolicy, locale: "fr" | "en"): string[]
 export function servedText(
   policy: ZonePolicy,
   locale: "fr" | "en",
-  tpl: { served: string; montreal: string; none: string },
+  tpl: { served: string; montreal: string; none: string; everywhere?: string },
 ): string {
+  /* Depuis le 30 décembre 2026, une zone couvre tout le Canada : la phrase
+     annonce des régions entières, plus aucune liste (décision de l'artisan). */
+  if (tpl.everywhere && canadaZone(policy)) return tpl.everywhere;
   const { south, montreal } = sectorsByRegion(policy);
   const parts = [
     south.length ? tpl.served.replace("{list}", joinList(south.map((s) => nameOf(s, locale)), locale)) : "",
@@ -421,17 +650,14 @@ export function montrealFees(
   money: (cents: number) => string,
 ): FeeRow[] {
   const { montreal } = sectorsByRegion(policy);
+  /* La zone qui reçoit le reste de l'île figure même sans quartier nommé. */
+  const rest = islandFallback(policy)?.key;
   return policy.zones
     .map((z) => ({ z, sectors: montreal.filter((s) => s.zoneKey === z.key) }))
-    .filter(({ sectors }) => sectors.length > 0)
+    .filter(({ z, sectors }) => sectors.length > 0 || z.key === rest)
     .map(({ z, sectors }) => ({
-      key: z.key,
-      zone: locale === "en" ? z.nameEn || z.nameFr : z.nameFr,
-      sectors: sectors.map((s) => nameOf(s, locale)),
-      free: z.shortFeeCents === 0 && z.longFeeCents === 0,
-      short: money(z.shortFeeCents),
-      long: money(z.longFeeCents),
-      threshold: thresholdText(z.thresholdMinutes, locale),
+      ...feeRow(z, sectors, locale, money),
+      fallback: z.key === rest ? ("H" as const) : ("" as const),
     }));
 }
 
@@ -445,6 +671,9 @@ export function montrealFees(
  * au lieu de contredire le tunnel.
  */
 export function montrealTravelFree(policy: ZonePolicy): boolean {
+  /* Le reste de l'île, sans liste, paie ce que paie sa zone. */
+  const rest = islandFallback(policy);
+  if (rest && (rest.shortFeeCents > 0 || rest.longFeeCents > 0)) return false;
   const { montreal } = sectorsByRegion(policy);
   return montreal.length > 0 && montreal.every((s) => {
     const z = policy.zones.find((x) => x.key === s.zoneKey);
@@ -464,12 +693,34 @@ export function feeZones(policy: ZonePolicy): { zone: Zone; sectors: Sector[] }[
   return policy.zones
     .filter((z) => z.shortFeeCents > 0 || z.longFeeCents > 0)
     .map((zone) => ({ zone, sectors: actifs.filter((s) => s.zoneKey === zone.key) }))
-    .filter(({ sectors }) => sectors.length > 0);
+    .filter(({ zone, sectors }) => sectors.length > 0 || Boolean(zone.fallback));
 }
 
-/** Ce que l'artisan colle dans sa fiche Google : un secteur actif par ligne, dans l'ordre. */
+/** La fiche Google n'accepte que 20 zones desservies. */
+export const GOOGLE_AREAS_MAX = 20;
+
+/**
+ * Ce que l'artisan colle dans sa fiche Google, 20 lignes au plus : Montréal
+ * et Laval en entier dès qu'une zone couvre l'île (30 décembre 2026), puis
+ * les secteurs actifs hors de l'île, dans l'ordre de l'onglet, sauf ceux que
+ * l'artisan en retire (`google: false`). Ce qui dépasse est rendu à part,
+ * pour que l'onglet le dise.
+ */
+export function googleAreas(policy: ZonePolicy): { lines: string[]; left: string[] } {
+  const { south, montreal } = sectorsByRegion(policy);
+  const island = islandFallback(policy);
+  const all: string[] = [];
+  const add = (n: string) => { if (n && !all.includes(n)) all.push(n); };
+  if (island || montreal.length) add("Montréal");
+  if (island) add("Laval");
+  if (!island) montreal.filter((s) => s.google !== false).forEach((s) => add(s.nameFr));
+  south.filter((s) => s.google !== false).forEach((s) => add(s.nameFr));
+  return { lines: all.slice(0, GOOGLE_AREAS_MAX), left: all.slice(GOOGLE_AREAS_MAX) };
+}
+
+/** La liste « Copier pour Google », une zone par ligne. */
 export function googleList(policy: ZonePolicy): string {
-  return sectorNames(policy, "fr").join("\n");
+  return googleAreas(policy).lines.join("\n");
 }
 
 /** Les préfixes reconnus, sans doublon — pour les données structurées. */
@@ -509,7 +760,28 @@ export type FeeRow = {
   short: string;
   long: string;
   threshold: string;
+  /** Ce que la zone couvre en plus de ses secteurs (« tout autre code en H », « tout le Canada »). */
+  fallback: ZoneFallback;
+  /** Le client est appelé avant la confirmation. */
+  callFirst: boolean;
+  /** La version courte de la zone, réglée dans l'onglet ; vide sans réglage. */
+  summary: string;
 };
+
+function feeRow(z: Zone, sectors: Sector[], locale: "fr" | "en", money: (cents: number) => string): FeeRow {
+  return {
+    key: z.key,
+    zone: locale === "en" ? z.nameEn || z.nameFr : z.nameFr,
+    sectors: sectors.map((s) => nameOf(s, locale)),
+    free: z.shortFeeCents === 0 && z.longFeeCents === 0,
+    short: money(z.shortFeeCents),
+    long: money(z.longFeeCents),
+    threshold: thresholdText(z.thresholdMinutes, locale),
+    fallback: z.fallback ?? "",
+    callFirst: Boolean(z.callFirst),
+    summary: (locale === "en" ? z.summaryEn || z.summaryFr : z.summaryFr) ?? "",
+  };
+}
 
 export function feeTable(
   policy: ZonePolicy,
@@ -520,16 +792,8 @@ export function feeTable(
   const actifs = [...south, ...montreal];
   return policy.zones
     .map((z) => ({ z, sectors: actifs.filter((s) => s.zoneKey === z.key) }))
-    .filter(({ sectors }) => sectors.length > 0)
-    .map(({ z, sectors }) => ({
-      key: z.key,
-      zone: locale === "en" ? z.nameEn || z.nameFr : z.nameFr,
-      sectors: sectors.map((s) => (locale === "en" ? s.nameEn || s.nameFr : s.nameFr)),
-      free: z.shortFeeCents === 0 && z.longFeeCents === 0,
-      short: money(z.shortFeeCents),
-      long: money(z.longFeeCents),
-      threshold: thresholdText(z.thresholdMinutes, locale),
-    }));
+    .filter(({ z, sectors }) => sectors.length > 0 || Boolean(z.fallback))
+    .map(({ z, sectors }) => feeRow(z, sectors, locale, money));
 }
 
 /* ============================ Contrôles ============================ */
@@ -565,6 +829,7 @@ export const POLICY_LIMITS = {
   prefixesPerSector: 60,
   nameLength: 80,
   feeCents: 50_000,
+  summaryLength: 200,
 } as const;
 
 /**
@@ -596,6 +861,15 @@ export function policyProblems(policy: ZonePolicy): string[] {
       out.push(`${z.nameFr || z.key} : les frais vont de 0 à ${L.feeCents / 100} $ par visite.`);
     }
     if (tooLong(z)) out.push(`${z.nameFr.trim().slice(0, 40) || z.key} : un nom compte ${L.nameLength} caractères au plus.`);
+    if ((z.summaryFr ?? "").length > L.summaryLength || (z.summaryEn ?? "").length > L.summaryLength) {
+      out.push(`${z.nameFr || z.key} : le texte court compte ${L.summaryLength} caractères au plus.`);
+    }
+    if (z.fallback && z.fallback !== "H" && z.fallback !== "*") out.push(`${z.nameFr || z.key} : couverture inconnue.`);
+  }
+  /* Une seule zone reçoit le reste des codes en H, une seule le reste du Canada. */
+  for (const [f, quoi] of [["H", "tout autre code en H"], ["*", "tout autre code postal canadien"]] as const) {
+    const qui = policy.zones.filter((z) => z.fallback === f);
+    if (qui.length > 1) out.push(`${joinList(qui.map((z) => z.nameFr || z.key), "fr")} couvrent chacune ${quoi} : une seule zone le peut.`);
   }
 
   if (policy.sectors.length > L.sectors) out.push(`${L.sectors} secteurs au plus.`);
@@ -615,7 +889,8 @@ export function policyProblems(policy: ZonePolicy): string[] {
     if (tooLong(s)) out.push(`${nom.slice(0, 40)} : un nom compte ${L.nameLength} caractères au plus.`);
   }
 
-  if (!policy.sectors.some((s) => s.enabled && s.prefixes.length > 0 && zones.has(s.zoneKey))) {
+  if (!policy.zones.some((z) => z.fallback)
+    && !policy.sectors.some((s) => s.enabled && s.prefixes.length > 0 && zones.has(s.zoneKey))) {
     out.push("Au moins un secteur doit rester actif, sinon plus personne ne peut réserver en ligne.");
   }
 
@@ -632,6 +907,13 @@ export function policyProblems(policy: ZonePolicy): string[] {
 }
 
 /* ============================ Historique ============================ */
+
+/** Ce qu'une zone couvre en plus de ses secteurs, en mots. */
+export function fallbackText(f: ZoneFallback | undefined): string {
+  return f === "H" ? "couvre tout autre code en H (île de Montréal et Laval)"
+    : f === "*" ? "couvre tout autre code postal canadien"
+      : "ses secteurs seulement";
+}
 
 const dollars = (cents: number) => {
   const v = cents / 100;
@@ -651,7 +933,7 @@ export function describeChanges(before: ZonePolicy, after: ZonePolicy): string[]
   for (const z of after.zones) {
     const old = before.zones.find((x) => x.key === z.key);
     if (!old) {
-      out.push(`Zone « ${z.nameFr} » créée : ${dollars(z.shortFeeCents)} sous ${thresholdText(z.thresholdMinutes, "fr")}, ${dollars(z.longFeeCents)} à partir de ${thresholdText(z.thresholdMinutes, "fr")}.`);
+      out.push(`Zone « ${z.nameFr} » créée : ${dollars(z.shortFeeCents)} sous ${thresholdText(z.thresholdMinutes, "fr")}, ${dollars(z.longFeeCents)} à partir de ${thresholdText(z.thresholdMinutes, "fr")}${z.fallback ? `, ${fallbackText(z.fallback)}` : ""}${z.callFirst ? ", client appelé avant la confirmation" : ""}.`);
       continue;
     }
     if (old.nameFr !== z.nameFr) out.push(`Zone « ${old.nameFr} » renommée « ${z.nameFr} ».`);
@@ -664,6 +946,13 @@ export function describeChanges(before: ZonePolicy, after: ZonePolicy): string[]
     }
     if (old.thresholdMinutes !== z.thresholdMinutes) {
       out.push(`Zone « ${z.nameFr} » : seuil ${thresholdText(old.thresholdMinutes, "fr")} → ${thresholdText(z.thresholdMinutes, "fr")}.`);
+    }
+    if ((old.fallback ?? "") !== (z.fallback ?? "")) out.push(`Zone « ${z.nameFr} » : ${fallbackText(z.fallback)}.`);
+    if (Boolean(old.callFirst) !== Boolean(z.callFirst)) {
+      out.push(`Zone « ${z.nameFr} » : ${z.callFirst ? "client appelé avant la confirmation" : "confirmation immédiate"}.`);
+    }
+    if ((old.summaryFr ?? "") !== (z.summaryFr ?? "") || (old.summaryEn ?? "") !== (z.summaryEn ?? "")) {
+      out.push(`Zone « ${z.nameFr} » : texte court modifié.`);
     }
   }
   for (const z of before.zones) {
@@ -686,6 +975,9 @@ export function describeChanges(before: ZonePolicy, after: ZonePolicy): string[]
     if (added.length) out.push(`Secteur « ${s.nameFr} » : ${added.join(", ")} ajouté${added.length > 1 ? "s" : ""}.`);
     if (removed.length) out.push(`Secteur « ${s.nameFr} » : ${removed.join(", ")} retiré${removed.length > 1 ? "s" : ""}.`);
     if (old.enabled !== s.enabled) out.push(`Secteur « ${s.nameFr} » ${s.enabled ? "activé" : "désactivé"}.`);
+    if ((old.google !== false) !== (s.google !== false)) {
+      out.push(`Secteur « ${s.nameFr} » ${s.google === false ? "retiré de" : "remis dans"} la liste pour Google.`);
+    }
   }
   for (const s of before.sectors) {
     if (!after.sectors.some((x) => x.key === s.key)) out.push(`Secteur « ${s.nameFr} » supprimé.`);

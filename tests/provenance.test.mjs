@@ -34,10 +34,18 @@ console.log("\nZone desservie : une phrase écrite depuis les secteurs");
    l'ancienne liste `service_area` — préfixes et libellé écrits à la main —
    ne peut plus revenir par la lecture. */
 
-test("la phrase nomme les secteurs desservis", () => {
-  const f = servedText(DEFAULT_ZONE_POLICY, "fr", fr.zoneText);
+test("avec une zone pour tout le Canada, la phrase annonce les régions entières", () => {
+  assert.equal(servedText(DEFAULT_ZONE_POLICY, "fr", fr.zoneText),
+    "Partout à Montréal et sur la Rive-Sud. Plus loin, réservez en ligne et nous vous appelons.");
+  assert.equal(servedText(DEFAULT_ZONE_POLICY, "en", en.zoneText),
+    "Everywhere in Montreal and on the South Shore. Farther away, book online and we will call you.");
+});
+
+test("sans zone pour tout le Canada, la phrase nomme encore les secteurs desservis", () => {
+  const sans = { ...DEFAULT_ZONE_POLICY, zones: DEFAULT_ZONE_POLICY.zones.filter((z) => z.fallback !== "*") };
+  const f = servedText(sans, "fr", fr.zoneText);
   for (const lieu of ["Saint-Jean-sur-Richelieu", "Outremont", "L'Île-des-Sœurs", "Candiac"]) assert.ok(f.includes(lieu), lieu);
-  assert.match(servedText(DEFAULT_ZONE_POLICY, "en", en.zoneText), /Nuns' Island/);
+  assert.match(servedText(sans, "en", en.zoneText), /Nuns' Island/);
 });
 
 test("l'ancienne liste, même enregistrée, ne décide plus rien", () => {

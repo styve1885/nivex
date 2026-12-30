@@ -1,6 +1,6 @@
 import {
   CANCEL_WINDOW_HOURS, CYCLE_MAX_WEEKS, FIRST_FREE_MIN_MINUTES, PHONE, PHONE_HREF, SERIES_CYCLES,
-  SERIES_NOTICE_DAYS, SUBSCRIBER_HOURLY_DISCOUNT_CENTS, TERM_SERIES,
+  SERIES_NOTICE_DAYS, SUBSCRIBER_HOURLY_DISCOUNT_CENTS, TERM_SERIES, CALL_FIRST,
 } from "../brand";
 import { formatMoney, minutesToText } from "../time";
 
@@ -197,7 +197,7 @@ const terms: LegalDoc = {
       title: "Où nous allons",
       body: [
         "{zone}",
-        "Le code postal saisi pendant la réservation vous dit immédiatement si vous êtes dans la zone, et ce que coûte le déplacement s'il y a lieu. Hors zone, la réservation en ligne n'est pas possible\u00a0: appelez-nous au {phone}, nous vous dirons franchement si nous pouvons nous y rendre.",
+        "Le code postal saisi pendant la réservation vous dit immédiatement dans quelle zone vous êtes, et ce que coûte le déplacement s'il y a lieu. En zone C, la séance est retenue à la réservation, puis nous vous appelons pour la confirmer avec les détails du déplacement\u00a0: elle n'est confirmée qu'après cet appel.",
       ],
     },
     {
@@ -513,7 +513,7 @@ export const fr = {
            l'invitation \u00e0 \u00e9crire ({missing}). Depuis le 13 novembre 2026, \u00e0 la
            place de \u00ab Quelles zones desservez-vous ? \u00bb (i18n/retired.ts). */
         q: "Venez-vous dans mon quartier\u202f?",
-        a: "{areas} {missing}",
+        a: "{everywhere} Les frais de déplacement dépendent de la zone\u00a0: la page Tarifs les donne, et votre code postal vous dit tout de suite dans quelle zone vous êtes.",
       },
       {
         q: "Comment se fait le paiement\u202f?",
@@ -542,23 +542,21 @@ export const fr = {
        (`montrealTravelFree`) : /llms.txt. */
     montrealFree: "Aucuns frais de déplacement à Montréal.",
     none: "La réservation en ligne est fermée pour tous les secteurs en ce moment. Appelez-nous.",
+    /* Depuis le 30 décembre 2026 : une zone C reçoit tout code canadien
+       valide (`canadaZone`), et la zone desservie s'annonce en régions
+       entières, partout où elle se nomme (`servedText`). */
+    everywhere: "Partout à Montréal et sur la Rive-Sud. Plus loin, réservez en ligne et nous vous appelons.",
+    /* Zone C : avant de confirmer, puis dans le courriel et le texto. */
+    callFirst: CALL_FIRST.fr as string,
   },
-  /* Les quartiers mis en avant (lib/areas.ts), dans la liste et les mots de
-     l'artisan : la section de l'accueil, la page Tarifs, la foire aux
-     questions et /llms.txt. Un quartier que la réservation refuse ne paraît
-     pas. */
+  /* La section « Secteurs desservis » de l'accueil. Depuis le 30 décembre
+     2026, elle annonce les régions entières (`zoneText.everywhere`) ; la
+     liste des quartiers de l'artisan et ses textes dorment dans retired.ts. */
   areas: {
     eyebrow: "Nous venons chez vous",
     title: "Secteurs desservis",
-    montreal: "Montréal",
-    south: "Rive-Sud",
-    /* La liste en une phrase ({list} : les quartiers de la région). */
-    sentenceMontreal: "à Montréal\u00a0: {list}",
-    sentenceSouth: "sur la Rive-Sud\u00a0: {list}",
-    /* {write} : « Écrivez-nous », un lien vers le bloc « Nous écrire » sur
-       les pages, du texte simple dans la foire aux questions. */
-    missing: "Votre secteur n'y est pas\u202f? {write}\u00a0: nous vous répondons rapidement.",
-    write: "Écrivez-nous",
+    /* Le lien de la section de l'accueil vers les frais de chaque zone. */
+    fees: "Les frais de déplacement de chaque zone",
   },
   /* La page Montréal. Les montants, la durée minimale et les délais y sont
      remplis depuis les réglages, comme sur la page Tarifs. */
@@ -568,7 +566,9 @@ export const fr = {
     lede:
       "NIVEX repasse vos vêtements et votre literie sur place, chez vous, à Montréal. À domicile, vos vêtements ne quittent pas votre maison.",
     areasTitle: "Quartiers desservis",
-    areasLede: "L'artisan se déplace dans ces quartiers avec son matériel. Entrez votre code postal pour vérifier votre adresse et connaître les frais.",
+    /* Depuis le 30 décembre 2026, toute l'île est desservie : les quartiers
+       nommés, et le reste de l'île dans sa zone. */
+    areasLede: "Nous venons partout sur l'île de Montréal, avec notre matériel. Voici les quartiers que nous nommons\u00a0; les frais de chaque zone suivent plus bas. Entrez votre code postal pour connaître les vôtres.",
     /* La même, quand aucun quartier de l'île ne paie de déplacement. */
     areasLedeFree: "L'artisan se déplace dans ces quartiers avec son matériel. Entrez votre code postal pour vérifier votre adresse.",
     /* Bien en vue en haut de la page, tant qu'aucun quartier de l'île ne paie
@@ -616,7 +616,14 @@ export const fr = {
     served: "Votre adresse est desservie.",
     servedWithFee: "Desservie, avec des frais de déplacement de {fee} par visite ({long} pour une séance de {hours} ou plus).",
     servedWithFlatFee: "Desservie, avec des frais de déplacement de {fee} par visite.",
-    tooFar: "Hors zone pour la réservation en ligne, appelez-nous au {phone}.",
+    /* Zone C, après le montant : `zoneText.callFirst`. Une adresse refusée
+       n'arrive que si la grille n'a plus de zone pour tout le Canada. */
+    unknown: "Cette adresse ne peut pas être réservée en ligne pour l'instant. Appelez-nous au {phone}.",
+    /* Six caractères tapés, mais pas un code postal canadien. */
+    invalid: "Ce code postal n'est pas valide. Vérifiez-le, par exemple J4K 1A1.",
+    /* Zone C, sous le montant. */
+    zone: "{zone}\u00a0: ",
+    callFirst: CALL_FIRST.fr as string,
     error: "La vérification n'a pas abouti. Réessayez, ou appelez-nous au",
   },
   booking: {
@@ -664,8 +671,8 @@ export const fr = {
       city: "Ville",
       postal: "Code postal",
       postalPlaceholder: "J4K 1A1",
-      outOfZone:
-        "Cette adresse se trouve hors de notre zone pour la réservation en ligne. Appelez-nous, nous verrons volontiers ensemble ce qui est possible\u00a0:",
+      /* Seulement si la grille n'a plus de zone pour tout le Canada. */
+      unknown: "Cette adresse ne peut pas être réservée en ligne pour l'instant. Appelez-nous\u00a0:",
       checking: "Vérification de la zone…",
       travelFree: "Votre adresse est desservie, déplacement compris.",
       inZone: "Parfait, vous êtes dans la zone desservie.",
@@ -749,6 +756,10 @@ export const fr = {
     next: "Continuer",
     success: {
       title: "C'est confirmé.",
+      /* Zone C : la demande est reçue, la séance n'est pas encore confirmée. */
+      titleCall: "Demande reçue.",
+      bodyCall: "Votre créneau vous est réservé. Le courriel qui vient de partir reprend votre demande.",
+      bodyCallNoEmail: "Votre créneau vous est réservé. Le courriel n'a pas pu partir\u00a0: notez votre référence, elle suffit.",
       body: "Votre rendez-vous est pris. Un courriel de confirmation vient de partir, avec l'invitation pour votre agenda\u202f; votre artisan a été prévenu.",
       bodyNoEmail: "Votre rendez-vous est pris et votre artisan a été prévenu. Le courriel de confirmation n'a pas pu partir — notez votre référence, elle suffit.",
       /* La seule phrase sur les rappels, depuis le retrait du texto de deux
@@ -769,7 +780,7 @@ export const fr = {
       email: "Courriel invalide",
       phone: "Numéro invalide",
       postal: "Code postal invalide (ex. J4K 1A1)",
-      outOfArea: `Cette adresse est hors de notre zone de déplacement. Appelez-nous au ${PHONE}, nous verrons ensemble ce qui est possible.`,
+      unknownArea: `Cette adresse ne peut pas être réservée en ligne pour l'instant. Appelez-nous au ${PHONE}.`,
       fields: "Vérifiez ces renseignements\u00a0: {fields}.",
     },
   },
@@ -851,6 +862,10 @@ export const fr = {
     },
     success: {
       title: "Votre abonnement est en place.",
+      /* Zone C : la demande est reçue, rien n'est encore confirmé. */
+      titleCall: "Votre demande d'abonnement est reçue.",
+      bodyCall: "Vos créneaux vous sont réservés. Le courriel qui vient de partir reprend votre demande, avec le lien pour la gérer.",
+      bodyCallNoEmail: "Vos créneaux vous sont réservés. Le courriel n'a pas pu partir\u00a0: notez votre référence et gardez le lien ci-dessous.",
       body: "Vos visites sont réservées. La confirmation vient de partir par courriel, avec le lien pour gérer chaque visite.",
       bodyNoEmail: "Vos visites sont réservées. Le courriel de confirmation n'a pas pu partir\u00a0: notez votre référence et gardez le lien ci-dessous.",
       first: "Première visite",
@@ -1033,6 +1048,12 @@ export const fr = {
       travelFlat: "{fee} par visite",
       travelShort: "{fee} pour une séance de moins de {hours}",
       travelLong: "{fee} pour une séance de {hours} ou plus",
+      /* La version courte des zones (30 décembre 2026) : ce qu'une zone de
+         repli couvre en plus de ses secteurs, et la liste repliée. */
+      fallbackH: "tout autre code postal de l'île de Montréal et de Laval",
+      fallbackAll: "tout autre code postal canadien",
+      sectorsOf: "Les secteurs de la {zone}",
+      cyclesOf: "Le coût d'un cycle d'abonnement en {zone}",
       travelNote: "Les frais dépendent de la zone et de la durée de la séance. Ils s'ajoutent au prix et s'appliquent à chaque visite, abonnés compris\u202f; un abonné les règle avec son cycle.",
       travelNoteOffer: "Le prix de la première séance ne les couvre pas et ne les réduit jamais.",
       /* Le coût d'un cycle d'abonnement dans une zone qui facture le

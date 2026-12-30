@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminSubscription } from "@/app/api/admin/subscriptions/route";
 import { CYCLE_MAX_WEEKS } from "@/lib/brand";
+import { POSTAL_CODE_RE } from "@/lib/travel";
 import { LoadFailure, loadErrorOf, type LoadError } from "./LoadFailure";
 import { CLIENT_EMAIL_KIND, LEGACY_EMAIL, notifyHint } from "./client-email";
 import { InvoiceAction, PiecesFields, SavedAutoSwitch, invoiceError, invoicePost, piecesFromDraft, type PiecesDraft } from "./invoices";
@@ -58,7 +59,7 @@ const FIELDS: Record<string, string> = {
 };
 
 /* Le même motif que le serveur : un code incomplet ne doit pas activer le bouton. */
-const POSTAL = /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/;
+const POSTAL = POSTAL_CODE_RE;
 
 const money = (cents: number, currency = "CAD") =>
   new Intl.NumberFormat("fr-CA", { style: "currency", currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
@@ -298,6 +299,12 @@ function SubscriptionCard({ s, when, onChange, invoices, partners }: {
             cycle {s.currentCycle} — {s.doneInCurrent}/{s.perCycle} visites faites
           </span>
         )}
+        {s.awaitingCall && !ended && (
+          <span title={`Appelez le client : ${s.clientPhone}`}
+            className="border border-[#B4453C]/50 bg-[#B4453C]/5 px-2 py-1 text-[9px] uppercase tracking-[0.14em] text-[#8E332C]">
+            {s.travelZone || "Zone C"}, client à appeler
+          </span>
+        )}
         {s.alerts.length > 0 && !ended && (
           <span className="border border-[#B4453C]/50 px-2 py-1 text-[9px] uppercase tracking-[0.14em] text-[#8E332C]">
             {s.alerts.length} alerte{s.alerts.length > 1 ? "s" : ""}
@@ -308,6 +315,25 @@ function SubscriptionCard({ s, when, onChange, invoices, partners }: {
 
       {open && (
         <div className="space-y-6 border-t border-gold-300/40 px-5 py-5 text-[0.85rem]">
+          {s.awaitingCall && !ended && (
+            <div className="border border-[#B4453C]/40 bg-[#B4453C]/5 px-4 py-3">
+              <p className="font-medium text-[#8E332C]">
+                {s.travelZone || "Zone C"}, client à appeler :{" "}
+                <a href={`tel:${s.clientPhone.replace(/[^\d+]/g, "")}`} className="underline">{s.clientPhone}</a>
+              </p>
+              <p className="mt-1 text-[0.78rem] text-ink-500">
+                Les créneaux sont retenus, mais le client n&apos;a reçu qu&apos;un accusé : « Nous vous appellerons pour confirmer la séance et les détails du déplacement. » Appelez-le, puis confirmez ici. S&apos;il refuse, mettez fin à l&apos;abonnement : ses créneaux se libèrent.
+              </p>
+              <button type="button" disabled={busy === "callConfirmed"}
+                onClick={() => run("callConfirmed", { action: "callConfirmed", id: s.id }, "Abonnement confirmé : la confirmation est partie au client.")}
+                className="mt-3 border border-gold-500 px-3 py-2 text-[10px] uppercase tracking-[0.14em] text-gold-700 hover:bg-gold-300/10 disabled:opacity-40">
+                {busy === "callConfirmed" ? "Envoi en cours…" : "Client appelé, abonnement confirmé"}
+              </button>
+              <span className="mt-1 block text-[0.74rem] text-ink-400">
+                Le client reçoit la confirmation habituelle de l&apos;abonnement : courriel et texto.
+              </span>
+            </div>
+          )}
           <div className="space-y-2.5">
             <Line label="Prochaine visite">{s.nextVisit ? when(s.nextVisit) : "—"}</Line>
             <Line label="Courriel au client">

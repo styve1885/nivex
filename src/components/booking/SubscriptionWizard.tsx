@@ -47,7 +47,7 @@ export type SubscriptionConfig = {
   legalUpdated: string;
 };
 
-type TravelAnswer = { status: ZoneStatus; labelFr: string | null; labelEn: string | null; feeCents: number };
+type TravelAnswer = { status: ZoneStatus; labelFr: string | null; labelEn: string | null; feeCents: number; callFirst?: boolean };
 type DaySlots = { date: string; weekday: number; open: boolean; slots: { time: string; iso: string }[] };
 type Schedule = { today: string; horizonDays?: number; days: DaySlots[] };
 type Check = {
@@ -112,7 +112,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
   const [hp, setHp] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ ref: string; manageToken: string; first: string; emailSent: boolean } | null>(null);
+  const [done, setDone] = useState<{ ref: string; manageToken: string; first: string; emailSent: boolean; callFirst: boolean } | null>(null);
 
   const topRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -178,7 +178,11 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
   const feePerVisit = Math.max(0, travel?.feeCents ?? 0);
   const cycleTravel = plan ? feePerVisit * plan.visits : 0;
   const cycleTotal = plan ? plan.cycleCents + cycleTravel : 0;
+  /* Une adresse refusée n'arrive que si la grille n'a plus de zone pour
+     tout le Canada : depuis le 30 décembre 2026, tout code valide reçoit une
+     zone, et la zone C fait appeler le client avant la confirmation. */
   const outOfZone = travel?.status === "out";
+  const callFirst = travel?.callFirst === true;
   const zoneLabel = travel ? (config.locale === "en" ? travel.labelEn : travel.labelFr) : null;
 
   const errors = {
@@ -272,7 +276,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
         } else if (data.error === "paused") {
           setError(t.booking.errors.paused);
         } else if (data.error === "out_of_area") {
-          setError(t.booking.errors.outOfArea);
+          setError(t.booking.errors.unknownArea);
           setZoneRound((n) => n + 1);
           setStep(1);
         } else if (data.error === "invalid_input" && rejectedContactFields(data.fields).length > 0) {
@@ -288,7 +292,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
       /* L'abonnement est enregistré : la conversion Google Ads part, une
          fois pour ce numéro, au montant du premier cycle, frais compris. */
       if (!data.demo) reportConversion(data.ref, typeof data.cycleTotalCents === "number" ? data.cycleTotalCents : null);
-      setDone({ ref: data.ref, manageToken: data.manageToken, first: when(data.firstAt ?? slot), emailSent: data.emailSent === true });
+      setDone({ ref: data.ref, manageToken: data.manageToken, first: when(data.firstAt ?? slot), emailSent: data.emailSent === true, callFirst: data.callFirst === true });
     } catch {
       setError(t.booking.errors.generic);
     } finally {
@@ -307,10 +311,15 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold-400 text-gold-600">
               <CheckIcon className="h-7 w-7" />
             </span>
-            <h1 id="subscribe-done" tabIndex={-1} className="mt-8 font-display text-4xl font-light text-ink-800">{s.success.title}</h1>
+            <h1 id="subscribe-done" tabIndex={-1} className="mt-8 font-display text-4xl font-light text-ink-800">{done.callFirst ? s.success.titleCall : s.success.title}</h1>
             <p className="mx-auto mt-5 max-w-md text-[0.95rem] font-light leading-[1.9] text-ink-500">
-              {done.emailSent ? s.success.body : s.success.bodyNoEmail}
+              {done.callFirst
+                ? (done.emailSent ? s.success.bodyCall : s.success.bodyCallNoEmail)
+                : (done.emailSent ? s.success.body : s.success.bodyNoEmail)}
             </p>
+            {done.callFirst && (
+              <p className="mx-auto mt-3 max-w-md text-[0.95rem] leading-[1.9] text-ink-700">{t.zoneText.callFirst}</p>
+            )}
             <p className="mt-9 text-[10px] uppercase tracking-[0.2em] text-ink-400">{s.success.first}</p>
             <p className="mt-2 text-balance font-display text-2xl text-ink-800">{done.first}</p>
             <div className="mx-auto mt-9 inline-flex items-center gap-3 border border-gold-300/60 px-5 py-2.5">
@@ -431,7 +440,7 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
               <div className="mt-5">
                 {outOfZone ? (
                   <div role="status" className="border-l-2 border-gold-400 bg-linen-50 px-5 py-4 text-[0.85rem] font-light leading-[1.8] text-ink-600">
-                    <p>{t.booking.step2.outOfZone}</p>
+                    <p>{t.booking.step2.unknown}</p>
                     <a href={t.brand.phoneHref}
                       className="mt-3 inline-block text-[0.9rem] text-gold-700 underline decoration-gold-400 decoration-1 underline-offset-4 hover:text-gold-600">
                       {t.brand.phone}
@@ -447,6 +456,11 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
                     </p>
                     {cycleTravel > 0 && (
                       <p className="pl-5 font-light text-ink-500">{s.address.cycleTotal.replace("{total}", money(cycleTotal))}</p>
+                    )}
+                    {callFirst && (
+                      <div role="status" className="mt-4 border-l-2 border-gold-400 bg-linen-50 px-5 py-4 text-[0.85rem] font-light leading-[1.8] text-ink-600">
+                    <p>{t.zoneText.callFirst}</p>
+                  </div>
                     )}
                   </div>
                 )}
@@ -572,6 +586,11 @@ export function SubscriptionWizard({ t, config }: { t: Dict; config: Subscriptio
               )}
               {cycleTravel > 0 && <Row label={s.confirm.total} value={money(cycleTotal)} />}
             </dl>
+            {callFirst && (
+              <p role="note" className="mt-6 border-l-2 border-gold-400 bg-linen-50 px-5 py-4 text-[0.88rem] font-light leading-[1.8] text-ink-700">
+                {t.zoneText.callFirst}
+              </p>
+            )}
             <p className="mt-6 text-[0.84rem] font-light leading-[1.8] text-ink-600">{s.confirm.payment}</p>
             <p className="mt-3 text-[0.84rem] font-light leading-[1.8] text-ink-600">{s.confirm.rule}</p>
             <p className="mt-3 text-[0.8rem] font-light leading-[1.8] text-ink-500">{t.booking.legal.data}</p>

@@ -1,5 +1,4 @@
 import { capacitySentence, setupSentence } from "@/lib/capacity";
-import { areasSentence } from "@/lib/areas";
 import { servedText } from "@/lib/travel";
 import type { Dict } from "@/lib/i18n";
 import type { Settings } from "@/lib/settings";
@@ -14,15 +13,13 @@ import type { Settings } from "@/lib/settings";
  * pour les données structurées ; /llms-full.txt les reprend. Le composant
  * client ne reçoit que le résultat.
  *
- * « Venez-vous dans mon quartier ? » donne la liste de l'artisan
- * (lib/areas.ts), en une phrase ({areas}), puis l'invitation à écrire
- * ({missing}), en texte simple. Si la grille n'acceptait plus aucun quartier
- * de la liste, la phrase des secteurs actifs (`servedText`) la remplacerait.
+ * « Venez-vous dans mon quartier ? » commence par la zone desservie
+ * ({everywhere}, `servedText` : les régions entières depuis le 30 décembre
+ * 2026).
  */
 export function faqFill(text: string, t: Dict, settings: Settings, locale: "fr" | "en"): string {
   return text
     .replace("{capacity}", capacitySentence(t, settings, locale))
     .replace("{setup}", setupSentence(settings, locale))
-    .replace("{areas}", areasSentence(settings.zonePolicy, locale, t.areas) || servedText(settings.zonePolicy, locale, t.zoneText))
-    .replace("{missing}", t.areas.missing.replace("{write}", t.areas.write));
+    .replace("{everywhere}", servedText(settings.zonePolicy, locale, t.zoneText));
 }

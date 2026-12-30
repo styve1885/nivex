@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireOwner } from "@/lib/session";
 import {
-  cancelBooking, clientBehind, findById, listBookings, resendBooking, sendClientConfirmation, setBookingReminders, stats,
+  cancelBooking, clientBehind, findById, listBookings, resendBooking, confirmCall, sendClientConfirmation, setBookingReminders, stats,
 } from "@/lib/bookings";
 
 export const runtime = "nodejs";
@@ -50,6 +50,11 @@ export async function POST(req: NextRequest) {
   if (!booking) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
 
   const body = (await req.json().catch(() => null)) as { action?: unknown } | null;
+  /* Zone C : « Client appelé, séance confirmée » (30 décembre 2026). */
+  if (body?.action === "callConfirmed") {
+    const r = await confirmCall(booking, req.headers.get("host"));
+    return NextResponse.json(r);
+  }
   if (body?.action === "confirm") {
     const r = await sendClientConfirmation(booking, req.headers.get("host"));
     return NextResponse.json(r, { status: r.ok ? 200 : 502 });

@@ -328,6 +328,22 @@ export async function patchEvent(
 }
 
 /**
+ * Invite le client à un événement déjà posé : la séance d'une zone où l'on
+ * appelle avant de confirmer (zone C) s'inscrit sans invité, et l'invitation
+ * ne part qu'à la confirmation de l'artisan (30 décembre 2026).
+ */
+export async function inviteToEvent(
+  accessToken: string, calendarId: string, eventId: string, email: string, name: string,
+): Promise<void> {
+  await api(
+    "events.patch",
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`,
+    { method: "PATCH", body: JSON.stringify({ attendees: [{ email, displayName: name, responseStatus: "needsAction" }] }) },
+    accessToken,
+  );
+}
+
+/**
  * Un événement tel que l'agenda le liste, occurrences de série dépliées : ce
  * qu'il faut pour savoir s'il occupe l'artisan, et pour le nommer.
  */

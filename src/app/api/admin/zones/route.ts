@@ -31,6 +31,13 @@ const Policy = z.object({
     shortFeeCents: z.number().int().min(0).max(L.feeCents),
     longFeeCents: z.number().int().min(0).max(L.feeCents),
     thresholdMinutes: z.number().int().min(30).max(960),
+    /* 30 décembre 2026 : ce que la zone couvre hors de ses secteurs, l'appel
+       avant confirmation, le texte court de Tarifs. Sans eux ici, zod les
+       retirait à chaque enregistrement. */
+    fallback: z.enum(["", "H", "*"]).optional(),
+    callFirst: z.boolean().optional(),
+    summaryFr: z.string().trim().max(L.summaryLength).optional(),
+    summaryEn: z.string().trim().max(L.summaryLength).optional(),
   })).min(1).max(L.zones),
   sectors: z.array(z.object({
     key: Key,
@@ -39,6 +46,8 @@ const Policy = z.object({
     prefixes: z.array(z.string().trim().toUpperCase()).max(L.prefixesPerSector),
     zoneKey: Key,
     enabled: z.boolean(),
+    /* Faux : le secteur ne paraît pas dans la liste pour Google. */
+    google: z.boolean().optional(),
   })).max(L.sectors),
 });
 

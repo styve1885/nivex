@@ -44,11 +44,16 @@ function feeSentence(f: FeeRow, t: Dict): string {
  * nulle part, elle le dit, au lieu d'annoncer des frais « à chaque visite »
  * juste après « sans frais ». Les données structurées reprennent ces réponses.
  */
+/* Les quartiers d'une zone, puis le reste de l'île qu'elle reçoit. */
+function coverage(f: FeeRow, t: Dict): string {
+  return [...f.sectors, ...(f.fallback ? [t.tarifs.terms.fallbackH] : [])].join(", ");
+}
+
 function faqItems(t: Dict, s: Settings, locale: "fr" | "en", fees: FeeRow[]) {
   const sep = locale === "en" ? ": " : "\u00a0: ";
   const feesText = fees.length === 1
     ? feeSentence(fees[0], t)
-    : fees.map((f) => `${f.sectors.join(", ")}${sep}${feeSentence(f, t)}`).join(" ");
+    : fees.map((f) => `${coverage(f, t)}${sep}${feeSentence(f, t)}`).join(" ");
   const days = locale === "en" ? "days" : "jours";
   return t.montreal.faq
     .filter((f) => !f.a.includes("{fees}") || fees.length > 0)
@@ -174,7 +179,7 @@ export default async function MontrealPage({ params }: { params: Promise<{ local
                     {fees.map((f) => (
                       <li key={f.key}>
                         <span className="block text-ink-700">{feeSentence(f, t)}</span>
-                        <span className="block text-[0.8rem] text-ink-400">{f.sectors.join(", ")}</span>
+                        <span className="block text-[0.8rem] text-ink-400">{coverage(f, t)}</span>
                       </li>
                     ))}
                   </ul>

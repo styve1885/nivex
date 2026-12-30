@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { getSettingsStrict } from "@/lib/settings";
-import { clientBehind, listBookings, queuedSoonTexts, stats } from "@/lib/bookings";
+import { awaitingCall, clientBehind, listBookings, queuedSoonTexts, stats } from "@/lib/bookings";
 import { isDbConfigured } from "@/lib/db";
 import { GoogleError, googleConfigured, ownerAccessToken, siteOrigin } from "@/lib/google";
 import { heardFromText } from "@/lib/attribution";
@@ -68,7 +68,7 @@ export default async function AdminPage({
       travelFeeCents: b.travelFeeCents, travelZone: b.travelZone,
       emailSent: b.emailSent, inCalendar: Boolean(b.googleEventId),
       subscription: Boolean(b.subscriptionId), done: Boolean(b.doneAt), reminders: b.reminders,
-      ironingBoard: b.ironingBoard,
+      ironingBoard: b.ironingBoard, awaitingCall: awaitingCall(b),
       clientEmailedAt: b.clientEmailedAt?.toISOString() ?? null, clientEmailKind: b.clientEmailKind,
       clientEmailedFor: b.clientEmailedFor?.toISOString() ?? null, clientBehind: clientBehind(b),
       origin: {

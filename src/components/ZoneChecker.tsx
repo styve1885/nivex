@@ -28,6 +28,8 @@ type Reponse = {
   shortFeeCents: number;
   longFeeCents: number;
   thresholdMinutes: number;
+  /** Zone C : le client est appelé avant la confirmation. */
+  callFirst?: boolean;
   currency: string;
 };
 
@@ -64,10 +66,17 @@ export function ZoneChecker({ t, locale, className = "" }: {
 
   const z = t.zoneCheck;
 
-  /* Trois réponses, pas une de plus : desservie sans frais, desservie avec
-     les frais de la zone, ou hors zone. Une zone au tarif unique ne
-     s'encombre pas d'une parenthèse qui répéterait le même montant. */
+  /* La réponse nomme la zone, puis dit ses frais : sans frais, au tarif
+     unique, ou aux deux tarifs de la zone. Une zone au tarif unique ne
+     s'encombre pas d'une parenthèse qui répéterait le même montant. Depuis
+     le 30 décembre 2026, tout code canadien valide reçoit une zone ; une
+     adresse refusée n'arrive que si la grille n'a plus de zone pour tout le
+     Canada. */
   function verdictText(v: Reponse): string {
+    const label = locale === "en" ? v.labelEn || v.labelFr : v.labelFr;
+    return (label ? z.zone.replace("{zone}", label) : "") + feeText(v);
+  }
+  function feeText(v: Reponse): string {
     if (v.shortFeeCents === 0 && v.longFeeCents === 0) return z.served;
     if (v.shortFeeCents === v.longFeeCents) return z.servedWithFlatFee.replace("{fee}", money(v.shortFeeCents, v.currency));
     return z.servedWithFee
@@ -91,6 +100,10 @@ export function ZoneChecker({ t, locale, className = "" }: {
         </button>
       </form>
 
+      {!valide && postal.replace(/\s/g, "").length >= 6 && (
+        <p role="status" className="mt-4 text-[0.85rem] font-light leading-relaxed text-ink-500">{z.invalid}</p>
+      )}
+
       {etat === "erreur" && (
         <p role="status" className="mt-4 text-[0.85rem] font-light leading-relaxed text-ink-500">
           {z.error}{" "}
@@ -107,7 +120,7 @@ export function ZoneChecker({ t, locale, className = "" }: {
             {r.status !== "out" && verdictText(r)}
             {r.status === "out" && (() => {
               /* Le numéro, au milieu de la phrase, se touche pour appeler. */
-              const [avant, apres] = z.tooFar.split("{phone}");
+              const [avant, apres] = z.unknown.split("{phone}");
               return (
                 <>
                   {avant}
@@ -120,6 +133,9 @@ export function ZoneChecker({ t, locale, className = "" }: {
               );
             })()}
           </p>
+          {r.status !== "out" && r.callFirst && (
+            <p className="mt-2 text-[0.88rem] font-light leading-relaxed text-ink-600">{z.callFirst}</p>
+          )}
         </div>
       )}
     </div>

@@ -1019,4 +1019,26 @@ test("une série du jeudi soir passe par le 24 et le 31 décembre, de 18 h à 20
   assert.deepEqual(seriesConflicts(sat, 120, [], house, { now: at(2026, 11, 9, 10) }), []);
 });
 
+console.log("\nLa zone C : le client sera appelé (30 décembre 2026)");
+
+const { CALL_FIRST } = await import("../src/lib/brand.ts");
+
+test("zone C : l'abonnement est reçu, pas en place ; l'artisan sait qu'il faut appeler", () => {
+  for (const locale of ["fr", "en"]) {
+    const m = subscriptionConfirmation({ ...base, locale, callFirst: true });
+    const all = flat(`${m.subject}\n${m.text}`);
+    assert.ok(all.includes(flat(CALL_FIRST[locale])), locale);
+    assert.doesNotMatch(all.replace(flat(CALL_FIRST[locale]), ""), /confirmée|(séance|rendez-vous|abonnement|réservation) (est )?confirmé|C'est confirmé|(session|appointment|booking|subscription|visit)( is)? confirmed|is in place|est en place|you're all set/i, `${locale} : ${m.subject}`);
+    const t = SMS.subscriptionReceived(locale, "VIP", "vendredi 6 novembre à 10 h", "https://x");
+    assert.ok(t.includes(CALL_FIRST[locale]));
+    assert.doesNotMatch(t.replace(CALL_FIRST[locale], ""), /confirmée|(séance|rendez-vous|abonnement|réservation) (est )?confirmé|C'est confirmé|(session|appointment|booking|subscription|visit)( is)? confirmed|is in place|est en place|you're all set/i, t);
+  }
+  const o = subscriptionOwnerNotification({ ...base, callFirst: true });
+  assert.match(o.subject, /Zone C, client à appeler|client à appeler/);
+  assert.ok(flat(o.text).includes(base.clientPhone), "le numéro du client");
+  /* Posé par l'artisan lui-même : il n'a pas à s'appeler. */
+  assert.doesNotMatch(subscriptionOwnerNotification({ ...base, callFirst: true }, true).subject, /client à appeler/);
+  assert.doesNotMatch(subscriptionConfirmation(base).subject + subscriptionConfirmation(base).text, /plus éloignée/);
+});
+
 console.log(`\n${n} réussis, 0 échoués\n`);
