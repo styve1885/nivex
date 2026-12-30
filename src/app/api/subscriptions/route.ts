@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, logEvent, sql } from "@/lib/db";
 import { isDemo } from "@/lib/demo";
 import { bookingRef, token } from "@/lib/crypto";
-import { amountOf, createSubscription, onlineSubscriptionAllowed, SubscriptionError, SubscriptionInput } from "@/lib/subscriptions";
+import { amountOf, createSubscription, subAwaitingCall, onlineSubscriptionAllowed, SubscriptionError, SubscriptionInput } from "@/lib/subscriptions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,6 +58,8 @@ export async function POST(req: NextRequest) {
       /* Le montant d'un cycle, frais compris : la valeur de la conversion. */
       cycleTotalCents: amountOf(full.sub).totalCents,
       emailSent: kept.some((v) => v.emailSent),
+      /* Zone C : la demande est reçue, rien n'est encore confirmé. */
+      callFirst: subAwaitingCall(full.sub),
     }, { status: 201 });
   } catch (e) {
     if (e instanceof SubscriptionError) {

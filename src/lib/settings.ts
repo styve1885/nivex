@@ -192,6 +192,12 @@ function hydrateZone(z: Record<string, unknown>): Zone | null {
     shortFeeCents: cents(z.shortFeeCents),
     longFeeCents: cents(z.longFeeCents),
     thresholdMinutes: Number.isFinite(seuil) && seuil >= 30 && seuil <= 960 ? Math.round(seuil) : 180,
+    /* Ce que la zone couvre en plus de ses secteurs, et l'appel avant la
+       confirmation (30 décembre 2026) : absents d'une grille d'avant. */
+    ...(z.fallback === "H" || z.fallback === "*" ? { fallback: z.fallback } : {}),
+    ...(z.callFirst === true ? { callFirst: true } : {}),
+    ...(text(z.summaryFr, 200) ? { summaryFr: text(z.summaryFr, 200) } : {}),
+    ...(text(z.summaryEn, 200) ? { summaryEn: text(z.summaryEn, 200) } : {}),
   };
 }
 
@@ -212,6 +218,7 @@ function hydrateSector(s: Record<string, unknown>): Sector | null {
     prefixes,
     zoneKey: text(s.zoneKey, 60),
     enabled: s.enabled !== false,
+    ...(s.google === false ? { google: false } : {}),
   };
 }
 

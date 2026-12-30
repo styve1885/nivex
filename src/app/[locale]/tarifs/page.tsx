@@ -9,8 +9,6 @@ import { formatMoney, minutesToText } from "@/lib/time";
 import { feeTable, feeZones, servedText } from "@/lib/travel";
 import { pageMeta } from "@/lib/seo";
 import { ZoneChecker } from "@/components/ZoneChecker";
-import { AreaList, AreaMissing } from "@/components/AreaList";
-import { servedAreas } from "@/lib/areas";
 import { RetiredSections } from "@/components/tarifs/RetiredSections";
 import {
   PLANS, UNIT_GARMENTS, UNIT_LINEN, cycleTravel, cycleTravelText, planCents, planFullCents, planPieces,
@@ -175,26 +173,17 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
       </section>
 
       {/* — d) Frais de déplacement par zone — */}
-      <section className="px-7 py-24 sm:px-10">
+      <section id="deplacement" className="scroll-mt-24 px-7 py-24 sm:px-10">
         <div className="mx-auto max-w-4xl">
           <h2 className="font-display text-3xl font-light text-ink-800 sm:text-4xl">{t.tarifs.terms.travel}</h2>
-          {/* De quoi vérifier son adresse avant de lire les montants : les
-              quartiers de l'artisan que la réservation accepte (lib/areas.ts),
-              la même liste que sur l'accueil. Le tableau qui suit nomme, zone
-              par zone, tous les secteurs desservis. Sans aucun quartier de la
-              liste, la phrase des secteurs actifs reprend sa place. */}
+          {/* Depuis le 30 décembre 2026 : la zone desservie en régions
+              entières (`servedText`), puis la vérification du code postal ; les
+              trois zones suivent, en version courte. La liste des quartiers de
+              l'artisan (AreaList) n'est plus rendue ici. */}
           <div className="paper mt-10 px-7 py-8 sm:px-9">
-            {servedAreas(s.zonePolicy).length > 0 ? (
-              <>
-                <p className="eyebrow">{t.areas.title}</p>
-                <AreaList t={t.areas} locale={locale} policy={s.zonePolicy} align="left" className="mt-6" />
-                <AreaMissing t={t.areas} href={`/${locale}#contact`} className="mt-6" />
-              </>
-            ) : (
-              <p className="text-[0.9rem] font-light leading-[1.85] text-ink-600">
-                {servedText(s.zonePolicy, locale, t.zoneText)}
-              </p>
-            )}
+            <p className="font-display text-[1.25rem] font-light leading-[1.6] text-ink-800">
+              {servedText(s.zonePolicy, locale, t.zoneText)}
+            </p>
             <Link href={`/${locale}/montreal`}
               className="mt-3 inline-block text-[0.82rem] text-gold-700 underline decoration-gold-400 decoration-1 underline-offset-4 transition-colors hover:text-gold-600">
               {t.montreal.link}
@@ -213,7 +202,22 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
                   <li key={f.key} className="grid gap-2 py-5 sm:grid-cols-[1fr_auto] sm:gap-6">
                     <div>
                       <p className="font-display text-[1.05rem] text-ink-800">{f.zone}</p>
-                      <p className="mt-1 text-[0.8rem] leading-relaxed text-ink-400">{f.sectors.join(", ")}</p>
+                      {f.summary && <p className="mt-1 text-[0.88rem] font-light leading-relaxed text-ink-600">{f.summary}</p>}
+                      {/* Les secteurs, repliés : la version courte se lit d'abord. */}
+                      {/* Une zone sans secteur nommé (la zone C) : son texte court suffit. */}
+                      {f.sectors.length > 0 && (
+                        <details className="mt-2 text-[0.8rem] leading-relaxed text-ink-400">
+                          <summary className="cursor-pointer text-gold-700">
+                            {t.tarifs.terms.sectorsOf.replace("{zone}", f.zone)}
+                          </summary>
+                          <p className="mt-2">
+                            {[...f.sectors,
+                              ...(f.fallback === "H" ? [t.tarifs.terms.fallbackH] : f.fallback === "*" ? [t.tarifs.terms.fallbackAll] : []),
+                            ].join(", ")}
+                          </p>
+                        </details>
+                      )}
+                      {f.callFirst && <p className="mt-2 text-[0.8rem] font-light leading-relaxed text-ink-500">{t.zoneText.callFirst}</p>}
                     </div>
                     <div className="text-[0.88rem] tabular-nums text-ink-700 sm:text-right">
                       {f.free ? (
@@ -240,10 +244,10 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
               route : la formule, plus les frais de chaque visite selon sa
               durée — le calcul de la souscription, au taux du jour. */}
           {feeZones(s.zonePolicy).map(({ zone }) => (
-            <div key={zone.key} className="mt-12">
-              <h3 className="border-b border-ink-800 pb-2 text-[0.66rem] font-medium uppercase tracking-[0.2em] text-gold-700">
-                {t.tarifs.terms.cycleTitle.replace("{zone}", locale === "en" ? zone.nameEn || zone.nameFr : zone.nameFr)}
-              </h3>
+            <details key={zone.key} className="mt-8">
+              <summary className="cursor-pointer border-b border-ink-800 pb-2 text-[0.66rem] font-medium uppercase tracking-[0.2em] text-gold-700">
+                {t.tarifs.terms.cyclesOf.replace("{zone}", locale === "en" ? zone.nameEn || zone.nameFr : zone.nameFr)}
+              </summary>
               <ul>
                 {cycleTravel(zone, s).map((c) => (
                   <li key={c.plan.key} className="border-b border-gold-300/40 py-3 text-[0.9rem] font-light tabular-nums text-ink-600">
@@ -251,7 +255,7 @@ export default async function TarifsPage({ params }: { params: Promise<{ locale:
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           ))}
         </div>
       </section>

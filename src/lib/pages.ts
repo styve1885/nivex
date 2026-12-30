@@ -74,15 +74,15 @@ export type PublicPage = {
    et la politique, qui affiche la même date ; les autres pages ne gagnent
    qu'un lien de pied de page. */
 export const PUBLIC_PAGES: PublicPage[] = [
-  { path: "", updated: "2026-12-06", changeFrequency: "weekly", priority: 1 },
-  { path: "/tarifs", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.8 },
-  { path: "/montreal", updated: "2026-12-06", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/presentation", updated: "2026-12-06", changeFrequency: "yearly", priority: 0.6, video: true },
-  { path: "/conditions", updated: "2026-12-29", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/confidentialite", updated: "2026-12-29", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/pro", updated: "2026-12-13", changeFrequency: "monthly", priority: 0.5 },
-  { path: "/collecte", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.9 },
-  { path: "/nettoyage", enPath: "/cleaning", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.5 },
+  { path: "", updated: "2026-12-30", changeFrequency: "weekly", priority: 1 },
+  { path: "/tarifs", updated: "2026-12-30", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/montreal", updated: "2026-12-30", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/presentation", updated: "2026-12-30", changeFrequency: "yearly", priority: 0.6, video: true },
+  { path: "/conditions", updated: "2026-12-30", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/confidentialite", updated: "2026-12-30", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/pro", updated: "2026-12-30", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/collecte", updated: "2026-12-30", changeFrequency: "monthly", priority: 0.9 },
+  { path: "/nettoyage", enPath: "/cleaning", updated: "2026-12-30", changeFrequency: "monthly", priority: 0.5 },
 ];
 
 export const PAGE_LOCALES = ["fr", "en"] as const;

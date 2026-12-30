@@ -303,6 +303,26 @@ export const retiredFr = {
       ],
     },
   },
+  /* Les phrases « hors zone » et la liste de quartiers en phrase, retirées
+     le 30 décembre 2026 : une zone C reçoit désormais tout code canadien
+     valide, et la zone desservie s'annonce en régions entières
+     (`zoneText.everywhere`). La liste elle-même reste dans lib/areas.ts
+     (`AreaList`, plus rendue). */
+  outOfZone: {
+    step2: "Cette adresse se trouve hors de notre zone pour la réservation en ligne. Appelez-nous, nous verrons volontiers ensemble ce qui est possible\u00a0:",
+    error: "Cette adresse est hors de notre zone de déplacement. Appelez-nous au {phone}, nous verrons ensemble ce qui est possible.",
+    checker: "Hors zone pour la réservation en ligne, appelez-nous au {phone}.",
+    conditions: "Le code postal saisi pendant la réservation vous dit immédiatement si vous êtes dans la zone, et ce que coûte le déplacement s'il y a lieu. Hors zone, la réservation en ligne n'est pas possible\u00a0: appelez-nous au {phone}, nous vous dirons franchement si nous pouvons nous y rendre.",
+    faq: "{areas} {missing}",
+  },
+  areas: {
+    montreal: "Montréal",
+    south: "Rive-Sud",
+    sentenceMontreal: "à Montréal\u00a0: {list}",
+    sentenceSouth: "sur la Rive-Sud\u00a0: {list}",
+    missing: "Votre secteur n'y est pas\u202f? {write}\u00a0: nous vous répondons rapidement.",
+    write: "Écrivez-nous",
+  },
 };
 
 export type Retired = typeof retiredFr;
@@ -579,6 +599,21 @@ export const retiredEn: Retired = {
         { dt: "What we need at your place", dd: "Your ironing board, one power outlet and about two square metres of clear floor. The rest of the equipment arrives with the artisan." },
       ],
     },
+  },
+  outOfZone: {
+    step2: "This address is outside our area for online booking. Do call us, we will gladly see together what is possible:",
+    error: "This address is outside the area we travel to. Call us at {phone} and we will see together what is possible.",
+    checker: "Outside the area for online booking, call us at {phone}.",
+    conditions: "The postal code you enter while booking tells you at once whether you are inside the area, and what the journey costs if anything. Outside it, online booking is not possible: call us at {phone} and we will tell you plainly whether we can make the trip.",
+    faq: "{areas} {missing}",
+  },
+  areas: {
+    montreal: "Montreal",
+    south: "South Shore",
+    sentenceMontreal: "in Montreal: {list}",
+    sentenceSouth: "on the South Shore: {list}",
+    missing: "Your area isn't listed? {write}: we reply quickly.",
+    write: "Write to us",
   },
 };
 

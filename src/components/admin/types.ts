@@ -21,6 +21,9 @@ export type AdminBooking = {
      au tunnel. Nulle pour une visite d'abonné et une séance d'avant la
      question. « no » et « unsure » : à contacter avant la séance. */
   ironingBoard: "yes" | "no" | "unsure" | null;
+  /* Zone C (30 décembre 2026) : la séance attend l'appel de l'artisan ;
+     « Client appelé, séance confirmée » envoie la confirmation. */
+  awaitingCall: boolean;
   /* Une visite d'abonné marquée effectuée : elle ne s'annule plus, sauf à
      retirer d'abord la mention depuis l'onglet Abonnés. */
   done: boolean;

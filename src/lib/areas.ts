@@ -1,4 +1,4 @@
-import { joinList, zoneFor, type ZonePolicy } from "./travel";
+import { joinList, namedSector, type ZonePolicy } from "./travel";
 
 /**
  * Les quartiers que la maison met en avant, choisis par l'artisan le
@@ -52,7 +52,10 @@ export const AREAS: readonly Area[] = [
 
 /** La réservation accepte-t-elle chacun des codes du quartier ? */
 export function areaBookable(a: Area, policy: ZonePolicy): boolean {
-  return a.prefixes.length > 0 && a.prefixes.every((p) => zoneFor(p, policy) !== null);
+  /* Depuis le 30 décembre 2026, toute adresse se réserve : un quartier ne
+     compte que si chacun de ses codes est nommé par un secteur actif, pas
+     seulement reçu par une zone de repli. */
+  return a.prefixes.length > 0 && a.prefixes.every((p) => namedSector(p, policy) !== null);
 }
 
 export type AreaGroup = { region: AreaRegion; areas: Area[] };

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSettings } from "@/lib/settings";
-import { evaluateZone } from "@/lib/travel";
+import { evaluateZone, isPostalCode } from "@/lib/travel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const POSTAL = /^[A-Za-z]\d[A-Za-z]\s?-?\d[A-Za-z]\d$/;
 
 /**
  * Le vérificateur de code postal, ouvert à tous.
@@ -18,7 +17,7 @@ export async function GET(req: NextRequest) {
   const sp = new URL(req.url).searchParams;
   const postal = (sp.get("postal") ?? "").trim();
 
-  if (!POSTAL.test(postal)) {
+  if (!isPostalCode(postal)) {
     return NextResponse.json({ ok: false, error: "invalid_postal" }, { status: 400 });
   }
 
@@ -48,6 +47,8 @@ export async function GET(req: NextRequest) {
     shortFeeCents: v.shortFeeCents,
     longFeeCents: v.longFeeCents,
     thresholdMinutes: v.thresholdMinutes,
+    /* Zone C : le client sera appelé avant la confirmation. */
+    callFirst: v.callFirst,
     currency: s.currency,
   });
 }

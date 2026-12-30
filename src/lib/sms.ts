@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { ensureSchema, logEvent, sql } from "./db";
-import { PHONE, SMS_SIGNATURE } from "./brand";
+import { CALL_FIRST, PHONE, SMS_SIGNATURE } from "./brand";
 import { GSM7, isCanadianNumber, readable, toE164 } from "./phone";
 import { toWall } from "./time";
 import type { BoardAnswer } from "./board";
@@ -165,6 +165,8 @@ const STOP_LINE = { fr: " Répondez STOP pour ne plus recevoir de textos.", en: 
    texto en Unicode, payé deux tranches. */
 const sign = (l: Locale) => ` ${SMS_SIGNATURE[l]}`;
 
+
+
 /* Une phrase qui finit sur une heure anglaise (« 2:00 p.m. ») a déjà son
    point : on n'en ajoute pas un second. */
 const period = (s: string) => (s.endsWith(".") ? s : `${s}.`);
@@ -185,6 +187,20 @@ export const SMS = {
   bookingConfirmed: (l: Locale, day: string, start: string, end: string) => (l === "en"
     ? `NIVEX - Your session is confirmed for ${day}, from ${start} to ${period(end)}`
     : `NIVEX - Votre séance est confirmée le ${day}, de ${start} à ${end}.`) + BOARD_READY[l] + STOP_LINE[l] + sign(l),
+
+  /**
+   * Une séance réservée dans une zone où l'on appelle avant de confirmer
+   * (zone C, 30 décembre 2026) : le créneau est retenu, rien n'est encore
+   * confirmé. La phrase de l'artisan, mot pour mot (`CALL_FIRST`).
+   */
+  bookingReceived: (l: Locale, day: string, start: string, end: string) => (l === "en"
+    ? `NIVEX - We have received your session request for ${day}, from ${start} to ${period(end)}`
+    : `NIVEX - Nous avons bien reçu votre demande de séance le ${day}, de ${start} à ${end}.`) + ` ${CALL_FIRST[l]}` + STOP_LINE[l] + sign(l),
+
+  /** Un abonnement demandé dans une zone où l'on appelle avant de confirmer. */
+  subscriptionReceived: (l: Locale, plan: string, when: string, url: string) => (l === "en"
+    ? `NIVEX: we have received your ${plan} subscription request, first visit ${when}. ${CALL_FIRST.en} Manage: ${url}`
+    : `NIVEX : nous avons bien reçu votre demande d'abonnement ${plan}, première visite le ${when}. ${CALL_FIRST.fr} Gérer : ${url}`) + STOP_LINE[l],
 
   /** Un abonnement vient d'être posé. */
   subscriptionConfirmed: (l: Locale, plan: string, when: string, rhythm: string, url: string) => (l === "en"
@@ -315,6 +331,9 @@ export const SMS = {
     newBooking: (name: string, when: string, city: string, board: BoardAnswer | null = null) =>
       toGsm7(`NIVEX : nouvelle séance, ${name}, ${when}, ${city}.${board ? ` Planche : ${BOARD_OWNER[board]}.` : ""}`),
     newSubscription: (name: string, plan: string, when: string) => toGsm7(`NIVEX : nouvel abonnement ${plan}, ${name}, première visite le ${when}.`),
+    /* Zone C (30 décembre 2026) : ajouté à l'avis d'une nouvelle séance ou
+       d'un nouvel abonnement, avec le numéro du client. */
+    toCall: (zone: string, phone: string) => toGsm7(` ${zone}, client à appeler : ${phone}.`),
     cancelled: (name: string, when: string) => toGsm7(`NIVEX : ${name} a annulé sa visite du ${when}.`),
     moved: (name: string, from: string, to: string) => toGsm7(`NIVEX : ${name} a déplacé sa visite du ${from} au ${to}.`),
     newPickup: (name: string, when: string, postal: string, pieces: number, wash: boolean) =>

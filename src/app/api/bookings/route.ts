@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BookingInput, BookingError, bookedUnits, createBooking } from "@/lib/bookings";
+import { BookingInput, BookingError, awaitingCall, bookedUnits, createBooking } from "@/lib/bookings";
 import { ensureSchema, logEvent, sql } from "@/lib/db";
 import { demoSettings, isDemo } from "@/lib/demo";
 import { estimateCents } from "@/lib/availability";
@@ -94,6 +94,8 @@ export async function POST(req: NextRequest) {
       currency: booking.currency,
       firstHourFree: booking.firstHourFree,
       travelFeeCents: booking.travelFeeCents,
+      /* Zone C : la demande est reçue, rien n'est encore confirmé. */
+      callFirst: awaitingCall(booking),
       /* Ce qui a réellement eu lieu : l'écran ne promettra pas un courriel
          qui n'est jamais parti. */
       emailSent: booking.emailSent,

@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
-  POLICY_LIMITS, PREFIX_RE, googleList, policyProblems, prefixUses, servedText, thresholdText,
+  POLICY_LIMITS, PREFIX_RE, googleAreas, googleList, policyProblems, prefixUses, servedText, thresholdText,
   type Sector, type Zone, type ZonePolicy,
 } from "@/lib/travel";
 import { Card, Toggle } from "./SettingsPanel";
@@ -32,6 +32,13 @@ const RED = "text-[#8E332C]";
 
 /* Une fiche d'établissement Google accepte vingt zones desservies au plus. */
 const GOOGLE_AREAS = 20;
+
+/* Ce qu'une zone couvre en plus de ses secteurs (30 décembre 2026). */
+const FALLBACK_LABELS: Record<string, string> = {
+  "": "Ses secteurs seulement",
+  H: "Ses secteurs, et tout autre code de l'île de Montréal et de Laval (H)",
+  "*": "Ses secteurs, et tout autre code postal canadien",
+};
 
 /* Après un choix dans une confirmation ou un déplacement, le focus va là où
    l'on reprend. Sans cela, il retombait en haut de la page, le bouton pressé
@@ -272,7 +279,8 @@ export function ZonesPanel({ initial, zoneText, onDirty }: {
   /* Au-delà de vingt lignes, la fiche Google refuse les dernières : la liste
      et la fiche ne disent plus la même chose, et l'artisan doit le savoir. */
   const copied = copy ? copy.text.split("\n").filter(Boolean) : [];
-  const beyond = copied.slice(GOOGLE_AREAS);
+  /* La liste s'arrête à 20 lignes (`googleAreas`) : ce qui n'y tient pas se dit ici. */
+  const beyond = googleAreas(policy).left;
 
   return (
     <div className="space-y-10">
@@ -294,7 +302,7 @@ export function ZonesPanel({ initial, zoneText, onDirty }: {
 
       {/* — Résumé et copie pour Google — */}
       <Card title="Secteurs desservis"
-        hint="Un code postal est reconnu à ses trois premiers caractères. Hors de tout secteur actif, la réservation en ligne est impossible et le client est invité à appeler. Les frais s'ajoutent au prix de chaque visite, abonnés compris, et ne sont jamais réduits par la première heure offerte.">
+        hint="Un code postal est reconnu à ses trois premiers caractères : d'abord par les secteurs, puis par la zone qui couvre tout autre code de l'île et de Laval, puis par celle qui couvre tout autre code canadien. Seul un code mal écrit est refusé. Les frais s'ajoutent au prix de chaque visite, abonnés compris, et ne sont jamais réduits par le prix de la première séance.">
         <p className="text-[0.88rem] leading-relaxed text-ink-600">
           {activeCount} secteur{activeCount > 1 ? "s" : ""} actif{activeCount > 1 ? "s" : ""}, répartis en {policy.zones.length} zone{policy.zones.length > 1 ? "s" : ""}.
         </p>
@@ -313,11 +321,12 @@ export function ZonesPanel({ initial, zoneText, onDirty }: {
           )}
         </div>
         {beyond.length > 0 && (
-          <p className={`mt-3 text-[0.8rem] leading-relaxed ${RED}`}>
-            Une fiche Google accepte {GOOGLE_AREAS} zones desservies au plus :{" "}
+          <p className="mt-3 text-[0.8rem] leading-relaxed text-ink-500">
+            Une fiche Google accepte {GOOGLE_AREAS} zones desservies au plus : la liste copiée s&apos;arrête à {GOOGLE_AREAS} lignes, Montréal et Laval en tête.{" "}
             {beyond.length === 1
-              ? `la dernière ligne (${beyond[0]}) ne pourra pas y être ajoutée ; le site, lui, continue de desservir ce secteur.`
-              : `les ${beyond.length} dernières lignes (${beyond.join(", ")}) ne pourront pas y être ajoutées ; le site, lui, continue de desservir ces secteurs.`}
+              ? `${beyond[0]} n'y tient pas ; le site, lui, continue de desservir ce secteur.`
+              : `${beyond.join(", ")} n'y tiennent pas ; le site, lui, continue de desservir ces secteurs.`}{" "}
+            Décochez « Liste pour Google » sur un secteur pour faire de la place.
           </p>
         )}
         {copy && !copy.done && (
@@ -366,20 +375,50 @@ export function ZonesPanel({ initial, zoneText, onDirty }: {
                       onChange={(m) => setZone(z.key, { thresholdMinutes: m })} />
                   </div>
                 </div>
+                <div className="mt-4">
+                  <label className="label" htmlFor={`zf-${z.key}`}>Ce que couvre la zone</label>
+                  <select id={`zf-${z.key}`} value={z.fallback ?? ""} className="field"
+                    onChange={(e) => setZone(z.key, { fallback: e.target.value as Zone["fallback"] })}>
+                    {Object.entries(FALLBACK_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </div>
+                <label className="mt-4 flex cursor-pointer items-start gap-3">
+                  <input type="checkbox" checked={Boolean(z.callFirst)}
+                    onChange={(e) => setZone(z.key, { callFirst: e.target.checked })}
+                    className="mt-1 h-4 w-4 flex-none accent-[var(--color-gold-500)]" />
+                  <span className="text-[0.85rem] leading-relaxed text-ink-600">
+                    Appeler le client avant de confirmer
+                    <span className="mt-0.5 block text-[0.76rem] text-ink-400">
+                      La séance est retenue, le client lit « Nous vous appellerons pour confirmer la séance et les détails du déplacement. », et la confirmation ne part qu&apos;au bouton « Client appelé, séance confirmée ».
+                    </span>
+                  </span>
+                </label>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="label" htmlFor={`zsf-${z.key}`}>Texte court, page Tarifs (français)</label>
+                    <input id={`zsf-${z.key}`} value={z.summaryFr ?? ""} maxLength={POLICY_LIMITS.summaryLength}
+                      onChange={(e) => setZone(z.key, { summaryFr: e.target.value })} className="field" />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={`zse-${z.key}`}>Texte court (anglais)</label>
+                    <input id={`zse-${z.key}`} value={z.summaryEn ?? ""} placeholder={z.summaryFr} maxLength={POLICY_LIMITS.summaryLength}
+                      onChange={(e) => setZone(z.key, { summaryEn: e.target.value })} className="field" />
+                  </div>
+                </div>
                 <p className="mt-3 text-[11px] text-ink-400">
-                  {count} secteur{count > 1 ? "s" : ""} · {feeSummary(z)}
+                  {count} secteur{count > 1 ? "s" : ""}{z.fallback ? " et tous les autres codes de la zone" : ""} · {feeSummary(z)}
                 </p>
 
                 {confirm?.kind === "zone" && confirm.key === z.key ? (
                   <ConfirmBox text={`Supprimer « ${z.nameFr || "cette zone"} » ? Elle disparaît à l'enregistrement.`}
                     onYes={() => removeZone(z.key)} onNo={() => keepZone(z.key)} />
-                ) : count === 0 ? (
+                ) : count === 0 && !z.fallback ? (
                   <button type="button" id={`del-zone-${z.key}`} onClick={() => setConfirm({ kind: "zone", key: z.key })}
                     className="mt-3 text-[10px] uppercase tracking-[0.16em] text-ink-400 transition-colors hover:text-[#8E332C]">
                     Supprimer cette zone
                   </button>
                 ) : (
-                  <p className="mt-3 text-[11px] text-ink-400">Pour supprimer cette zone, déplacez ou supprimez d&apos;abord ses secteurs.</p>
+                  <p className="mt-3 text-[11px] text-ink-400">Pour supprimer cette zone, déplacez ou supprimez d&apos;abord ses secteurs, et choisissez « Ses secteurs seulement ».</p>
                 )}
               </li>
             );
@@ -537,6 +576,12 @@ function SectorRow({ s, zones, text, first, last, alerts, confirming, onChange, 
       <div className="flex items-center justify-between gap-3">
         {/* L'interrupteur porte le nom du secteur : « Actif », lu vingt fois de
             suite, ne disait pas lequel. Le mot visible reste l'état. */}
+        <label className="flex cursor-pointer items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-ink-500">
+          <input type="checkbox" checked={s.google !== false}
+            onChange={(e) => onChange({ google: e.target.checked ? undefined : false })}
+            className="h-3.5 w-3.5 accent-[var(--color-gold-500)]" />
+          Liste pour Google
+        </label>
         <label className="flex cursor-pointer items-center gap-3">
           <Toggle small checked={s.enabled} onChange={(v) => onChange({ enabled: v })}
             label={`Secteur ${s.nameFr.trim() || "sans nom"} actif`} />

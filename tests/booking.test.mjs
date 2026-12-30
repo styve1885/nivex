@@ -688,7 +688,8 @@ test("un seul rappel promis, la veille ; plus aucun texte ne parle du texto de d
   assert.equal(en.booking.success.reminder, "You will receive a reminder the day before your session.");
   /* L'écran « C'est confirmé » du tunnel l'affiche. */
   const wizard = readFileSync(new URL("../src/components/booking/BookingWizard.tsx", import.meta.url), "utf8");
-  assert.match(wizard, /\{t\.booking\.success\.reminder\}/);
+  /* Sauf en zone C, où l'appel de l'artisan passe d'abord. */
+  assert.match(wizard, /done\.callFirst \? t\.zoneText\.callFirst : t\.booking\.success\.reminder/);
   /* Les conditions la reprennent ; la note commune aux deux tunnels ne promet
      plus de rappel, puisqu'un abonné n'en reçoit pas par défaut. */
   const all = (d) => JSON.stringify([d.legal.terms, d.legal.privacy, d.booking, d.subscribe ?? null, d.subManage ?? null, d.faq ?? null]);
@@ -777,6 +778,39 @@ test("la planche à repasser : « À contacter » dans l'avis de l'artisan, la l
   for (const m of [clientConfirmation({ ...sample, ironingBoard: "no" }), sessionReminder({ ...sample, ironingBoard: "no" })]) {
     assert.doesNotMatch(m.text + m.html, /À contacter|Planche à repasser/);
   }
+});
+
+/* ————— La zone C : le client sera appelé (30 décembre 2026) ————— */
+
+const { CALL_FIRST } = await import("../src/lib/brand.ts");
+const { SMS } = await import("../src/lib/sms.ts");
+
+test("zone C : le courriel du client dit qu'on l'appellera, jamais que la séance est confirmée", () => {
+  for (const locale of ["fr", "en"]) {
+    const m = clientConfirmation({ ...d, locale, callFirst: true, travelZone: "Zone C", travelFeeCents: 2500 });
+    const all = flat(`${m.subject}\n${m.text}`);
+    assert.ok(flat(m.text).includes(flat(CALL_FIRST[locale])), `${locale} : la phrase de l'appel`);
+    assert.ok(flat(m.html).includes(flat(CALL_FIRST[locale]).replace(/'/g, "&#39;")) || flat(m.html).includes(flat(CALL_FIRST[locale])), `${locale} : dans le HTML aussi`);
+    assert.doesNotMatch(all.replace(flat(CALL_FIRST[locale]), ""), /confirmée|(séance|rendez-vous|abonnement|réservation) (est )?confirmé|C'est confirmé|(session|appointment|booking|subscription|visit)( is)? confirmed|is in place|est en place|you're all set/i, `${locale} : ${m.subject}`);
+    assert.doesNotMatch(all, /!/);
+  }
+  /* Hors zone C, la confirmation reste celle de toujours. */
+  assert.match(clientConfirmation(d).subject, /confirmée/);
+  assert.ok(!clientConfirmation(d).text.includes(CALL_FIRST.fr));
+});
+
+test("zone C : le texto du client aussi, et l'artisan lit « Zone C, client à appeler » avec le numéro", () => {
+  for (const l of ["fr", "en"]) {
+    const t = SMS.bookingReceived(l, "samedi 3 octobre", "14 h", "16 h");
+    assert.ok(t.includes(CALL_FIRST[l]), l);
+    assert.doesNotMatch(t.replace(CALL_FIRST[l], ""), /confirmée|(séance|rendez-vous|abonnement|réservation) (est )?confirmé|C'est confirmé|(session|appointment|booking|subscription|visit)( is)? confirmed|is in place|est en place|you're all set/i, t);
+    assert.doesNotMatch(t, /!|\u2014/);
+  }
+  const o = ownerNotification({ ...d, callFirst: true, travelZone: "Zone C", travelFeeCents: 2500 });
+  assert.match(o.subject, /Zone C, client à appeler/);
+  assert.ok(flat(o.text).includes("514 555-0142"));
+  assert.match(SMS.owner.toCall("Zone C", "514 555-0142"), /Zone C, client à appeler : 514 555-0142\./);
+  assert.doesNotMatch(ownerNotification(d).subject, /client à appeler/);
 });
 
 console.log(`\n${n} vérifications passées.\n`);

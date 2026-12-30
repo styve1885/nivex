@@ -1,9 +1,13 @@
 import Link from "next/link";
-import type { Dict } from "@/lib/i18n";
+import type { Retired } from "@/lib/i18n/retired";
 import type { ZonePolicy } from "@/lib/travel";
 import { areaLabel, servedAreas } from "@/lib/areas";
 
 /**
+ * Plus rendue depuis le 30 décembre 2026 : la zone desservie s'annonce en
+ * régions entières (`zoneText.everywhere`). Ses textes dorment dans
+ * lib/i18n/retired.ts.
+ *
  * La liste de quartiers de l'artisan (lib/areas.ts), Montréal puis la
  * Rive-Sud : la section « Secteurs desservis » de l'accueil, centrée, et la
  * page Tarifs, près des frais de déplacement. Seuls paraissent les quartiers
@@ -11,7 +15,7 @@ import { areaLabel, servedAreas } from "@/lib/areas";
  *
  * Composant serveur : il ne reçoit que les textes qu'il affiche et la grille.
  */
-type AreaText = Pick<Dict["areas"], "montreal" | "south">;
+type AreaText = Pick<Retired["areas"], "montreal" | "south">;
 
 /* Un nom ne se coupe pas — ni à l'espace de « Ville de Mont-Royal », ni au
    trait d'union de « Vieux-Montréal » — sauf devant sa parenthèse : au
@@ -67,7 +71,7 @@ export function AreaList({ t, locale, policy, align = "center", className = "" }
  * l'accueil.
  */
 export function AreaMissing({ t, href, className = "" }: {
-  t: Pick<Dict["areas"], "missing" | "write">; href: string; className?: string;
+  t: Pick<Retired["areas"], "missing" | "write">; href: string; className?: string;
 }) {
   const [before, after = ""] = t.missing.split("{write}");
   const link = "text-gold-700 underline decoration-gold-400 decoration-1 underline-offset-4 transition-colors hover:text-gold-600";

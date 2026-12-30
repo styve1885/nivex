@@ -7,8 +7,8 @@ import {
   type SourceGroup, type StoredHeardFrom,
 } from "./attribution";
 import { estimateCents, loadBusy, slotIsFree } from "./availability";
-import { bookable, evaluateZone } from "./travel";
-import { createEvent, deleteEvent, ownerAccessToken, sendGmail, siteOrigin, GoogleError } from "./google";
+import { POSTAL_CODE_RE, bookable, evaluateZone } from "./travel";
+import { createEvent, deleteEvent, inviteToEvent, ownerAccessToken, sendGmail, siteOrigin, GoogleError } from "./google";
 import { clientCancellation, clientConfirmation, ownerNotification, ownerQuietChange, type BookingEmailData } from "./email";
 import { formatDateTime, minutesToText, formatMoney } from "./time";
 import { canSubscriberChange } from "./cycles";
@@ -23,7 +23,7 @@ import {
 
 /* ============================ Schéma d'entrée ============================ */
 
-const POSTAL = /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/;
+const POSTAL = POSTAL_CODE_RE;
 
 export const BookingInput = z.object({
   locale: z.enum(["fr", "en"]).default("fr"),
@@ -123,7 +123,18 @@ export type Booking = {
   clientEmailedAt: Date | null;
   clientEmailKind: ClientEmailKind | "legacy" | null;
   clientEmailedFor: Date | null;
+  /* Zone C (30 décembre 2026) : la séance s'est réservée dans une zone où
+     l'on appelle avant de confirmer. Tant que `callConfirmedAt` est nul, le
+     client n'a lu qu'« on vous appellera » ; « Client appelé, séance
+     confirmée » le pose et envoie la confirmation. */
+  callFirst: boolean;
+  callConfirmedAt: Date | null;
 };
+
+/** Une séance (ou un abonnement) qui attend l'appel de l'artisan. */
+export function awaitingCall(b: { callFirst: boolean; callConfirmedAt: Date | null; status: string }): boolean {
+  return b.callFirst && !b.callConfirmedAt && b.status === "confirmed";
+}
 
 /** Le motif d'un courriel au client, tel que l'onglet Rendez-vous le nomme. */
 export type ClientEmailKind = "confirmation" | "moved" | "cancelled" | "replacement" | "reminder" | "update" | "ended";
@@ -200,6 +211,8 @@ export function hydrate(r: Row): Booking {
     clientEmailedAt: r.client_emailed_at ? new Date(r.client_emailed_at as string) : null,
     clientEmailKind: (r.client_email_kind as Booking["clientEmailKind"]) ?? null,
     clientEmailedFor: r.client_emailed_for ? new Date(r.client_emailed_for as string) : null,
+    callFirst: r.call_first === true,
+    callConfirmedAt: r.call_confirmed_at ? new Date(r.call_confirmed_at as string) : null,
   };
 }
 
@@ -322,7 +335,7 @@ export async function createBooking(input: BookingInputType, host?: string | nul
         travel_fee_cents, travel_zone,
         heard_from, utm_source, utm_medium, utm_campaign,
         referrer, landing_page, first_seen_at, visit_count, referral, referred_by,
-        ironing_board, gclid
+        ironing_board, gclid, call_first
       ) VALUES (
         ${ref}, ${manageToken}, ${input.locale}, 'confirmed', ${input.name}, ${input.email}, ${input.phone},
         ${input.address}, ${input.city}, ${input.postalCode.toUpperCase()}, ${input.notes || null},
@@ -332,7 +345,7 @@ export async function createBooking(input: BookingInputType, host?: string | nul
         ${p.heardFrom}, ${p.source}, ${p.medium}, ${p.campaign},
         ${p.referrer}, ${p.landing}, ${p.firstSeenAt}, ${p.visits},
         ${p.referral}, ${p.referredBy},
-        ${isBoardAnswer(input.board) ? input.board : null}, ${p.gclid}
+        ${isBoardAnswer(input.board) ? input.board : null}, ${p.gclid}, ${verdict.callFirst}
       ) RETURNING *`) as Row[];
 
   let rows: Row[];
@@ -364,14 +377,15 @@ export async function createBooking(input: BookingInputType, host?: string | nul
   }
   const origin = siteOrigin(host);
 
-  /* — Agenda Google : l'invitation part vers le client — */
+  /* — Agenda Google : l'invitation part vers le client, sauf en zone C, où
+     elle attend la confirmation de l'artisan (`confirmCall`) — */
+  const pending = awaitingCall(booking);
   if (accessToken) try {
     const ev = await createEvent(accessToken, {
       calendarId: settings.calendarId,
       ...calendarEvent(booking, origin, settings.timezone),
       timeZone: settings.timezone,
-      attendeeEmail: booking.clientEmail,
-      attendeeName: booking.clientName,
+      ...(pending ? {} : { attendeeEmail: booking.clientEmail, attendeeName: booking.clientName }),
     });
     await sql()`UPDATE nivex_bookings SET google_event_id = ${ev.id} WHERE id = ${booking.id}`;
     booking.googleEventId = ev.id;
@@ -388,10 +402,11 @@ export async function createBooking(input: BookingInputType, host?: string | nul
   /* — Textos : la confirmation au client, l'alerte à l'artisan (au mieux) — */
   const tz = settings.timezone, l = booking.locale;
   await Promise.all([
-    sendSms(booking.clientPhone, SMS.bookingConfirmed(l, smsDay(booking.startsAt, tz, l),
+    sendSms(booking.clientPhone, (pending ? SMS.bookingReceived : SMS.bookingConfirmed)(l, smsDay(booking.startsAt, tz, l),
       smsTime(booking.startsAt, tz, l), smsTime(booking.endsAt, tz, l)), ref),
     sendSms(ownerSmsNumber(), SMS.owner.newBooking(booking.clientName,
-      smsWhen(booking.startsAt, tz, "fr"), booking.city, booking.ironingBoard), ref),
+      smsWhen(booking.startsAt, tz, "fr"), booking.city, booking.ironingBoard)
+      + (pending ? SMS.owner.toCall(booking.travelZone || "Zone C", booking.clientPhone) : ""), ref),
   ]);
 
   await logEvent("booking_created", {
@@ -702,6 +717,7 @@ export function bookingEmailData(b: Booking, s: Settings, origin: string): Booki
     businessEmail: contactEmail(),
     /* Le courriel ne parle de l'invitation que si elle est réellement partie. */
     invited: Boolean(b.googleEventId),
+    callFirst: awaitingCall(b),
     /* Seule la notification de l'artisan s'en sert ; le gabarit du client
        ignore ce champ. */
     origin: {
@@ -794,8 +810,7 @@ export async function resendBooking(b: Booking, host?: string | null): Promise<{
         calendarId: settings.calendarId,
         ...calendarEvent(b, origin, settings.timezone),
         timeZone: settings.timezone,
-        attendeeEmail: b.clientEmail,
-        attendeeName: b.clientName,
+        ...(awaitingCall(b) ? {} : { attendeeEmail: b.clientEmail, attendeeName: b.clientName }),
       });
       await sql()`UPDATE nivex_bookings SET google_event_id = ${ev.id} WHERE id = ${b.id}`;
       b.googleEventId = ev.id;
@@ -1084,6 +1099,62 @@ export async function sendClientConfirmation(b: Booking, host?: string | null): 
   await noteClientEmail([{ id: b.id, for: cancelled ? null : b.startsAt }], cancelled ? "cancelled" : "confirmation");
   await logEvent("client_confirmation_sent", { ref: b.ref, cancelled });
   return { ok: true, error: null };
+}
+
+/**
+ * « Client appelé, séance confirmée » (onglet Rendez-vous, 30 décembre
+ * 2026) : une séance prise en zone C attend l'appel de l'artisan ; une fois
+ * le client joint, ce geste pose la confirmation et l'envoie, comme à une
+ * séance ordinaire — courriel, texto, invitation à l'agenda. Le geste ne
+ * vaut qu'une fois : la note se pose dans la même instruction que le
+ * contrôle, si bien qu'un second clic n'envoie rien. Si l'artisan refuse la
+ * séance, il l'annule comme d'habitude. Une visite d'abonné se confirme avec
+ * son abonnement.
+ */
+export async function confirmCall(b: Booking, host?: string | null): Promise<{ ok: boolean; already: boolean; emailSent: boolean; error: string | null }> {
+  if (b.subscriptionId) {
+    const { confirmSubscriptionCall } = await import("./subscriptions");
+    return confirmSubscriptionCall(b.subscriptionId, host);
+  }
+  const rows = (await sql()`
+    UPDATE nivex_bookings SET call_confirmed_at = now()
+    WHERE id = ${b.id} AND call_first AND call_confirmed_at IS NULL AND status = 'confirmed'
+    RETURNING *`) as Row[];
+  if (!rows[0]) return { ok: true, already: true, emailSent: false, error: null };
+  const booking = hydrate(rows[0]);
+  const settings = await getSettingsStrict();
+  const origin = siteOrigin(host);
+  const tz = settings.timezone, l = booking.locale;
+
+  let at: string | null = null;
+  try { at = await ownerAccessToken(); } catch { at = null; }
+  let emailSent = false;
+  let error: string | null = null;
+  if (at) {
+    if (booking.googleEventId) {
+      await inviteToEvent(at, settings.calendarId, booking.googleEventId, booking.clientEmail, booking.clientName)
+        .catch((e) => logEvent("calendar_invite_failed", { ref: booking.ref, error: describeGoogle(e).slice(0, 400) }));
+    }
+    const m = clientConfirmation(bookingEmailData(booking, settings, origin));
+    try {
+      await sendGmail(at, {
+        to: booking.clientEmail, toName: booking.clientName, subject: m.subject, html: m.html, text: m.text,
+        fromName: settings.businessName || "NIVEX", replyTo: contactEmail(),
+      });
+      emailSent = true;
+      await sql()`UPDATE nivex_bookings SET email_sent = true WHERE id = ${booking.id}`.catch(() => {});
+      await noteClientEmail([{ id: booking.id, for: booking.startsAt }], "confirmation");
+    } catch (e) {
+      await logEvent("email_failed", { ref: booking.ref, error: describeGoogle(e).slice(0, 400) });
+      error = "La séance est confirmée, mais le courriel n'est pas parti. Vérifiez la connexion Google, puis « Envoyer la confirmation au client ».";
+    }
+  } else {
+    error = "La séance est confirmée, mais aucun compte Google n'est branché : le courriel n'est pas parti.";
+  }
+  await sendSms(booking.clientPhone, SMS.bookingConfirmed(l, smsDay(booking.startsAt, tz, l),
+    smsTime(booking.startsAt, tz, l), smsTime(booking.endsAt, tz, l)), booking.ref);
+  await logEvent("booking_call_confirmed", { ref: booking.ref, email: emailSent });
+  return { ok: true, already: false, emailSent, error };
 }
 
 /**

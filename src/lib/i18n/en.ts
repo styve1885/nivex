@@ -1,7 +1,7 @@
 import type { Dict, LegalDoc } from "./fr";
 import {
   CANCEL_WINDOW_HOURS, CYCLE_MAX_WEEKS, FIRST_FREE_MIN_MINUTES, PHONE, PHONE_HREF, SERIES_CYCLES,
-  SERIES_NOTICE_DAYS, SUBSCRIBER_HOURLY_DISCOUNT_CENTS, TERM_SERIES,
+  SERIES_NOTICE_DAYS, SUBSCRIBER_HOURLY_DISCOUNT_CENTS, TERM_SERIES, CALL_FIRST,
 } from "../brand";
 import { formatMoney, minutesToText } from "../time";
 
@@ -179,7 +179,7 @@ const terms: LegalDoc = {
       title: "Where we go",
       body: [
         "{zone}",
-        "The postal code you enter while booking tells you at once whether you are inside the area, and what the journey costs if anything. Outside it, online booking is not possible: call us at {phone} and we will tell you plainly whether we can make the trip.",
+        "The postal code you enter while booking tells you at once which zone you are in, and what the journey costs if anything. In zone C, the session is held when you book, then we call you to confirm it along with the travel details: it is confirmed only after that call.",
       ],
     },
     {
@@ -459,7 +459,7 @@ export const en: Dict = {
       },
       {
         q: "Do you come to my neighbourhood?",
-        a: "{areas} {missing}",
+        a: "{everywhere} Travel fees depend on the zone: the Rates page lists them, and your postal code tells you at once which zone you are in.",
       },
       {
         q: "How does payment work?",
@@ -483,16 +483,13 @@ export const en: Dict = {
     montreal: "In Montreal: {list}.",
     montrealFree: "No travel fees in Montreal.",
     none: "Online booking is closed for every area at the moment. Call us.",
+    everywhere: "Everywhere in Montreal and on the South Shore. Farther away, book online and we will call you.",
+    callFirst: CALL_FIRST.en,
   },
   areas: {
     eyebrow: "We come to you",
     title: "Areas we serve",
-    montreal: "Montreal",
-    south: "South Shore",
-    sentenceMontreal: "in Montreal: {list}",
-    sentenceSouth: "on the South Shore: {list}",
-    missing: "Your area isn't listed? {write}: we reply quickly.",
-    write: "Write to us",
+    fees: "Travel fees for each zone",
   },
   montreal: {
     eyebrow: "Montreal",
@@ -500,7 +497,7 @@ export const en: Dict = {
     lede:
       "NIVEX irons your clothes and bed linen on site, in your home, in Montreal. At home, your clothes never leave your house.",
     areasTitle: "Neighbourhoods served",
-    areasLede: "The craftsman travels to these neighbourhoods with his equipment. Enter your postal code to check your address and see the travel fee.",
+    areasLede: "We come anywhere on the island of Montreal, with our equipment. Here are the neighbourhoods we name; the fees for each zone follow below. Enter your postal code to see yours.",
     areasLedeFree: "The craftsman travels to these neighbourhoods with his equipment. Enter your postal code to check your address.",
     free: "No travel fees in Montreal",
     freeDetail: "Whatever the length of the session, subscriptions included.",
@@ -542,7 +539,10 @@ export const en: Dict = {
     served: "Your address is served.",
     servedWithFee: "Served, with a travel fee of {fee} per visit ({long} for a session of {hours} or more).",
     servedWithFlatFee: "Served, with a travel fee of {fee} per visit.",
-    tooFar: "Outside the area for online booking, call us at {phone}.",
+    unknown: "This address cannot be booked online for now. Call us at {phone}.",
+    invalid: "This postal code is not valid. Please check it, for example J4K 1A1.",
+    zone: "{zone}: ",
+    callFirst: CALL_FIRST.en,
     error: "The check did not go through. Try again, or call us at",
   },
   booking: {
@@ -585,8 +585,7 @@ export const en: Dict = {
       city: "City",
       postal: "Postal code",
       postalPlaceholder: "J4K 1A1",
-      outOfZone:
-        "This address is outside our area for online booking. Do call us, we will gladly see together what is possible:",
+      unknown: "This address cannot be booked online for now. Call us:",
       checking: "Checking the area…",
       travelFree: "Your address is served, travel included.",
       inZone: "Good news, you're inside the service area.",
@@ -661,6 +660,9 @@ export const en: Dict = {
     next: "Continue",
     success: {
       title: "You're booked.",
+      titleCall: "Request received.",
+      bodyCall: "Your time slot is held for you. The email that just went out repeats your request.",
+      bodyCallNoEmail: "Your time slot is held for you. The email could not be sent: note your reference, it is enough.",
       body: "Your appointment is set. A confirmation email just went out, with the invitation for your calendar; your craftsman has been notified.",
       bodyNoEmail: "Your appointment is set and your craftsman has been notified. The confirmation email could not be sent — note your reference, it is enough.",
       reminder: "You will receive a reminder the day before your session.",
@@ -679,7 +681,7 @@ export const en: Dict = {
       email: "Invalid email",
       phone: "Invalid number",
       postal: "Invalid postal code (e.g. J4K 1A1)",
-      outOfArea: `This address is outside the area we travel to. Call us at ${PHONE} and we will see together what is possible.`,
+      unknownArea: `This address cannot be booked online for now. Call us at ${PHONE}.`,
       fields: "Please check these details: {fields}.",
     },
   },
@@ -758,6 +760,9 @@ export const en: Dict = {
     },
     success: {
       title: "Your subscription is in place.",
+      titleCall: "Your subscription request is received.",
+      bodyCall: "Your time slots are held for you. The email that just went out repeats your request, with the link to manage it.",
+      bodyCallNoEmail: "Your time slots are held for you. The email could not be sent: note your reference and keep the link below.",
       body: "Your visits are reserved. The confirmation has just gone out by email, with the link to manage each visit.",
       bodyNoEmail: "Your visits are reserved. The confirmation email could not be sent: note your reference and keep the link below.",
       first: "First visit",
@@ -918,6 +923,10 @@ export const en: Dict = {
       travelFlat: "{fee} per visit",
       travelShort: "{fee} for a session under {hours}",
       travelLong: "{fee} for a session of {hours} or more",
+      fallbackH: "any other postal code on the island of Montreal and in Laval",
+      fallbackAll: "any other Canadian postal code",
+      sectorsOf: "Areas in {zone}",
+      cyclesOf: "The cost of a subscription cycle in {zone}",
       travelNote: "The fee depends on the area and on the length of the session. It is added to the price and applies to every visit, subscriptions included; a subscriber pays it with the cycle.",
       travelNoteOffer: "The first-session price does not cover it and never reduces it.",
       cycleTitle: "Subscriptions in {zone}, per cycle",

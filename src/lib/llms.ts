@@ -9,7 +9,6 @@ import { DEFAULT_PICKUP_CONFIG, planMonthPieces, servedPlaces, type PickupConfig
 import { getPickupText } from "./i18n/pickup";
 import { cleaningPath, getCleaningText } from "./i18n/cleaning";
 import { CLEANING_GROUPS, EXPRESS_PERCENT, cleaningDelayText, expressDelayText } from "./cleaning-shared";
-import { areasSentence } from "./areas";
 import { faqFill } from "@/components/home/faq-fill";
 import { openingLine } from "@/components/home/opening-line";
 import {
@@ -137,20 +136,19 @@ function planLines(c: PickupConfig, p: ReturnType<typeof getPickupText>, money: 
 }
 
 /** Une zone et ses frais, en une ligne. */
-function feeLine(f: FeeRow, t: ReturnType<typeof getDict>): string {
+function feeLine(f: FeeRow, t: ReturnType<typeof getDict>, withSectors = true): string {
   const price = f.free ? t.tarifs.terms.travelFree
     : f.short === f.long ? t.tarifs.terms.travelFlat.replace("{fee}", f.short)
       : `${t.tarifs.terms.travelShort.replace("{fee}", f.short).replace("{hours}", f.threshold)} ; `
         + t.tarifs.terms.travelLong.replace("{fee}", f.long).replace("{hours}", f.threshold);
-  return `- ${f.zone} (${f.sectors.join(", ")}) : ${price}`;
-}
-
-/* Les quartiers de l'artisan que la réservation accepte (lib/areas.ts), la
-   liste de l'accueil en une phrase, et l'invitation à écrire ; rien sans
-   aucun quartier. La phrase de tous les secteurs suit. */
-function areaLines(s: Settings, lang: "fr" | "en", t: ReturnType<typeof getDict>): string[] {
-  const areas = areasSentence(s.zonePolicy, lang, t.areas);
-  return areas ? [`${areas} ${t.areas.missing.replace("{write}", t.areas.write)}`, ""] : [];
+  /* Les secteurs de la zone, puis ce que son repli couvre en plus ; la
+     version courte de l'onglet en tête, la phrase de l'appel pour la zone C. */
+  const covers = [...f.sectors,
+    ...(f.fallback === "H" ? [t.tarifs.terms.fallbackH] : f.fallback === "*" ? [t.tarifs.terms.fallbackAll] : [])];
+  return `- ${f.zone} : ${price}.`
+    + (f.summary ? ` ${f.summary}` : "")
+    + (withSectors && covers.length ? ` (${covers.join(", ")})` : "")
+    + (f.callFirst ? ` ${t.zoneText.callFirst}` : "");
 }
 
 /* Le français met une espace avant les deux-points ; l'anglais, non. */
@@ -187,11 +185,12 @@ function shortSection(s: Settings, lang: "fr" | "en", pickup: PickupConfig): str
     ...cleaningLines(s, lang, false),
     `## ${L.zones}`,
     "",
-    ...areaLines(s, lang, t),
     servedText(s.zonePolicy, lang, t.zoneText),
     ...(montrealTravelFree(s.zonePolicy) ? ["", t.zoneText.montrealFree] : []),
     "",
-    ...feeTable(s.zonePolicy, lang, money).map((f) => feeLine(f, t)),
+    /* La version courte : chaque zone par son résumé ; la liste de ses
+       secteurs est dans llms-full.txt. */
+    ...feeTable(s.zonePolicy, lang, money).map((f) => feeLine(f, t, false)),
     "",
     `## ${t.tarifs.plans.title}`,
     "",
@@ -271,7 +270,6 @@ function section(s: Settings, lang: "fr" | "en", pickup: PickupConfig): string {
     "",
     `## ${t.tarifs.terms.travel}`,
     "",
-    ...areaLines(s, lang, t),
     servedText(s.zonePolicy, lang, t.zoneText),
     ...(montrealTravelFree(s.zonePolicy) ? ["", t.zoneText.montrealFree] : []),
     "",

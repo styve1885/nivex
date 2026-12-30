@@ -54,6 +54,8 @@ export type WizardConfig = {
 /** Ce que le serveur répond sur la zone et les frais. */
 type TravelAnswer = {
   status: ZoneStatus;
+  /** Zone C : le client est appelé avant la confirmation. */
+  callFirst?: boolean;
   zoneKey: string | null;
   labelFr: string | null;
   labelEn: string | null;
@@ -126,6 +128,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
   const [done, setDone] = useState<{
     ref: string; manageToken: string; slot: string; emailSent: boolean;
     estimateCents: number | null; estimateToCents: number | null; firstHourFree: boolean; travelFeeCents: number;
+    callFirst: boolean;
   } | null>(null);
 
   const topRef = useRef<HTMLDivElement>(null);
@@ -253,7 +256,11 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
   /* — Validation — */
   /* Un seul refus possible, et une seule source : le serveur. Celui-ci n'est
      que la politesse de le dire avant de faire remplir le reste. */
+  /* Une adresse refusée n'arrive que si la grille n'a plus de zone pour
+     tout le Canada : depuis le 30 décembre 2026, tout code valide reçoit une
+     zone, et la zone C fait appeler le client avant la confirmation. */
   const outOfZone = travel?.status === "out";
+  const callFirst = travel?.callFirst === true;
   const inZone = travel?.status === "free" || travel?.status === "fee";
 
   const errors = {
@@ -333,7 +340,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
           /* Le serveur a le dernier mot sur la zone : il lit les réglages en
              vigueur, pas ceux chargés avec la page. On renvoie à l'adresse,
              où la zone est redemandée et son verdict affiché, numéro compris. */
-          setError(t.booking.errors.outOfArea);
+          setError(t.booking.errors.unknownArea);
           setZoneRound((n) => n + 1);
           setStep(1);
         } else if (data.error === "invalid_input" && rejectedContactFields(data.fields).length > 0) {
@@ -366,6 +373,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
         estimateToCents: typeof data.estimateToCents === "number" ? data.estimateToCents : null,
         firstHourFree: data.firstHourFree === true,
         travelFeeCents: typeof data.travelFeeCents === "number" ? data.travelFeeCents : travelCents,
+        callFirst: data.callFirst === true,
       });
     } catch {
       setError(t.booking.errors.generic);
@@ -385,12 +393,15 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold-400 text-gold-600">
               <CheckIcon className="h-7 w-7" />
             </span>
-            <h1 id="booking-done" tabIndex={-1} className="mt-8 font-display text-4xl font-light text-ink-800">{t.booking.success.title}</h1>
+            <h1 id="booking-done" tabIndex={-1} className="mt-8 font-display text-4xl font-light text-ink-800">{done.callFirst ? t.booking.success.titleCall : t.booking.success.title}</h1>
             <p className="mx-auto mt-5 max-w-md text-[0.95rem] font-light leading-[1.9] text-ink-500">
-              {done.emailSent ? t.booking.success.body : t.booking.success.bodyNoEmail}
+              {done.callFirst
+                ? (done.emailSent ? t.booking.success.bodyCall : t.booking.success.bodyCallNoEmail)
+                : (done.emailSent ? t.booking.success.body : t.booking.success.bodyNoEmail)}
             </p>
-            <p className="mx-auto mt-3 max-w-md text-[0.95rem] font-light leading-[1.9] text-ink-500">
-              {t.booking.success.reminder}
+            {/* Zone C : ni « confirmé », ni rappel promis — l'appel d'abord. */}
+            <p className={`mx-auto mt-3 max-w-md text-[0.95rem] font-light leading-[1.9] ${done.callFirst ? "text-ink-700" : "text-ink-500"}`}>
+              {done.callFirst ? t.zoneText.callFirst : t.booking.success.reminder}
             </p>
 
             <p className="mt-9 text-[10px] uppercase tracking-[0.2em] text-ink-400">{t.booking.success.wanted}</p>
@@ -600,7 +611,7 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
                 {outOfZone && (
                   <div role="status"
                     className="border-l-2 border-gold-400 bg-linen-50 px-5 py-4 text-[0.85rem] font-light leading-[1.8] text-ink-600">
-                    <p>{t.booking.step2.outOfZone}</p>
+                    <p>{t.booking.step2.unknown}</p>
                     <a href={t.brand.phoneHref}
                       className="mt-3 inline-block text-[0.9rem] text-gold-700 underline decoration-gold-400 decoration-1 underline-offset-4 transition-colors hover:text-gold-600">
                       {t.brand.phone}
@@ -632,6 +643,12 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
                       {config.firstHourFree ? ` ${t.booking.step2.travelNoteOffer}` : null}
                     </p>
                   </>
+                )}
+
+                {inZone && callFirst && (
+                  <div role="status" className="mt-4 border-l-2 border-gold-400 bg-linen-50 px-5 py-4 text-[0.85rem] font-light leading-[1.8] text-ink-600">
+                    <p>{t.zoneText.callFirst}</p>
+                  </div>
                 )}
 
               </div>
@@ -728,6 +745,11 @@ export function BookingWizard({ t, config }: { t: Dict; config: WizardConfig }) 
               )}
               {travel && travel.feeCents > 0 && <Row label={t.booking.step4.grandTotal} value={total} />}
             </dl>
+            {callFirst && (
+              <p role="note" className="mt-6 border-l-2 border-gold-400 bg-linen-50 px-5 py-4 text-[0.88rem] font-light leading-[1.8] text-ink-700">
+                {t.zoneText.callFirst}
+              </p>
+            )}
 
             <p className="mt-8 text-[0.8rem] font-light leading-[1.8] text-ink-500">{t.booking.legal.data}</p>
 
